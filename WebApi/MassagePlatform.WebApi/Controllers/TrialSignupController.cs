@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MassagePlatform.WebApi.Controllers;
 
@@ -45,8 +46,7 @@ public sealed class TrialSignupController(
                     request.BusinessName, slug, request.OwnerName, request.Email, request.PhoneNumber,
                     request.Password, plan, startsAt, startsAt.AddDays(14), cancellationToken);
             }
-            catch (InvalidOperationException exception) when (
-                exception.Message == "A tenant with this slug already exists.")
+            catch (Exception exception) when (IsSlugCollision(exception))
             {
                 logger.LogInformation("Retrying trial signup after a generated shop-code collision.");
             }
@@ -70,6 +70,15 @@ public sealed class TrialSignupController(
         return Created($"/api/platform/tenants/{tenant.Id}",
             new TrialSignupResponse(tenant.Name, tenant.Slug, owner.Email, accessToken, trialEndsAt));
     }
+
+    // A concurrent signup can claim the same slug between our check and the insert; that surfaces as a
+    // unique-index violation on save, while the provisioner's own pre-check throws InvalidOperationException.
+    private static bool IsSlugCollision(Exception exception) => exception switch
+    {
+        InvalidOperationException { Message: "A tenant with this slug already exists." } => true,
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } => true,
+        _ => false
+    };
 }
 
 public sealed record TrialSignupRequest(

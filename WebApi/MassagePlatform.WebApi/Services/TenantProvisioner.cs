@@ -86,6 +86,9 @@ public sealed class TenantProvisioner(
         }
         catch
         {
+            // Stop the failed rows from being re-saved by a later SaveChanges on this scoped context.
+            platformDb.Entry(tenant).State = EntityState.Detached;
+            if (subscription is not null) platformDb.Entry(subscription).State = EntityState.Detached;
             await DropDatabaseAsync(tenant.DatabaseName, cancellationToken);
             throw;
         }

@@ -262,7 +262,8 @@ export class WorkspaceStore {
       await action();
       return null;
     } catch (error) {
-      if (error instanceof HttpErrorResponse && error.error?.code === 'subscription_inactive') {
+      if (error instanceof HttpErrorResponse &&
+          (error.error?.code === 'subscription_inactive' || error.error?.code === 'user_access_changed')) {
         this.logout();
       }
       this.errorMessage = error instanceof HttpErrorResponse && error.status === 400

@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MassagePlatform.WebApi.Tenancy;
 
-public sealed class TenantUserStatusMiddleware : IMiddleware
+public sealed class TenantUserStatusMiddleware(TenantScope tenantScope) : IMiddleware
 {
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
-        var path = context.Request.Path;
-        if (path.StartsWithSegments("/api/platform") || path.StartsWithSegments("/api/health") ||
-            path.StartsWithSegments("/openapi") || context.User.Identity?.IsAuthenticated != true)
+        // Only routes that TenantResolutionMiddleware resolved to a tenant have a TenantDbContext to check
+        // against; this covers /api/platform, /api/health, /api/signup, /openapi and any future exempt route.
+        if (tenantScope.DatabaseName is null || context.User.Identity?.IsAuthenticated != true)
         {
             await next(context);
             return;
@@ -40,6 +40,10 @@ public sealed class TenantUserStatusMiddleware : IMiddleware
     private static async Task RejectAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        await context.Response.WriteAsJsonAsync(new { error = "The user account is inactive or its access has changed. Sign in again." });
+        await context.Response.WriteAsJsonAsync(new
+        {
+            code = "user_access_changed",
+            error = "บัญชีผู้ใช้ถูกปิดหรือสิทธิ์มีการเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่"
+        });
     }
 }

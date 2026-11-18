@@ -46,7 +46,8 @@ export class PosPage implements OnInit {
     sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
   };
   protected customerMembership: CustomerMembership | null = null;
-  protected pointsToRedeem = 0;
+  /** Bound to a number input, so clearing the field yields null. */
+  protected pointsToRedeem: number | null = 0;
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -98,8 +99,9 @@ export class PosPage implements OnInit {
   /** Discount the redeemed points are worth, unclamped — the server rejects it if it exceeds the subtotal. */
   private get requestedPointsDiscount(): number {
     const membership = this.customerMembership;
-    if (!membership || this.pointsToRedeem <= 0) return 0;
-    return Math.trunc(this.pointsToRedeem * membership.bahtPerPoint * 100) / 100;
+    const points = this.redeemPoints;
+    if (!membership || points <= 0) return 0;
+    return Math.trunc(points * membership.bahtPerPoint * 100) / 100;
   }
 
   protected get pointsDiscount(): number {
@@ -119,10 +121,15 @@ export class PosPage implements OnInit {
     return Math.round((this.posTaxableAmount * this.taxSettings.vatRate / 100 + Number.EPSILON) * 100) / 100;
   }
 
+  private get redeemPoints(): number {
+    return this.pointsToRedeem ?? 0;
+  }
+
   protected get canRedeemPoints(): boolean {
-    return Number.isInteger(this.pointsToRedeem) &&
-      this.pointsToRedeem >= 0 &&
-      this.pointsToRedeem <= (this.customerMembership?.pointsBalance ?? 0) &&
+    const points = this.redeemPoints;
+    return Number.isInteger(points) &&
+      points >= 0 &&
+      points <= (this.customerMembership?.pointsBalance ?? 0) &&
       this.requestedPointsDiscount <= this.posSubtotal;
   }
 
@@ -158,8 +165,11 @@ export class PosPage implements OnInit {
     if (!customerId) return;
     void this.store.run(async () => {
       try {
-        this.customerMembership = await this.api.customerMembership(customerId);
+        const membership = await this.api.customerMembership(customerId);
+        // Ignore a slow response for a customer the cashier has already switched away from.
+        if (this.pos.customerId === customerId) this.customerMembership = membership;
       } catch (error) {
+        if (this.pos.customerId !== customerId) return;
         if (error instanceof HttpErrorResponse && error.status === 404) return;
         throw error;
       }
@@ -181,7 +191,7 @@ export class PosPage implements OnInit {
         paymentMethod: this.pos.paymentMethod,
         items: this.pos.cart.map(({ service, quantity }) => ({ serviceId: service.id, quantity })),
         ...(paidAppointmentId ? { appointmentId: paidAppointmentId } : {}),
-        redeemPoints: this.pointsToRedeem,
+        redeemPoints: this.redeemPoints,
       });
       this.pos.lastSale = sale;
       this.pos.cart = [];

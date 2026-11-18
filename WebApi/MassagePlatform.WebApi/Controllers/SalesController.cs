@@ -129,7 +129,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
                 return BadRequest(new { error = "The selected customer does not have a membership." });
             if (membership.PointsBalance < request.RedeemPoints)
                 return Conflict(new { error = "The customer does not have enough points." });
-            membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId, ct);
+            membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId && x.IsActive, ct);
             if (membershipTier is null)
                 return Conflict(new { error = "The customer's membership tier is unavailable." });
             discount = MembershipPointsCalculator.DiscountAmount(request.RedeemPoints, membershipTier);
@@ -143,7 +143,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             membership = await db.CustomerMemberships.SingleOrDefaultAsync(
                 x => x.CustomerId == request.CustomerId.Value, ct);
             if (membership is not null)
-                membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId, ct);
+                membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId && x.IsActive, ct);
         }
 
         var taxSettings = await db.TaxSettings.AsNoTracking().SingleAsync(x => x.Id == 1, ct);
