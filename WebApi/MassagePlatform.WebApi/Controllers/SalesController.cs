@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -48,14 +49,23 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         if (!PaymentMethods.Contains(request.PaymentMethod))
             return BadRequest(new { error = "PaymentMethod must be Cash, BankTransfer, or Card." });
 
-        var branchTimeZoneId = await db.Branches.AsNoTracking()
+        var branch = await db.Branches.AsNoTracking()
             .Where(x => x.Id == request.BranchId && x.IsActive)
-            .Select(x => x.TimeZone)
+            .Select(x => new { x.TimeZone, x.Name, x.Address })
             .SingleOrDefaultAsync(ct);
-        if (branchTimeZoneId is null)
+        if (branch is null)
             return BadRequest(new { error = "Active branch not found." });
-        if (request.CustomerId.HasValue && !await db.Customers.AnyAsync(x => x.Id == request.CustomerId.Value, ct))
-            return BadRequest(new { error = "Customer not found." });
+        var buyerName = "ลูกค้าทั่วไป";
+        if (request.CustomerId.HasValue)
+        {
+            var customerName = await db.Customers.AsNoTracking()
+                .Where(x => x.Id == request.CustomerId.Value)
+                .Select(x => x.Name)
+                .SingleOrDefaultAsync(ct);
+            if (customerName is null)
+                return BadRequest(new { error = "Customer not found." });
+            buyerName = customerName;
+        }
         if (request.StaffId.HasValue &&
             !await db.Staff.AnyAsync(x => x.Id == request.StaffId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
             return BadRequest(new { error = "Active staff member for the selected branch not found." });
@@ -103,8 +113,67 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         var subtotal = items.Sum(x => x.LineTotal);
         if (subtotal > 99_999_999.99m)
             return BadRequest(new { error = "Sale total exceeds the supported amount." });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
+
+        CustomerMembership? membership = null;
+        MembershipTier? membershipTier = null;
+        var discount = 0m;
+        if (request.RedeemPoints > 0)
+        {
+            if (!request.CustomerId.HasValue)
+                return BadRequest(new { error = "A customer is required to redeem membership points." });
+            membership = await db.CustomerMemberships.SingleOrDefaultAsync(
+                x => x.CustomerId == request.CustomerId.Value, ct);
+            if (membership is null)
+                return BadRequest(new { error = "The selected customer does not have a membership." });
+            if (membership.PointsBalance < request.RedeemPoints)
+                return Conflict(new { error = "The customer does not have enough points." });
+            membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId, ct);
+            if (membershipTier is null)
+                return Conflict(new { error = "The customer's membership tier is unavailable." });
+            discount = MembershipPointsCalculator.DiscountAmount(request.RedeemPoints, membershipTier);
+            if (discount <= 0)
+                return BadRequest(new { error = "The selected points are worth less than one cent." });
+            if (discount > subtotal)
+                return BadRequest(new { error = "The points discount cannot exceed the sale subtotal." });
+        }
+        else if (request.CustomerId.HasValue)
+        {
+            membership = await db.CustomerMemberships.SingleOrDefaultAsync(
+                x => x.CustomerId == request.CustomerId.Value, ct);
+            if (membership is not null)
+                membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId, ct);
+        }
+
+        var taxSettings = await db.TaxSettings.AsNoTracking().SingleAsync(x => x.Id == 1, ct);
+        var amounts = VatCalculator.Calculate(subtotal, discount, taxSettings.VatEnabled, taxSettings.VatRate);
+        if (amounts.Total > 99_999_999.99m)
+            return BadRequest(new { error = "Sale total exceeds the supported amount." });
+        var total = amounts.Total;
+        var earnedPoints = membershipTier is null
+            ? 0
+            : MembershipPointsCalculator.EarnedPoints(amounts.TaxableAmount, membershipTier);
+        if (membership is not null && (long)membership.PointsBalance - request.RedeemPoints + earnedPoints > int.MaxValue)
+            return BadRequest(new { error = "The customer's points balance exceeds the supported limit." });
+
+        var commissionRules = await db.CommissionRules.AsNoTracking()
+            .Where(x => x.IsActive &&
+                        (!x.BranchId.HasValue || x.BranchId == request.BranchId) &&
+                        (!x.ServiceId.HasValue || serviceIds.Contains(x.ServiceId.Value)) &&
+                        (!x.StaffId.HasValue || x.StaffId == request.StaffId))
+            .ToListAsync(ct);
+        foreach (var item in items)
+        {
+            var rule = CommissionRuleCalculator.FindMostSpecific(
+                commissionRules, request.BranchId, item.ServiceId!.Value, request.StaffId);
+            var commissionBase = subtotal == 0 ? 0 : decimal.Round(
+                item.LineTotal * amounts.TaxableAmount / subtotal, 2, MidpointRounding.ToZero);
+            item.CommissionAmount = CommissionRuleCalculator.Calculate(commissionBase, item.Quantity, rule);
+        }
+
         var createdAt = DateTimeOffset.UtcNow;
-        var businessDate = TimeZoneInfo.ConvertTime(createdAt, ResolveTimeZone(branchTimeZoneId)).ToString("yyMMdd", CultureInfo.InvariantCulture);
+        var businessDate = TimeZoneInfo.ConvertTime(createdAt, ResolveTimeZone(branch.TimeZone)).ToString("yyMMdd", CultureInfo.InvariantCulture);
         var saleNumberPrefix = $"S-{businessDate}-";
         var sale = new PosSale
         {
@@ -116,35 +185,69 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             AppointmentId = request.AppointmentId,
             PaymentMethod = request.PaymentMethod,
             Subtotal = subtotal,
-            Total = subtotal,
+            Discount = discount,
+            TaxRate = amounts.VatRate,
+            TaxAmount = amounts.TaxAmount,
+            Total = total,
+            RedeemedPoints = request.RedeemPoints,
+            EarnedPoints = earnedPoints,
             Items = items
         };
         if (appointment is not null) appointment.PaidSaleId = sale.Id;
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        var existingNumbers = await db.Sales.AsNoTracking()
+            .Where(x => x.SaleNumber.StartsWith(saleNumberPrefix))
+            .Select(x => x.SaleNumber)
+            .ToListAsync(ct);
+        var nextNumber = existingNumbers
+            .Select(number => int.TryParse(number.AsSpan(saleNumberPrefix.Length), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var sequence) ? sequence : 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+        sale.SaleNumber = $"{saleNumberPrefix}{nextNumber:D4}";
+        db.Sales.Add(sale);
+        db.FinancialDocuments.Add(new FinancialDocument
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
-            var existingNumbers = await db.Sales.AsNoTracking()
-                .Where(x => x.SaleNumber.StartsWith(saleNumberPrefix))
-                .Select(x => x.SaleNumber)
-                .ToListAsync(ct);
-            var nextNumber = existingNumbers
-                .Select(number => int.TryParse(number.AsSpan(saleNumberPrefix.Length), NumberStyles.None,
-                    CultureInfo.InvariantCulture, out var sequence) ? sequence : 0)
-                .DefaultIfEmpty(0)
-                .Max() + 1;
-            sale.SaleNumber = $"{saleNumberPrefix}{nextNumber:D4}";
-            db.Sales.Add(sale);
+            SaleId = sale.Id,
+            DocumentNumber = FinancialDocumentRules.Number("Receipt", sale.SaleNumber),
+            DocumentType = "Receipt",
+            Status = "Issued",
+            IssuedAt = createdAt,
+            SellerName = string.IsNullOrWhiteSpace(taxSettings.SellerName) ? branch.Name : taxSettings.SellerName,
+            SellerTaxId = taxSettings.SellerTaxId,
+            SellerAddress = string.IsNullOrWhiteSpace(taxSettings.SellerAddress)
+                ? branch.Address ?? ""
+                : taxSettings.SellerAddress,
+            SellerPhone = taxSettings.SellerPhone,
+            SellerBranchCode = taxSettings.SellerBranchCode,
+            BuyerType = "Individual",
+            BuyerName = buyerName
+        });
+        if (membership is not null)
+        {
+            membership.PointsBalance = membership.PointsBalance - request.RedeemPoints + earnedPoints;
+            if (request.RedeemPoints > 0)
+                db.CustomerPointEntries.Add(new CustomerPointEntry
+                {
+                    CustomerId = membership.CustomerId, SaleId = sale.Id,
+                    Points = -request.RedeemPoints, Reason = "Sale redemption"
+                });
+            if (earnedPoints > 0)
+                db.CustomerPointEntries.Add(new CustomerPointEntry
+                {
+                    CustomerId = membership.CustomerId, SaleId = sale.Id,
+                    Points = earnedPoints, Reason = "Sale accrual"
+                });
+        }
 
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
-            }
-            catch (DbUpdateException exception) when (
-                exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Sales_AppointmentId" })
-            {
-                return Conflict(new { error = "This appointment has already been paid." });
-            }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Sales_AppointmentId" })
+        {
+            return Conflict(new { error = "This appointment has already been paid." });
         }
         return CreatedAtAction(nameof(Get), new { id = sale.Id }, ToResponse(sale));
     }
@@ -176,10 +279,15 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         sale.Status,
         sale.Subtotal,
         sale.Discount,
+        sale.TaxRate,
+        sale.TaxAmount,
         sale.Total,
+        sale.RedeemedPoints,
+        sale.EarnedPoints,
         sale.CreatedAt,
         sale.Items.OrderBy(x => x.ServiceName)
-            .Select(x => new SaleItemResponse(x.Id, x.ServiceId, x.ServiceName, x.Quantity, x.UnitPrice, x.LineTotal))
+            .Select(x => new SaleItemResponse(x.Id, x.ServiceId, x.ServiceName, x.Quantity, x.UnitPrice,
+                x.LineTotal, x.CommissionAmount))
             .ToList());
 }
 
@@ -190,7 +298,8 @@ public sealed record CreateSaleRequest(
     Guid? RoomId,
     [Required, StringLength(24)] string PaymentMethod,
     [Required, MinLength(1), MaxLength(50)] IReadOnlyList<SaleItemRequest> Items,
-    Guid? AppointmentId = null);
+    Guid? AppointmentId = null,
+    [Range(0, 100000000)] int RedeemPoints = 0);
 
 public sealed record SaleItemRequest(Guid ServiceId, [Range(1, 99)] int Quantity);
 
@@ -205,7 +314,11 @@ public sealed record SaleResponse(
     string Status,
     decimal Subtotal,
     decimal Discount,
+    decimal TaxRate,
+    decimal TaxAmount,
     decimal Total,
+    int RedeemedPoints,
+    int EarnedPoints,
     DateTimeOffset CreatedAt,
     IReadOnlyList<SaleItemResponse> Items);
 
@@ -215,4 +328,5 @@ public sealed record SaleItemResponse(
     string ServiceName,
     int Quantity,
     decimal UnitPrice,
-    decimal LineTotal);
+    decimal LineTotal,
+    decimal CommissionAmount);

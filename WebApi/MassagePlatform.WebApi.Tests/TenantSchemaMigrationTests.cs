@@ -67,6 +67,66 @@ public sealed class TenantSchemaMigrationTests
     }
 
     [Fact]
+    public void Vat_migration_seeds_disabled_settings_and_preserves_historical_sale_totals()
+    {
+        var migrationBuilder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
+        var up = typeof(AddVatTaxSettings).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        up.Invoke(new AddVatTaxSettings(), [migrationBuilder]);
+
+        var taxSettings = Assert.Single(migrationBuilder.Operations.OfType<CreateTableOperation>(),
+            operation => operation.Name == "TaxSettings");
+        Assert.Contains(taxSettings.Columns, column => column.Name == "Id");
+        Assert.Contains(taxSettings.CheckConstraints,
+            constraint => constraint.Name == "ck_tenant_tax_settings_singleton");
+
+        var taxColumns = migrationBuilder.Operations.OfType<AddColumnOperation>()
+            .Where(operation => operation.Table == "Sales")
+            .ToDictionary(operation => operation.Name);
+        Assert.Equal(0m, taxColumns["TaxAmount"].DefaultValue);
+        Assert.Equal(0m, taxColumns["TaxRate"].DefaultValue);
+
+        var seed = Assert.Single(migrationBuilder.Operations.OfType<InsertDataOperation>(),
+            operation => operation.Table == "TaxSettings");
+        Assert.Equal(1, seed.Values[0, 0]);
+        Assert.Equal(false, seed.Values[0, 1]);
+        Assert.Equal(7m, seed.Values[0, 2]);
+
+        var amountConstraint = Assert.Single(migrationBuilder.Operations.OfType<AddCheckConstraintOperation>(),
+            operation => operation.Name == "ck_sales_amounts");
+        Assert.Contains("\"Total\" = \"Subtotal\" - \"Discount\" + \"TaxAmount\"", amountConstraint.Sql);
+    }
+
+    [Fact]
+    public void Finance_migration_persists_document_snapshots_and_audit_links()
+    {
+        var migrationBuilder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
+        var up = typeof(AddFinanceDocuments).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        up.Invoke(new AddFinanceDocuments(), [migrationBuilder]);
+
+        var documents = Assert.Single(migrationBuilder.Operations.OfType<CreateTableOperation>(),
+            operation => operation.Name == "FinancialDocuments");
+        var columns = documents.Columns.Select(column => column.Name).ToHashSet();
+        Assert.Contains("DocumentNumber", columns);
+        Assert.Contains("DocumentType", columns);
+        Assert.Contains("SaleId", columns);
+        Assert.Contains("SellerTaxId", columns);
+        Assert.Contains("BuyerName", columns);
+        Assert.Contains("CancellationReason", columns);
+        Assert.Contains("ReissueReason", columns);
+        Assert.Contains(documents.CheckConstraints,
+            constraint => constraint.Name == "ck_financial_documents_status");
+        Assert.Contains(documents.CheckConstraints,
+            constraint => constraint.Name == "ck_financial_documents_type");
+
+        var documentNumbers = Assert.Single(migrationBuilder.Operations.OfType<CreateIndexOperation>(),
+            operation => operation.Name == "IX_FinancialDocuments_DocumentNumber");
+        Assert.True(documentNumbers.IsUnique);
+        var sellerTaxId = Assert.Single(migrationBuilder.Operations.OfType<AddColumnOperation>(),
+            operation => operation.Table == "TaxSettings" && operation.Name == "SellerTaxId");
+        Assert.Equal("", sellerTaxId.DefaultValue);
+    }
+
+    [Fact]
     public void Demo_seed_migration_adds_an_idempotency_marker_table()
     {
         var migrationBuilder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");

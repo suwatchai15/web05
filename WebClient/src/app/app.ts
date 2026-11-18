@@ -1,9 +1,10 @@
 import { ChangeDetectorRef, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRouteSnapshot, ResolveEnd, Router, RouterOutlet } from '@angular/router';
+import { ActivatedRouteSnapshot, NavigationEnd, ResolveEnd, Router, RouterOutlet } from '@angular/router';
 import { ICON_PATHS, IconName } from './core/icons';
 import { PosSession } from './core/pos-session';
+import { ToastService } from './core/toast';
 import { Section, WorkspaceStore } from './core/workspace.store';
 
 /** App shell: tenant login, navigation, branch picker; each menu is a routed page. */
@@ -19,6 +20,7 @@ export class App implements OnInit {
     { id: 'pos', label: 'POS / ขาย', icon: 'shopping-bag' },
     { id: 'booking', label: 'Booking', icon: 'calendar-days' },
     { id: 'orders', label: 'Order', icon: 'clipboard-list' },
+    { id: 'finance', label: 'การเงิน / ใบเสร็จ', icon: 'wallet' },
     { id: 'rooms', label: 'ห้อง / เตียง', icon: 'door-open' },
     { id: 'appointments', label: 'นัดหมายใหม่', icon: 'calendar-plus' },
     { id: 'services', label: 'บริการ', icon: 'sparkles' },
@@ -26,12 +28,15 @@ export class App implements OnInit {
     { id: 'customers', label: 'ลูกค้า', icon: 'contact-round' },
     { id: 'branches', label: 'จัดการสาขา', icon: 'map-pinned' },
     { id: 'users', label: 'บัญชีผู้ใช้', icon: 'user-round' },
+    { id: 'tax-settings', label: 'ตั้งค่าภาษี', icon: 'wallet' },
   ];
   protected readonly iconPaths = ICON_PATHS;
   protected loginForm = { tenant: '', email: '', password: '' };
+  protected isSignupPage = false;
 
   constructor(
     protected readonly store: WorkspaceStore,
+    protected readonly toast: ToastService,
     private readonly pos: PosSession,
     private readonly router: Router,
     changeDetector: ChangeDetectorRef,
@@ -40,7 +45,13 @@ export class App implements OnInit {
     store.connectView(() => changeDetector.markForCheck());
     // Set the section before the page activates, so its initial loads use the right branch filter.
     router.events.pipe(takeUntilDestroyed(destroyRef)).subscribe((event) => {
-      if (event instanceof ResolveEnd) this.setSection(this.routeSection(event.state.root));
+      if (event instanceof ResolveEnd) {
+        this.setSection(this.routeSection(event.state.root));
+      }
+      if (event instanceof NavigationEnd) {
+        this.isSignupPage = event.urlAfterRedirects.split('?')[0] === '/signup';
+        changeDetector.markForCheck();
+      }
     });
   }
 

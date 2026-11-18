@@ -107,6 +107,62 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                     b.ToTable("Branches");
                 });
 
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.CommissionRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CalculationType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ServiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("StaffId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("StaffId");
+
+                    b.ToTable("CommissionRules", t =>
+                        {
+                            t.HasCheckConstraint("ck_commission_rules_percent", "\"CalculationType\" <> 'Percent' OR \"Value\" <= 100");
+
+                            t.HasCheckConstraint("ck_commission_rules_type", "\"CalculationType\" IN ('Percent', 'Fixed')");
+
+                            t.HasCheckConstraint("ck_commission_rules_value", "\"Value\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("MassagePlatform.WebApi.Data.Customer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -131,13 +187,179 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
 
                     b.Property<string>("Type")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasMaxLength(24)
-                        .HasDefaultValue("\u0e17\u0e31\u0e48\u0e27\u0e44\u0e1b")
-                        .HasColumnType("character varying(24)");
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("ทั่วไป");
 
                     b.HasKey("Id");
 
                     b.ToTable("Customers");
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.CustomerMembership", b =>
+                {
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PointsBalance")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TierId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CustomerId");
+
+                    b.HasIndex("TierId");
+
+                    b.ToTable("CustomerMemberships", t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_membership_balance", "\"PointsBalance\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.CustomerPointEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SaleId");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.ToTable("CustomerPointEntries", t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_point_entries_nonzero", "\"Points\" <> 0");
+                        });
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.FinancialDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BuyerAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("BuyerBranchCode")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<string>("BuyerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("BuyerTaxId")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
+                    b.Property<string>("BuyerType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReissueReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ReplacesDocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SellerAddress")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("SellerBranchCode")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<string>("SellerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SellerPhone")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("SellerTaxId")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique();
+
+                    b.HasIndex("IssuedAt");
+
+                    b.HasIndex("ReplacesDocumentId");
+
+                    b.HasIndex("SaleId", "DocumentType");
+
+                    b.ToTable("FinancialDocuments", t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_documents_buyer_type", "\"BuyerType\" IN ('Individual', 'Juristic')");
+
+                            t.HasCheckConstraint("ck_financial_documents_status", "\"Status\" IN ('Issued', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_financial_documents_type", "\"DocumentType\" IN ('Receipt', 'TaxInvoice', 'ReceiptTaxInvoice')");
+                        });
                 });
 
             modelBuilder.Entity("MassagePlatform.WebApi.Data.MassageService", b =>
@@ -171,6 +393,36 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         });
                 });
 
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.MembershipTier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("BahtPerPoint")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("PointsPer100Baht")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MembershipTiers", t =>
+                        {
+                            t.HasCheckConstraint("ck_membership_tiers_point_rates", "\"PointsPer100Baht\" > 0 AND \"BahtPerPoint\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("MassagePlatform.WebApi.Data.PosSale", b =>
                 {
                     b.Property<Guid>("Id")
@@ -193,10 +445,16 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<int>("EarnedPoints")
+                        .HasColumnType("integer");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
+
+                    b.Property<int>("RedeemedPoints")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("RoomId")
                         .HasColumnType("uuid");
@@ -217,6 +475,14 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<decimal>("Total")
                         .HasPrecision(10, 2)
@@ -242,7 +508,7 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
 
                     b.ToTable("Sales", t =>
                         {
-                            t.HasCheckConstraint("ck_sales_amounts", "\"Subtotal\" >= 0 AND \"Discount\" >= 0 AND \"Total\" >= 0 AND \"Total\" = \"Subtotal\" - \"Discount\"");
+                            t.HasCheckConstraint("ck_sales_amounts", "\"Subtotal\" >= 0 AND \"Discount\" >= 0 AND \"TaxRate\" BETWEEN 0 AND 100 AND \"TaxAmount\" >= 0 AND \"Total\" >= 0 AND \"Total\" = \"Subtotal\" - \"Discount\" + \"TaxAmount\"");
 
                             t.HasCheckConstraint("ck_sales_payment_method", "\"PaymentMethod\" IN ('Cash', 'BankTransfer', 'Card')");
 
@@ -255,6 +521,10 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("CommissionAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<decimal>("LineTotal")
                         .HasPrecision(10, 2)
@@ -286,7 +556,7 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
 
                     b.ToTable("SaleItems", t =>
                         {
-                            t.HasCheckConstraint("ck_sale_items_amounts", "\"UnitPrice\" >= 0 AND \"LineTotal\" = \"UnitPrice\" * \"Quantity\"");
+                            t.HasCheckConstraint("ck_sale_items_amounts", "\"UnitPrice\" >= 0 AND \"LineTotal\" = \"UnitPrice\" * \"Quantity\" AND \"CommissionAmount\" >= 0");
 
                             t.HasCheckConstraint("ck_sale_items_quantity", "\"Quantity\" BETWEEN 1 AND 99");
                         });
@@ -407,6 +677,79 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                     b.ToTable("DemoSeeds");
                 });
 
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantTaxSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("SellerAddress")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("SellerBranchCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasDefaultValue("00000");
+
+                    b.Property<string>("SellerName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("SellerPhone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("SellerTaxId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)")
+                        .HasDefaultValue("");
+
+                    b.Property<bool>("VatEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("VatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TaxSettings", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_tax_settings_singleton", "\"Id\" = 1");
+
+                            t.HasCheckConstraint("ck_tenant_tax_settings_vat_rate", "\"VatRate\" BETWEEN 0 AND 100");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            SellerAddress = "",
+                            SellerBranchCode = "00000",
+                            SellerName = "",
+                            SellerPhone = "",
+                            SellerTaxId = "",
+                            VatEnabled = false,
+                            VatRate = 7m
+                        });
+                });
+
             modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -418,6 +761,10 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
 
+                    b.Property<string>("FullName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -425,10 +772,19 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PhoneNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<int>("SessionVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.HasKey("Id");
 
@@ -503,6 +859,67 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                     b.HasOne("MassagePlatform.WebApi.Data.StaffMember", null)
                         .WithMany()
                         .HasForeignKey("StaffId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.CommissionRule", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MassagePlatform.WebApi.Data.MassageService", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MassagePlatform.WebApi.Data.StaffMember", null)
+                        .WithMany()
+                        .HasForeignKey("StaffId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.CustomerMembership", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.Customer", null)
+                        .WithOne()
+                        .HasForeignKey("MassagePlatform.WebApi.Data.CustomerMembership", "CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MassagePlatform.WebApi.Data.MembershipTier", null)
+                        .WithMany()
+                        .HasForeignKey("TierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.CustomerPointEntry", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MassagePlatform.WebApi.Data.PosSale", null)
+                        .WithMany()
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.FinancialDocument", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.FinancialDocument", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MassagePlatform.WebApi.Data.PosSale", null)
+                        .WithMany()
+                        .HasForeignKey("SaleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

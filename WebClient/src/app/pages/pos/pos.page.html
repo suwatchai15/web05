@@ -56,7 +56,7 @@
         </ng-select>
       </label>
       <label><span>♡ ลูกค้า (ไม่บังคับ)</span>
-        <ng-select name="posCustomer" [(ngModel)]="pos.customerId" placeholder="ลูกค้าทั่วไป" [clearable]="false">
+        <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="false">
           @for (customer of store.customers; track customer.id) { <ng-option [value]="customer.id">{{ customer.name }}</ng-option> }
         </ng-select>
       </label>
@@ -71,6 +71,16 @@
         </ng-select>
       </label>
     </div>
+    @if (customerMembership; as membership) {
+      <div class="pos-membership">
+        <span>{{ membership.tierName }} · คงเหลือ {{ membership.pointsBalance }} คะแนน</span>
+        <label>ใช้คะแนน
+          <input name="redeemPoints" type="number" min="0" step="1" [max]="membership.pointsBalance"
+            [(ngModel)]="pointsToRedeem" [disabled]="!pos.cart.length">
+        </label>
+        @if (!canRedeemPoints) { <small>คะแนนที่ใช้ต้องไม่เกินยอดคงเหลือและมูลค่าส่วนลดต้องไม่เกินยอดขาย</small> }
+      </div>
+    }
     <div class="pos-cart" aria-live="polite">
       @if (pos.cart.length) {
         @for (item of pos.cart; track item.service.id) {
@@ -95,10 +105,13 @@
     </div>
     <div class="pos-summary">
       <div><span>ยอดรวม</span><strong>฿{{ posSubtotal | number:'1.0-2' }}</strong></div>
-      <div class="pos-discount"><span>ส่วนลดสมาชิก</span><strong>฿0</strong></div>
-      <div class="pos-total"><span>ยอดสุทธิ</span><strong>฿{{ posSubtotal | number:'1.0-2' }}</strong></div>
-      <button class="pos-pay-button" type="button" [disabled]="store.busy || !pos.cart.length || !store.selectedBranchId" (click)="paymentDialogOpen = true">
-        ชำระเงิน <span>฿{{ posSubtotal | number:'1.0-2' }}</span>
+      <div class="pos-discount"><span>ส่วนลดสมาชิก</span><strong>฿{{ pointsDiscount | number:'1.0-2' }}</strong></div>
+      @if (taxSettings.vatEnabled) {
+        <div class="pos-discount"><span>VAT ({{ taxSettings.vatRate | number:'1.0-2' }}%)</span><strong>฿{{ posTaxAmount | number:'1.0-2' }}</strong></div>
+      }
+      <div class="pos-total"><span>ยอดสุทธิ</span><strong>฿{{ posTotal | number:'1.0-2' }}</strong></div>
+      <button class="pos-pay-button" type="button" [disabled]="store.busy || !pos.cart.length || !store.selectedBranchId || !canRedeemPoints" (click)="paymentDialogOpen = true">
+        ชำระเงิน <span>฿{{ posTotal | number:'1.0-2' }}</span>
       </button>
       <p class="pos-payment-note">เลือกวิธีชำระเงินก่อนบันทึกการขาย</p>
       @if (pos.lastSale) {
@@ -116,7 +129,10 @@
         <button class="dialog-close" type="button" aria-label="ปิด" (click)="paymentDialogOpen = false">×</button>
         <p class="dialog-eyebrow">สรุปการชำระเงิน</p>
         <h2 id="payment-dialog-title">เลือกวิธีชำระเงิน</h2>
-        <div class="payment-dialog-total"><span>ยอดสุทธิ</span><strong>฿{{ posSubtotal | number:'1.0-2' }}</strong></div>
+        <div class="payment-dialog-total">
+          @if (taxSettings.vatEnabled) { <span>VAT {{ taxSettings.vatRate | number:'1.0-2' }}% · ฿{{ posTaxAmount | number:'1.0-2' }}</span> }
+          <strong>ยอดชำระ ฿{{ posTotal | number:'1.0-2' }}</strong>
+        </div>
         <div class="payment-method-options" role="group" aria-label="วิธีชำระเงิน">
           <button type="button" [class.selected]="pos.paymentMethod === 'Cash'" [attr.aria-pressed]="pos.paymentMethod === 'Cash'" (click)="pos.paymentMethod = 'Cash'">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H21v16H5a2 2 0 0 1-2-2V6.5Z"/><path d="M3 7h18"/><path d="M16 14h.01"/></svg><span>เงินสด</span>
@@ -129,18 +145,32 @@
           </button>
         </div>
         <p class="payment-note">บันทึกยอดขายและวิธีชำระเงินเท่านั้น ไม่มีการตัดเงินจริงผ่านระบบ</p>
-        <button class="payment-confirm-button" type="button" [disabled]="store.busy" (click)="submitPosSale()">{{ store.busy ? 'กำลังบันทึก...' : 'ยืนยันชำระเงิน' }} <span>฿{{ posSubtotal | number:'1.0-2' }}</span></button>
+        <button class="payment-confirm-button" type="button" [disabled]="store.busy || !canRedeemPoints" (click)="submitPosSale()">{{ store.busy ? 'กำลังบันทึก...' : 'ยืนยันชำระเงิน' }} <span>฿{{ posTotal | number:'1.0-2' }}</span></button>
       </section>
     </div>
   }
   @if (receiptDialogOpen && pos.lastSale; as sale) {
-    <div class="pos-modal-backdrop receipt-backdrop" (click)="receiptDialogOpen = false">
+    <div class="pos-modal-backdrop receipt-backdrop" (click)="closeReceiptDialog()">
       <section class="receipt-dialog" role="dialog" aria-modal="true" aria-labelledby="receipt-dialog-title" (click)="$event.stopPropagation()">
         <div class="receipt-paper">
-          <p class="receipt-brand">SABAI MASSAGE &amp; SPA</p>
+          <p class="receipt-brand">{{ taxSettings.sellerName || store.branchName(sale.branchId) }}</p>
           <h2 id="receipt-dialog-title">ใบเสร็จรับเงิน</h2>
           <p class="receipt-branch">{{ store.branchName(sale.branchId) }}</p>
-          <div class="receipt-meta"><span>เลขที่ {{ sale.saleNumber }}</span><span>{{ timeLabel(sale.createdAt) }} · {{ sale.createdAt | date:'dd/MM/yyyy' }}</span></div>
+          <div class="receipt-seller-details">
+            @if (taxSettings.sellerTaxId) {
+              <span>เลขประจำตัวผู้เสียภาษี {{ taxSettings.sellerTaxId }}</span>
+              <span>สาขา {{ taxSettings.sellerBranchCode === '00000' ? 'สำนักงานใหญ่' : taxSettings.sellerBranchCode }}</span>
+            }
+            @if (taxSettings.sellerAddress) { <span>{{ taxSettings.sellerAddress }}</span> }
+            @if (taxSettings.sellerPhone) { <span>โทร. {{ taxSettings.sellerPhone }}</span> }
+          </div>
+          <div class="receipt-meta">
+            <span>เลขที่ {{ sale.saleNumber }}</span>
+            <span>{{ timeLabel(sale.createdAt) }} · {{ sale.createdAt | date:'dd/MM/yyyy' }}</span>
+          </div>
+          @if (sale.customerId) {
+            <div class="receipt-buyer"><span>ผู้ซื้อ</span><strong>{{ store.customerName(sale.customerId) }}</strong></div>
+          }
           <div class="receipt-items">
             @for (item of sale.items; track item.id) {
               <div><span>{{ item.serviceName }} × {{ item.quantity }}</span><strong>฿{{ item.lineTotal | number:'1.0-2' }}</strong></div>
@@ -149,13 +179,16 @@
           <div class="receipt-totals">
             <div><span>ยอดรวม</span><strong>฿{{ sale.subtotal | number:'1.0-2' }}</strong></div>
             <div><span>ส่วนลด</span><strong>฿{{ sale.discount | number:'1.0-2' }}</strong></div>
+            @if (sale.taxRate > 0) { <div><span>VAT ({{ sale.taxRate | number:'1.0-2' }}%)</span><strong>฿{{ sale.taxAmount | number:'1.0-2' }}</strong></div> }
             <div class="receipt-grand-total"><span>ยอดสุทธิ</span><strong>฿{{ sale.total | number:'1.0-2' }}</strong></div>
+            @if (sale.redeemedPoints) { <div><span>ใช้คะแนน</span><strong>{{ sale.redeemedPoints }}</strong></div> }
+            @if (sale.earnedPoints) { <div><span>คะแนนที่ได้รับ</span><strong>{{ sale.earnedPoints }}</strong></div> }
           </div>
           <p class="receipt-payment">ชำระโดย {{ paymentMethodLabel(sale.paymentMethod) }}</p>
           <p class="receipt-thankyou">ขอบคุณที่ใช้บริการ</p>
         </div>
         <div class="receipt-actions">
-          <button class="receipt-close-button" type="button" (click)="receiptDialogOpen = false">ปิด</button>
+          <button class="receipt-close-button" type="button" (click)="closeReceiptDialog()">ปิด</button>
           <button class="receipt-print-button" type="button" (click)="printReceipt()">พิมพ์ใบเสร็จ</button>
         </div>
       </section>

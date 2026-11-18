@@ -1,7 +1,17 @@
+import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PlatformApi, Tenant } from './platform-api';
+import {
+  PlatformApi,
+  PlatformCommissionOptions,
+  PlatformCommissionRule,
+  PlatformMembershipTier,
+  PlatformPlan,
+  PlatformTenantUser,
+  Tenant,
+} from './platform-api';
+import { ToastService } from './toast';
 
 type AdminView =
   | 'dashboard'
@@ -21,27 +31,27 @@ const featureViews: Record<
   users: {
     group: 'Users & Access',
     title: 'Users',
-    description: 'จัดการบัญชีผู้ใช้งานระดับแพลตฟอร์มและบัญชีของแต่ละองค์กร',
+    description: 'จัดการบัญชี Owner, Manager และ Staff ภายในร้านสมาชิก',
   },
   roles: {
     group: 'Users & Access',
     title: 'Roles',
-    description: 'กำหนดบทบาทผู้ใช้งานและขอบเขตการเข้าถึงในแต่ละองค์กร',
+    description: 'ใช้บทบาทมาตรฐาน Owner, Manager และ Staff',
   },
   permissions: {
     group: 'Users & Access',
     title: 'Permissions',
-    description: 'กำหนดสิทธิ์การเข้าถึงเมนูและการดำเนินการของระบบ',
+    description: 'ดูขอบเขตสิทธิ์ที่ API บังคับใช้สำหรับแต่ละบทบาท',
   },
   servicePricing: {
     group: 'Pricing & Packages',
     title: 'Service Pricing',
-    description: 'จัดการราคาบริการและกฎราคาตามองค์กรหรือสาขา',
+    description: 'จัดการแพ็กเกจ subscription และกำหนดแผนให้ร้านสมาชิก',
   },
   packages: {
     group: 'Pricing & Packages',
     title: 'Packages',
-    description: 'สร้างและจัดการแพ็กเกจบริการสำหรับร้านสมาชิก',
+    description: 'จัดการแค็ตตาล็อกแพ็กเกจ subscription ของแพลตฟอร์ม',
   },
   memberships: {
     group: 'Pricing & Packages',
@@ -51,12 +61,12 @@ const featureViews: Record<
   commissionRules: {
     group: 'Pricing & Packages',
     title: 'Commission Rules',
-    description: 'กำหนดกฎค่าคอมมิชชันสำหรับบริการและพนักงาน',
+    description: 'กำหนดค่าคอมมิชชันตามร้าน สาขา บริการ และพนักงาน',
   },
 };
 
 @Component({
-  imports: [FormsModule],
+  imports: [DecimalPipe, FormsModule],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -68,14 +78,43 @@ export class App implements OnInit {
   protected isAuthenticated = false;
   protected busy = false;
   protected errorMessage = '';
-  protected successMessage = '';
   protected tenants: Tenant[] = [];
+  protected plans: PlatformPlan[] = [];
+  protected tenantUsers: PlatformTenantUser[] = [];
+  protected membershipTiers: PlatformMembershipTier[] = [];
+  protected commissionOptions: PlatformCommissionOptions = { branches: [], services: [], staff: [] };
+  protected commissionRules: PlatformCommissionRule[] = [];
+  protected planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  protected editingPlanId = '';
+  protected selectedUserTenantId = '';
+  protected editingTenantUserId = '';
+  protected tenantUserForm = { email: '', password: '', role: 'Staff' as PlatformTenantUser['role'] };
+  protected subscriptionTenantId = '';
+  protected subscriptionForm = { planId: '', startsAt: this.todayInput(), endsAt: '', status: 'Active' as 'Active' | 'Cancelled' };
+  protected selectedMembershipTenantId = '';
+  protected editingMembershipTierId = '';
+  protected membershipTierForm = { name: '', pointsPer100Baht: 1, bahtPerPoint: 1, isActive: true };
+  protected selectedCommissionTenantId = '';
+  protected editingCommissionRuleId = '';
+  protected commissionRuleForm = {
+    name: '',
+    branchId: '',
+    serviceId: '',
+    staffId: '',
+    calculationType: 'Percent' as 'Percent' | 'Fixed',
+    value: 0,
+    priority: 0,
+    isActive: true,
+  };
   protected tenantSearch = '';
   protected tenantFilter: 'all' | 'active' | 'suspended' = 'all';
   protected loginForm = { username: '', password: '' };
   protected tenantForm = { name: '', slug: '', ownerEmail: '', ownerPassword: '' };
 
-  constructor(private readonly api: PlatformApi) {}
+  constructor(
+    private readonly api: PlatformApi,
+    protected readonly toast: ToastService,
+  ) {}
 
   protected get activeFeature(): { group: string; title: string; description: string } | null {
     return this.activeView === 'dashboard' || this.activeView === 'organizations'
@@ -86,13 +125,15 @@ export class App implements OnInit {
   protected selectView(view: AdminView): void {
     this.activeView = view;
     this.errorMessage = '';
-    this.successMessage = '';
     this.usersAccessExpanded = view === 'users' || view === 'roles' || view === 'permissions';
     this.pricingExpanded =
       view === 'servicePricing' ||
       view === 'packages' ||
       view === 'memberships' ||
       view === 'commissionRules';
+    if (view === 'servicePricing' || view === 'packages') void this.loadPlans();
+    if (view === 'memberships') void this.selectMembershipTenant();
+    if (view === 'commissionRules') void this.selectCommissionTenant();
   }
 
   protected get todayLabel(): string {
@@ -151,9 +192,220 @@ export class App implements OnInit {
         slug: this.tenantForm.slug.trim().toLowerCase(),
         ownerEmail: this.tenantForm.ownerEmail.trim().toLowerCase(),
       });
-      this.successMessage = `สร้างร้าน "${this.tenantForm.name}" และบัญชีเจ้าของร้านเรียบร้อย`;
       this.tenantForm = { name: '', slug: '', ownerEmail: '', ownerPassword: '' };
       this.tenants = await this.api.tenants();
+    });
+  }
+
+  protected editPlan(plan: PlatformPlan): void {
+    this.editingPlanId = plan.id;
+    this.planForm = {
+      code: plan.code,
+      name: plan.name,
+      description: plan.description ?? '',
+      monthlyPrice: plan.monthlyPrice,
+      isActive: plan.isActive,
+    };
+  }
+
+  protected resetPlanForm(): void {
+    this.editingPlanId = '';
+    this.planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  }
+
+  protected async savePlan(): Promise<void> {
+    await this.run(async () => {
+      const value = { ...this.planForm, code: this.planForm.code.trim().toUpperCase(), name: this.planForm.name.trim() };
+      if (this.editingPlanId) await this.api.updatePlan(this.editingPlanId, value);
+      else await this.api.createPlan(value);
+      this.resetPlanForm();
+      this.plans = await this.api.plans();
+    });
+  }
+
+  protected async selectUserTenant(): Promise<void> {
+    this.tenantUsers = [];
+    this.resetTenantUserForm();
+    if (!this.selectedUserTenantId) return;
+    await this.run(async () => {
+      this.tenantUsers = await this.api.tenantUsers(this.selectedUserTenantId);
+    });
+  }
+
+  protected editTenantUser(user: PlatformTenantUser): void {
+    this.editingTenantUserId = user.id;
+    this.tenantUserForm = { email: user.email, password: '', role: user.role };
+  }
+
+  protected resetTenantUserForm(): void {
+    this.editingTenantUserId = '';
+    this.tenantUserForm = { email: '', password: '', role: 'Staff' };
+  }
+
+  protected async saveTenantUser(): Promise<void> {
+    if (!this.selectedUserTenantId) return;
+    await this.run(async () => {
+      const email = this.tenantUserForm.email.trim().toLowerCase();
+      if (this.editingTenantUserId) {
+        await this.api.updateTenantUser(this.selectedUserTenantId, this.editingTenantUserId, {
+          email,
+          role: this.tenantUserForm.role,
+          ...(this.tenantUserForm.password ? { password: this.tenantUserForm.password } : {}),
+        });
+      } else {
+        await this.api.createTenantUser(this.selectedUserTenantId, {
+          email,
+          password: this.tenantUserForm.password,
+          role: this.tenantUserForm.role === 'Manager' ? 'Manager' : 'Staff',
+        });
+      }
+      this.tenantUsers = await this.api.tenantUsers(this.selectedUserTenantId);
+      this.resetTenantUserForm();
+    });
+  }
+
+  protected async toggleTenantUser(user: PlatformTenantUser): Promise<void> {
+    await this.run(async () => {
+      await this.api.setTenantUserActive(this.selectedUserTenantId, user.id, !user.isActive);
+      this.tenantUsers = await this.api.tenantUsers(this.selectedUserTenantId);
+    });
+  }
+
+  protected async selectMembershipTenant(): Promise<void> {
+    this.membershipTiers = [];
+    this.resetMembershipTierForm();
+    if (!this.selectedMembershipTenantId) return;
+    await this.run(async () => {
+      this.membershipTiers = await this.api.membershipTiers(this.selectedMembershipTenantId);
+    });
+  }
+
+  protected editMembershipTier(tier: PlatformMembershipTier): void {
+    this.editingMembershipTierId = tier.id;
+    this.membershipTierForm = {
+      name: tier.name,
+      pointsPer100Baht: tier.pointsPer100Baht,
+      bahtPerPoint: tier.bahtPerPoint,
+      isActive: tier.isActive,
+    };
+  }
+
+  protected resetMembershipTierForm(): void {
+    this.editingMembershipTierId = '';
+    this.membershipTierForm = { name: '', pointsPer100Baht: 1, bahtPerPoint: 1, isActive: true };
+  }
+
+  protected async saveMembershipTier(): Promise<void> {
+    if (!this.selectedMembershipTenantId) return;
+    await this.run(async () => {
+      if (this.editingMembershipTierId) {
+        await this.api.updateMembershipTier(
+          this.selectedMembershipTenantId, this.editingMembershipTierId, this.membershipTierForm,
+        );
+      } else {
+        await this.api.createMembershipTier(this.selectedMembershipTenantId, this.membershipTierForm);
+      }
+      this.membershipTiers = await this.api.membershipTiers(this.selectedMembershipTenantId);
+      this.resetMembershipTierForm();
+    });
+  }
+
+  protected async selectCommissionTenant(): Promise<void> {
+    this.commissionRules = [];
+    this.commissionOptions = { branches: [], services: [], staff: [] };
+    this.resetCommissionRuleForm();
+    if (!this.selectedCommissionTenantId) return;
+    await this.run(async () => {
+      [this.commissionOptions, this.commissionRules] = await Promise.all([
+        this.api.commissionOptions(this.selectedCommissionTenantId),
+        this.api.commissionRules(this.selectedCommissionTenantId),
+      ]);
+    });
+  }
+
+  protected editCommissionRule(rule: PlatformCommissionRule): void {
+    this.editingCommissionRuleId = rule.id;
+    this.commissionRuleForm = {
+      name: rule.name,
+      branchId: rule.branchId ?? '',
+      serviceId: rule.serviceId ?? '',
+      staffId: rule.staffId ?? '',
+      calculationType: rule.calculationType,
+      value: rule.value,
+      priority: rule.priority,
+      isActive: rule.isActive,
+    };
+  }
+
+  protected resetCommissionRuleForm(): void {
+    this.editingCommissionRuleId = '';
+    this.commissionRuleForm = {
+      name: '', branchId: '', serviceId: '', staffId: '',
+      calculationType: 'Percent', value: 0, priority: 0, isActive: true,
+    };
+  }
+
+  protected async saveCommissionRule(): Promise<void> {
+    if (!this.selectedCommissionTenantId) return;
+    await this.run(async () => {
+      const value = {
+        ...this.commissionRuleForm,
+        branchId: this.commissionRuleForm.branchId || null,
+        serviceId: this.commissionRuleForm.serviceId || null,
+        staffId: this.commissionRuleForm.staffId || null,
+      };
+      if (this.editingCommissionRuleId) {
+        await this.api.updateCommissionRule(
+          this.selectedCommissionTenantId, this.editingCommissionRuleId, value,
+        );
+      } else {
+        await this.api.createCommissionRule(this.selectedCommissionTenantId, value);
+      }
+      this.commissionRules = await this.api.commissionRules(this.selectedCommissionTenantId);
+      this.resetCommissionRuleForm();
+    });
+  }
+
+  protected commissionScope(rule: PlatformCommissionRule): string {
+    const optionName = (options: { id: string; name: string }[], id: string | null) =>
+      id ? options.find((option) => option.id === id)?.name ?? 'รายการที่ปิดใช้งาน' : 'ทุกค่า';
+    return [
+      optionName(this.commissionOptions.branches, rule.branchId),
+      optionName(this.commissionOptions.services, rule.serviceId),
+      optionName(this.commissionOptions.staff, rule.staffId),
+    ].join(' · ');
+  }
+
+  protected async selectSubscriptionTenant(): Promise<void> {
+    if (!this.subscriptionTenantId) {
+      this.resetSubscriptionForm();
+      return;
+    }
+    await this.run(async () => {
+      try {
+        const subscription = await this.api.subscription(this.subscriptionTenantId);
+        this.subscriptionForm = {
+          planId: subscription.planId,
+          startsAt: bangkokDate(subscription.startsAt),
+          endsAt: subscription.endsAt ? bangkokDate(subscription.endsAt) : '',
+          status: subscription.status,
+        };
+      } catch (error) {
+        if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
+        this.resetSubscriptionForm();
+      }
+    });
+  }
+
+  protected async saveSubscription(): Promise<void> {
+    if (!this.subscriptionTenantId) return;
+    await this.run(async () => {
+      await this.api.assignSubscription(this.subscriptionTenantId, {
+        planId: this.subscriptionForm.planId,
+        startsAt: bangkokMidnight(this.subscriptionForm.startsAt),
+        endsAt: this.subscriptionForm.endsAt ? bangkokMidnight(this.subscriptionForm.endsAt) : null,
+        status: this.subscriptionForm.status,
+      });
     });
   }
 
@@ -161,21 +413,49 @@ export class App implements OnInit {
     this.api.logout();
     this.isAuthenticated = false;
     this.tenants = [];
+    this.plans = [];
+    this.tenantUsers = [];
+    this.membershipTiers = [];
+    this.commissionRules = [];
+    this.commissionOptions = { branches: [], services: [], staff: [] };
     this.tenantSearch = '';
     this.tenantFilter = 'all';
     this.activeView = 'dashboard';
     this.errorMessage = '';
-    this.successMessage = '';
+  }
+
+  private async loadPlans(): Promise<void> {
+    await this.run(async () => {
+      this.plans = await this.api.plans();
+      if (!this.subscriptionForm.planId) this.resetSubscriptionForm();
+    });
+  }
+
+  private resetSubscriptionForm(): void {
+    this.subscriptionForm = {
+      planId: this.plans.find((plan) => plan.isActive)?.id ?? '',
+      startsAt: this.todayInput(),
+      endsAt: '',
+      status: 'Active',
+    };
+  }
+
+  private todayInput(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   }
 
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy = true;
     this.errorMessage = '';
-    this.successMessage = '';
     try {
       await action();
     } catch (error) {
-      this.errorMessage = this.errorText(error);
+      if (error instanceof HttpErrorResponse && error.status === 400) {
+        this.errorMessage = '';
+      } else {
+        this.errorMessage = this.errorText(error);
+      }
     } finally {
       this.busy = false;
     }
@@ -192,4 +472,16 @@ export class App implements OnInit {
     }
     return error instanceof Error ? error.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';
   }
+}
+
+// Shops are in Thailand, so subscription dates mean local midnight in Asia/Bangkok (UTC+7, no DST),
+// not UTC midnight, which would start plans 7 hours late.
+const BANGKOK_OFFSET = '+07:00';
+
+function bangkokMidnight(date: string): string {
+  return new Date(`${date}T00:00:00${BANGKOK_OFFSET}`).toISOString();
+}
+
+function bangkokDate(instant: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(instant));
 }

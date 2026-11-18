@@ -16,6 +16,7 @@ describe('App', () => {
             hasSession: false,
             login: async () => undefined,
             tenants: async () => tenantRecords,
+            plans: async () => [],
           },
         },
       ],
@@ -75,7 +76,7 @@ describe('App', () => {
     expect(root.querySelector('.tenant-row')?.textContent).toContain('สปาร่มเย็น');
   });
 
-  it('should expose Users & Access and Pricing & Packages without implying unavailable features are active', async () => {
+  it('should expose account, subscription, membership, and commission management', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -94,19 +95,35 @@ describe('App', () => {
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('.nav-child')!.click();
     fixture.detectChanges();
-    expect(root.querySelector('.feature-placeholder h2')?.textContent).toContain(
-      'ยังไม่พร้อมใช้งาน',
-    );
-    expect(root.querySelector('.welcome h1')?.textContent).toContain('Users');
-    expect(root.textContent).toContain('API ปัจจุบันยังไม่มีบริการ');
+    expect(root.querySelector('.welcome h1')?.textContent).toContain('บัญชีผู้ใช้ร้าน');
+    expect(root.textContent).toContain('เลือกร้าน');
+    expect(root.querySelector('.feature-placeholder')).toBeNull();
 
     groups[1].click();
     fixture.detectChanges();
+    Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
+      .find((button) => button.textContent?.includes('Packages'))!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.welcome h1')?.textContent).toContain('Packages');
+    expect(root.textContent).toContain('ราคา subscription รายเดือน');
+    expect(root.textContent).toContain('กำหนดแพ็กเกจให้ร้าน');
+
     Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
       .find((button) => button.textContent?.includes('Commission Rules'))!
       .click();
     fixture.detectChanges();
     expect(root.querySelector('.welcome h1')?.textContent).toContain('Commission Rules');
-    expect(root.querySelector('.feature-placeholder')).toBeTruthy();
+    expect(root.textContent).toContain('เลือกร้าน');
+    expect(root.textContent).toContain('Priority');
+    expect(root.querySelector('.feature-placeholder')).toBeNull();
+
+    Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
+      .find((button) => button.textContent?.includes('Memberships'))!
+      .click();
+    fixture.detectChanges();
+    expect(root.querySelector('.welcome h1')?.textContent).toContain('Customer Memberships');
+    expect(root.textContent).toContain('สะสม/แลกคะแนน');
   });
 });

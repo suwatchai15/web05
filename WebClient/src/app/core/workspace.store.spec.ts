@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MassageApi } from './massage-api';
 import { WorkspaceStore } from './workspace.store';
 
@@ -41,5 +42,23 @@ describe('WorkspaceStore', () => {
     expect(api['rooms']).toHaveBeenCalledTimes(1);
     expect(api['branches']).not.toHaveBeenCalled();
     expect(api['appointments']).not.toHaveBeenCalled();
+  });
+
+  it('clears the shop session when the trial expires', async () => {
+    api['logout'] = vi.fn();
+    store.isAuthenticated = true;
+    store.email = 'owner@example.test';
+    const error = new HttpErrorResponse({
+      status: 403,
+      error: { code: 'subscription_inactive', error: 'ช่วงทดลองหมดอายุ' },
+    });
+
+    await store.run(async () => {
+      throw error;
+    });
+
+    expect(api['logout']).toHaveBeenCalled();
+    expect(store.isAuthenticated).toBe(false);
+    expect(store.errorMessage).toContain('ช่วงทดลองหมดอายุ');
   });
 });

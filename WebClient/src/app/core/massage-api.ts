@@ -6,16 +6,22 @@ import {
   Branch,
   CurrentUser,
   Customer,
+  CustomerMembership,
   CustomerType,
   DemoDataSeedResult,
   DemoDataStatus,
+  FinancialDocument,
+  FinancialDocumentStatus,
+  FinancialDocumentType,
   MassageService,
+  MembershipTier,
   Room,
   Sale,
   StaffMember,
   StaffSchedule,
   StaffScheduleException,
   TenantUser,
+  TenantTaxSettings,
   WorkShift,
 } from './models';
 
@@ -43,6 +49,24 @@ export class MassageApi {
     );
     sessionStorage.setItem(this.tenantKey, normalizedTenant);
     sessionStorage.setItem(this.tokenKey, response.accessToken);
+  }
+
+  async trialSignup(value: {
+    businessName: string;
+    ownerName: string;
+    email: string;
+    phoneNumber: string;
+    password: string;
+  }): Promise<{ businessName: string; tenantSlug: string; ownerEmail: string; accessToken: string; trialEndsAt: string | null }> {
+    const response = await firstValueFrom(
+      this.http.post<{ businessName: string; tenantSlug: string; ownerEmail: string; accessToken: string; trialEndsAt: string | null }>(
+        '/api/signup',
+        value,
+      ),
+    );
+    sessionStorage.setItem(this.tenantKey, response.tenantSlug);
+    sessionStorage.setItem(this.tokenKey, response.accessToken);
+    return response;
   }
 
   logout(): void {
@@ -74,6 +98,34 @@ export class MassageApi {
     return firstValueFrom(this.http.patch<void>(`/api/users/${id}/active`, { isActive }, this.options()));
   }
 
+  membershipTiers(): Promise<MembershipTier[]> {
+    return firstValueFrom(this.http.get<MembershipTier[]>('/api/memberships/tiers', this.options()));
+  }
+
+  taxSettings(): Promise<TenantTaxSettings> {
+    return firstValueFrom(this.http.get<TenantTaxSettings>('/api/tax-settings', this.options()));
+  }
+
+  updateTaxSettings(value: TenantTaxSettings): Promise<TenantTaxSettings> {
+    return firstValueFrom(this.http.put<TenantTaxSettings>('/api/tax-settings', value, this.options()));
+  }
+
+  customerMemberships(): Promise<CustomerMembership[]> {
+    return firstValueFrom(this.http.get<CustomerMembership[]>('/api/memberships', this.options()));
+  }
+
+  assignCustomerMembership(customerId: string, tierId: string): Promise<CustomerMembership> {
+    return firstValueFrom(
+      this.http.put<CustomerMembership>(`/api/memberships/customers/${customerId}`, { tierId }, this.options()),
+    );
+  }
+
+  customerMembership(customerId: string): Promise<CustomerMembership> {
+    return firstValueFrom(
+      this.http.get<CustomerMembership>(`/api/memberships/customers/${customerId}`, this.options()),
+    );
+  }
+
   branches(): Promise<Branch[]> { return firstValueFrom(this.http.get<Branch[]>('/api/branches', this.options())); }
   services(): Promise<MassageService[]> { return firstValueFrom(this.http.get<MassageService[]>('/api/services', this.options())); }
   staff(): Promise<StaffMember[]> { return firstValueFrom(this.http.get<StaffMember[]>('/api/staff', this.options())); }
@@ -97,6 +149,67 @@ export class MassageApi {
     }));
   }
 
+  financialDocuments(
+    from: string,
+    to: string,
+    filters: {
+      branchId?: string;
+      type?: FinancialDocumentType;
+      status?: FinancialDocumentStatus;
+      search?: string;
+    } = {},
+  ): Promise<FinancialDocument[]> {
+    return firstValueFrom(this.http.get<FinancialDocument[]>('/api/finance/documents', {
+      ...this.options(),
+      params: {
+        from,
+        to,
+        ...(filters.branchId ? { branchId: filters.branchId } : {}),
+        ...(filters.type ? { type: filters.type } : {}),
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.search ? { search: filters.search } : {}),
+      },
+    }));
+  }
+
+  issueFinancialDocument(
+    saleId: string,
+    value: {
+      documentType: Extract<FinancialDocumentType, 'TaxInvoice' | 'ReceiptTaxInvoice'>;
+      buyerType: 'Individual' | 'Juristic';
+      buyerName: string;
+      buyerTaxId: string;
+      buyerAddress: string;
+      buyerBranchCode: string;
+    },
+  ): Promise<FinancialDocument> {
+    return firstValueFrom(
+      this.http.post<FinancialDocument>(`/api/finance/sales/${saleId}/documents`, value, this.options()),
+    );
+  }
+
+  cancelFinancialDocument(id: string, reason: string): Promise<FinancialDocument> {
+    return firstValueFrom(
+      this.http.post<FinancialDocument>(`/api/finance/documents/${id}/cancel`, { reason }, this.options()),
+    );
+  }
+
+  reissueFinancialDocument(
+    id: string,
+    value: {
+      reason: string;
+      buyerType?: 'Individual' | 'Juristic';
+      buyerName?: string;
+      buyerTaxId?: string;
+      buyerAddress?: string;
+      buyerBranchCode?: string;
+    },
+  ): Promise<FinancialDocument> {
+    return firstValueFrom(
+      this.http.post<FinancialDocument>(`/api/finance/documents/${id}/reissue`, value, this.options()),
+    );
+  }
+
   createSale(value: {
     branchId: string;
     customerId: string | null;
@@ -105,6 +218,7 @@ export class MassageApi {
     paymentMethod: Sale['paymentMethod'];
     items: { serviceId: string; quantity: number }[];
     appointmentId?: string;
+    redeemPoints?: number;
   }): Promise<Sale> {
     return firstValueFrom(this.http.post<Sale>('/api/sales', value, this.options()));
   }

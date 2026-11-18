@@ -1,6 +1,6 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MassageApi } from '../../core/massage-api';
-import { Appointment, MassageService } from '../../core/models';
+import { Appointment, MassageService, Sale } from '../../core/models';
 import { PosSession } from '../../core/pos-session';
 import { WorkspaceStore } from '../../core/workspace.store';
 import { PosPage } from './pos.page';
@@ -24,6 +24,7 @@ describe('PosPage', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let store: WorkspaceStore;
   let pos: PosSession;
+  let fixture: ComponentFixture<PosPage>;
   let page: any;
 
   beforeEach(async () => {
@@ -31,6 +32,18 @@ describe('PosPage', () => {
       sales: vi.fn().mockResolvedValue([]),
       createSale: vi.fn().mockResolvedValue({ id: 'sale' }),
       appointments: vi.fn().mockResolvedValue([]),
+      customerMembership: vi.fn().mockResolvedValue({
+        customerId: 'customer',
+        customerName: 'ลูกค้า',
+        tierId: 'tier',
+        tierName: 'สมาชิก',
+        pointsBalance: 120,
+        bahtPerPoint: 0.5,
+      }),
+      taxSettings: vi.fn().mockResolvedValue({
+        vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
+        sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
+      }),
     };
     TestBed.configureTestingModule({ imports: [PosPage], providers: [{ provide: MassageApi, useValue: api }] });
     store = TestBed.inject(WorkspaceStore);
@@ -38,9 +51,9 @@ describe('PosPage', () => {
     pos.reset();
     store.selectedBranchId = 'branch-a';
     store.services = [service];
-    const fixture = TestBed.createComponent(PosPage);
+    fixture = TestBed.createComponent(PosPage);
     page = fixture.componentInstance;
-    page.ngOnInit();
+    fixture.detectChanges();
     await fixture.whenStable();
   });
 
@@ -69,5 +82,80 @@ describe('PosPage', () => {
     store.selectedBranchId = 'branch-b';
     await page.submitPosSale();
     expect(api['createSale'].mock.calls[0][0]).not.toHaveProperty('appointmentId');
+  });
+
+  it('calculates membership redemption and submits the points used with the sale', async () => {
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership?.pointsBalance).toBe(120));
+    page.pointsToRedeem = 40;
+
+    expect(page.pointsDiscount).toBe(20);
+    expect(page.posTotal).toBe(480);
+    expect(page.canRedeemPoints).toBe(true);
+
+    await page.submitPosSale();
+    expect(api['createSale']).toHaveBeenCalledWith(expect.objectContaining({
+      customerId: 'customer',
+      redeemPoints: 40,
+    }));
+  });
+
+  it('adds VAT to the discounted subtotal when the shop has enabled VAT', async () => {
+    page.taxSettings = {
+      vatEnabled: true, vatRate: 7, sellerName: '', sellerTaxId: '',
+      sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
+    };
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership?.pointsBalance).toBe(120));
+    page.pointsToRedeem = 40;
+
+    expect(page.posTaxableAmount).toBe(480);
+    expect(page.posTaxAmount).toBe(33.6);
+    expect(page.posTotal).toBe(513.6);
+  });
+
+  it('prints the configured seller tax details on the POS receipt', () => {
+    page.taxSettings = {
+      vatEnabled: true,
+      vatRate: 7,
+      sellerName: 'ร้านตัวอย่าง',
+      sellerTaxId: '0101234567890',
+      sellerAddress: 'กรุงเทพฯ',
+      sellerPhone: '02-123-4567',
+      sellerBranchCode: '00001',
+    };
+    const sale: Sale = {
+      id: 'sale-id',
+      saleNumber: 'S-261114-0001',
+      branchId: 'branch-a',
+      customerId: null,
+      staffId: null,
+      roomId: null,
+      paymentMethod: 'Cash',
+      status: 'Paid',
+      subtotal: 500,
+      discount: 0,
+      taxRate: 7,
+      taxAmount: 35,
+      total: 535,
+      redeemedPoints: 0,
+      earnedPoints: 0,
+      createdAt: '2026-11-14T04:00:00Z',
+      items: [],
+    };
+    pos.lastSale = sale;
+    page.receiptDialogOpen = true;
+    fixture.detectChanges();
+
+    const receipt = fixture.nativeElement.querySelector('.receipt-paper') as HTMLElement;
+    expect(receipt.textContent).toContain('ร้านตัวอย่าง');
+    expect(receipt.textContent).toContain('เลขประจำตัวผู้เสียภาษี 0101234567890');
+    expect(receipt.textContent).toContain('สาขา 00001');
+    expect(receipt.textContent).toContain('กรุงเทพฯ');
+    expect(receipt.textContent).toContain('โทร. 02-123-4567');
+    expect(fixture.nativeElement.querySelector('.receipt-tax-button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.tax-invoice-dialog')).toBeNull();
   });
 });

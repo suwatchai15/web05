@@ -17,6 +17,24 @@ public sealed class TenantProvisioner(
 
     public async Task<PlatformTenant> ProvisionAsync(string name, string slug, string ownerEmail, string ownerPassword,
         CancellationToken cancellationToken)
+        => await ProvisionAsync(name, slug, ownerEmail, ownerPassword, null, null, null, null,
+            cancellationToken);
+
+    public async Task<PlatformTenant> ProvisionTrialAsync(string name, string slug, string ownerName,
+        string ownerEmail, string ownerPhone, string ownerPassword, PlatformPlan trialPlan,
+        DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
+        => await ProvisionAsync(name, slug, ownerEmail, ownerPassword, ownerName, ownerPhone, name,
+            new TenantSubscription
+            {
+                PlanId = trialPlan.Id,
+                StartsAt = startsAt,
+                EndsAt = endsAt,
+                Status = "Active"
+            }, cancellationToken);
+
+    private async Task<PlatformTenant> ProvisionAsync(string name, string slug, string ownerEmail,
+        string ownerPassword, string? ownerName, string? ownerPhone, string? initialBranchName,
+        TenantSubscription? subscription, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Tenant name is required.");
         if (!IsValidSlug(slug)) throw new ArgumentException("Slug must be 1-63 lowercase letters, digits, or hyphens and may not start or end with a hyphen.");
@@ -44,12 +62,25 @@ public sealed class TenantProvisioner(
                 tenantDb.Users.Add(new TenantUser
                 {
                     Email = ownerEmail.Trim().ToLowerInvariant(),
+                    FullName = ownerName?.Trim(),
+                    PhoneNumber = ownerPhone?.Trim(),
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(ownerPassword),
                     Role = "Owner"
                 });
+                if (initialBranchName is not null)
+                    tenantDb.Branches.Add(new Branch
+                    {
+                        Name = initialBranchName.Trim(),
+                        TimeZone = "Asia/Bangkok"
+                    });
                 await tenantDb.SaveChangesAsync(cancellationToken);
             }
             platformDb.Tenants.Add(tenant);
+            if (subscription is not null)
+            {
+                subscription.TenantId = tenant.Id;
+                platformDb.Subscriptions.Add(subscription);
+            }
             await platformDb.SaveChangesAsync(cancellationToken);
             return tenant;
         }

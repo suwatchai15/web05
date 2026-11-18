@@ -38,12 +38,31 @@
     } @else {
       <div class="customer-table-wrap">
         <table class="customer-table">
-          <thead><tr><th>ลูกค้า</th><th>ติดต่อ</th><th>นัดหมายวันที่เลือก</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead>
+          <thead><tr><th>ลูกค้า</th><th>ติดต่อ</th><th>สมาชิก / คะแนน</th><th>นัดหมายวันที่เลือก</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead>
           <tbody>
             @for (customer of filteredCustomers; track customer.id) {
               <tr>
                 <td><span class="customer-name-cell"><i>{{ customerInitial(customer.name) }}</i><strong>{{ customer.name }}</strong></span></td>
                 <td class="customer-contact-cell"><strong>{{ customer.phone || '—' }}</strong><span>{{ customer.email || '—' }}</span></td>
+                <td>
+                  @if (membershipFor(customer.id); as membership) {
+                    <strong>{{ membership.tierName }}</strong><br><small>{{ membership.pointsBalance | number }} คะแนน</small>
+                  } @else {
+                    <span>ยังไม่เป็นสมาชิก</span>
+                  }
+                  @if (store.canManage && membershipTiers.length) {
+                    <div class="membership-actions">
+                      <ng-select [name]="'membership-' + customer.id" [(ngModel)]="membershipSelections[customer.id]" placeholder="เลือกระดับสมาชิก" aria-label="เลือกระดับสมาชิก" [clearable]="false">
+                        @for (tier of membershipTiers; track tier.id) {
+                          @if (tier.isActive) { <ng-option [value]="tier.id">{{ tier.name }}</ng-option> }
+                        }
+                      </ng-select>
+                      <button type="button" (click)="assignMembership(customer.id)" [disabled]="store.busy || !membershipSelections[customer.id]">
+                        {{ membershipFor(customer.id) ? 'เปลี่ยนระดับ' : 'สมัครสมาชิก' }}
+                      </button>
+                    </div>
+                  }
+                </td>
                 <td><span class="customer-visit-count">{{ customerAppointmentCount(customer.id) }}</span> คิว</td>
                 <td class="customer-note">{{ customer.notes || '—' }}</td>
                 <td><div class="resource-actions"><button type="button" (click)="editCustomer(customer)">แก้ไข</button><button type="button" (click)="openCustomerDeleteConfirm(customer)" [disabled]="store.busy">ลบ</button></div></td>

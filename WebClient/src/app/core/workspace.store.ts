@@ -5,7 +5,7 @@ import { dayRange, localDateValue } from './format';
 import { MassageApi } from './massage-api';
 import { Appointment, Branch, Customer, DemoDataStatus, MassageService, Room, StaffMember } from './models';
 
-export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users';
+export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'finance' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users' | 'tax-settings';
 
 const branchStorageKey = 'massage.branchId';
 
@@ -23,6 +23,8 @@ export class WorkspaceStore {
   activeSection: Section = 'overview';
   tenantSlug = '';
   email = '';
+  fullName = '';
+  phoneNumber = '';
   currentUserId = '';
   currentUserRole = '';
   selectedDate = localDateValue(new Date());
@@ -141,6 +143,8 @@ export class WorkspaceStore {
     this.workspaceLoaded = false;
     this.tenantSlug = '';
     this.email = '';
+    this.fullName = '';
+    this.phoneNumber = '';
     this.currentUserId = '';
     this.currentUserRole = '';
     this.demoDataStatus = null;
@@ -258,7 +262,12 @@ export class WorkspaceStore {
       await action();
       return null;
     } catch (error) {
-      this.errorMessage = this.errorText(error);
+      if (error instanceof HttpErrorResponse && error.error?.code === 'subscription_inactive') {
+        this.logout();
+      }
+      this.errorMessage = error instanceof HttpErrorResponse && error.status === 400
+        ? ''
+        : this.errorText(error);
       return error;
     } finally {
       this.busy = false;
@@ -269,6 +278,8 @@ export class WorkspaceStore {
   private async loadCurrentUser(): Promise<void> {
     const user = await this.api.currentUser();
     this.email = user.email;
+    this.fullName = user.fullName ?? '';
+    this.phoneNumber = user.phoneNumber ?? '';
     this.currentUserId = user.id;
     this.currentUserRole = user.role;
     this.isAuthenticated = true;

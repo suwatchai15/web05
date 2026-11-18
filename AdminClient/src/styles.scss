@@ -9,3 +9,32 @@ body {
   min-height: 100vh;
   margin: 0;
 }
+
+.app-toast {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 3000;
+  display: flex;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  border: 1px solid #cfe2d4;
+  border-radius: 10px;
+  background: #f1faf3;
+  box-shadow: 0 10px 24px rgb(22 51 35 / 18%);
+  color: #285841;
+}
+
+.app-toast-error {
+  border-color: #efd0c9;
+  background: #fff5f2;
+  color: #984b3c;
+}
+
+.app-toast button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

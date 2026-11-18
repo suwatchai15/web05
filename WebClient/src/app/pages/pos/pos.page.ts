@@ -1,11 +1,18 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { paymentMethodLabel, timeLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
-import { MassageService, Room, StaffMember } from '../../core/models';
+import {
+  CustomerMembership,
+  MassageService,
+  Room,
+  StaffMember,
+  TenantTaxSettings,
+} from '../../core/models';
 import { PosSession } from '../../core/pos-session';
 import { WorkspaceStore } from '../../core/workspace.store';
 
@@ -34,6 +41,12 @@ export class PosPage implements OnInit {
   protected posSearch = '';
   protected paymentDialogOpen = false;
   protected receiptDialogOpen = false;
+  protected taxSettings: TenantTaxSettings = {
+    vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
+    sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
+  };
+  protected customerMembership: CustomerMembership | null = null;
+  protected pointsToRedeem = 0;
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -44,6 +57,10 @@ export class PosPage implements OnInit {
 
   ngOnInit(): void {
     this.ensureStaffAndRoom();
+    void this.store.run(async () => {
+      this.taxSettings = await this.api.taxSettings();
+    });
+    if (this.pos.customerId) this.selectCustomer(this.pos.customerId);
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       // A checkout started from another branch's booking can't be paid here.
       if (this.pos.pendingAppointment) this.pos.clearCart();
@@ -78,6 +95,37 @@ export class PosPage implements OnInit {
     return this.pos.cart.reduce((total, item) => total + item.service.price * item.quantity, 0);
   }
 
+  /** Discount the redeemed points are worth, unclamped — the server rejects it if it exceeds the subtotal. */
+  private get requestedPointsDiscount(): number {
+    const membership = this.customerMembership;
+    if (!membership || this.pointsToRedeem <= 0) return 0;
+    return Math.trunc(this.pointsToRedeem * membership.bahtPerPoint * 100) / 100;
+  }
+
+  protected get pointsDiscount(): number {
+    return Math.min(this.posSubtotal, this.requestedPointsDiscount);
+  }
+
+  protected get posTotal(): number {
+    return this.posTaxableAmount + this.posTaxAmount;
+  }
+
+  protected get posTaxableAmount(): number {
+    return this.posSubtotal - this.pointsDiscount;
+  }
+
+  protected get posTaxAmount(): number {
+    if (!this.taxSettings.vatEnabled) return 0;
+    return Math.round((this.posTaxableAmount * this.taxSettings.vatRate / 100 + Number.EPSILON) * 100) / 100;
+  }
+
+  protected get canRedeemPoints(): boolean {
+    return Number.isInteger(this.pointsToRedeem) &&
+      this.pointsToRedeem >= 0 &&
+      this.pointsToRedeem <= (this.customerMembership?.pointsBalance ?? 0) &&
+      this.requestedPointsDiscount <= this.posSubtotal;
+  }
+
   protected addPosService(service: MassageService): void {
     this.pos.lastSale = null;
     const item = this.pos.cart.find((cartItem) => cartItem.service.id === service.id);
@@ -103,32 +151,62 @@ export class PosPage implements OnInit {
     if (!this.pos.cart.length) this.pos.pendingAppointment = null;
   }
 
+  protected selectCustomer(customerId: string): void {
+    this.pos.customerId = customerId;
+    this.customerMembership = null;
+    this.pointsToRedeem = 0;
+    if (!customerId) return;
+    void this.store.run(async () => {
+      try {
+        this.customerMembership = await this.api.customerMembership(customerId);
+      } catch (error) {
+        if (error instanceof HttpErrorResponse && error.status === 404) return;
+        throw error;
+      }
+    });
+  }
+
   protected async submitPosSale(): Promise<void> {
     const branchId = this.store.selectedBranchId;
     if (!branchId || !this.pos.cart.length || this.store.busy) return;
     await this.store.run(async () => {
       const pending = this.pos.pendingAppointment;
       const paidAppointmentId = pending?.branchId === branchId ? pending.id : '';
+      const saleCustomerId = this.pos.customerId;
       const sale = await this.api.createSale({
         branchId,
-        customerId: this.pos.customerId || null,
+        customerId: saleCustomerId || null,
         staffId: this.pos.staffId || null,
         roomId: this.pos.roomId || null,
         paymentMethod: this.pos.paymentMethod,
         items: this.pos.cart.map(({ service, quantity }) => ({ serviceId: service.id, quantity })),
         ...(paidAppointmentId ? { appointmentId: paidAppointmentId } : {}),
+        redeemPoints: this.pointsToRedeem,
       });
       this.pos.lastSale = sale;
       this.pos.cart = [];
       this.pos.pendingAppointment = null;
+      this.pointsToRedeem = 0;
       this.paymentDialogOpen = false;
       this.receiptDialogOpen = true;
+      if (saleCustomerId && this.pos.customerId === saleCustomerId) {
+        try {
+          this.customerMembership = await this.api.customerMembership(saleCustomerId);
+        } catch (error) {
+          if (error instanceof HttpErrorResponse && error.status === 404) this.customerMembership = null;
+          else throw error;
+        }
+      }
       if (paidAppointmentId) await this.store.reloadAppointments();
     });
   }
 
   protected printReceipt(): void {
     window.print();
+  }
+
+  protected closeReceiptDialog(): void {
+    this.receiptDialogOpen = false;
   }
 
   protected posServiceTone(service: MassageService): string {
@@ -155,4 +233,5 @@ export class PosPage implements OnInit {
     if (!this.posStaff.some((member) => member.id === this.pos.staffId)) this.pos.staffId = this.posStaff[0]?.id ?? '';
     if (!this.posRooms.some((room) => room.id === this.pos.roomId)) this.pos.roomId = this.posRooms[0]?.id ?? '';
   }
+
 }

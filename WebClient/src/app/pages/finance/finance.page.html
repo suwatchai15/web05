@@ -1,0 +1,261 @@
+<section class="finance-page">
+  <header class="finance-heading">
+    <div>
+      <p class="eyebrow">เอกสารการขาย</p>
+      <h2>การเงินและเอกสาร</h2>
+      <p>ใบเสร็จรับเงินและใบกำกับภาษีที่ออกจากรายการขายจริง</p>
+    </div>
+  </header>
+
+  <div class="finance-summary">
+    <article><span>เอกสารที่ออกแล้ว</span><strong>{{ issuedCount }}</strong></article>
+    <article><span>ใบเสร็จรับเงิน</span><strong>{{ receiptCount }}</strong></article>
+    <article><span>ใบกำกับภาษี</span><strong>{{ taxInvoiceCount }}</strong></article>
+    <article><span>ยกเลิก</span><strong>{{ cancelledCount }}</strong></article>
+  </div>
+
+  @if (settings && !settings.vatEnabled) {
+    <div class="finance-notice" role="note">
+      ร้านยังไม่ได้เปิดการคิด VAT จึงยังไม่สามารถออกใบกำกับภาษีได้
+      <a routerLink="/tax-settings">ไปตั้งค่าภาษีและข้อมูลผู้ขาย</a>
+    </div>
+  }
+
+  <section class="panel finance-panel">
+    <div class="panel-heading">
+      <div><h3>ค้นหาเอกสาร</h3><p>ใบเสร็จจะถูกสร้างอัตโนมัติเมื่อบันทึกการขายสำเร็จ</p></div>
+    </div>
+    <form class="finance-filters" (ngSubmit)="applyFilters()">
+      <label>ตั้งแต่วันที่<input name="fromDate" type="date" [(ngModel)]="fromDate"></label>
+      <label>ถึงวันที่<input name="toDate" type="date" [(ngModel)]="toDate"></label>
+      <label>ประเภทเอกสาร
+        <ng-select name="typeFilter" [(ngModel)]="typeFilter" [items]="typeOptions"
+          bindLabel="label" bindValue="value" [clearable]="false" [searchable]="false"></ng-select>
+      </label>
+      <label>สถานะ
+        <ng-select name="statusFilter" [(ngModel)]="statusFilter" [items]="statusOptions"
+          bindLabel="label" bindValue="value" [clearable]="false" [searchable]="false"></ng-select>
+      </label>
+      <label class="finance-search">ค้นหา
+        <input name="searchText" [(ngModel)]="searchText" placeholder="เลขที่เอกสาร, รายการขาย หรือชื่อลูกค้า">
+      </label>
+      <button class="primary-button finance-search-button" type="submit" [disabled]="store.busy">ค้นหา</button>
+    </form>
+
+    <div class="finance-table-wrap">
+      <table class="finance-table" aria-label="รายการเอกสารการเงิน">
+        <thead>
+          <tr>
+            <th>เลขที่เอกสาร</th><th>ประเภท</th><th>วันที่ออก</th><th>สาขา</th>
+            <th>ลูกค้า</th><th>เลขที่ Order</th><th class="finance-amount">ยอดรวม</th>
+            <th>สถานะ</th><th>จัดการ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (document of documents; track document.id) {
+            <tr>
+              <td class="finance-number">{{ document.documentNumber }}</td>
+              <td>{{ typeLabel(document.documentType) }}</td>
+              <td>{{ dateTimeLabel(document.issuedAt) }}</td>
+              <td>{{ branchName(document.sale.branchId) }}</td>
+              <td>{{ document.buyerName }}</td>
+              <td>{{ document.sale.saleNumber }}</td>
+              <td class="finance-amount">฿{{ document.sale.total | number:'1.2-2' }}</td>
+              <td><span class="finance-status" [class.cancelled]="document.status === 'Cancelled'">
+                {{ document.status === 'Issued' ? 'ออกแล้ว' : 'ยกเลิก' }}
+              </span></td>
+              <td>
+                <div class="finance-row-actions">
+                  <button type="button" class="customer-cancel-button" (click)="openPreview(document)">ดู / พิมพ์</button>
+                  @if (store.canManage && document.documentType === 'Receipt' && document.sale.taxRate > 0) {
+                    <button type="button" class="finance-action-button" (click)="openIssue(document)">ออกใบกำกับภาษี</button>
+                  }
+                  @if (store.canManage && document.status === 'Issued') {
+                    <button type="button" class="finance-action-button" (click)="openReissue(document)">แก้ไข / ออกฉบับแทน</button>
+                    <button type="button" class="finance-cancel-button" (click)="openCancel(document)">ยกเลิกเอกสาร</button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="finance-empty" colspan="9">
+              <strong>ไม่พบเอกสารในช่วงวันที่เลือก</strong>
+              <span>เอกสารใบเสร็จจะปรากฏที่นี่หลังจากบันทึกการขายใน POS</span>
+            </td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="finance-footnote">เลขที่และข้อมูลบนเอกสารถูกบันทึกถาวร การยกเลิกจะเก็บเหตุผลไว้ในประวัติ</p>
+  </section>
+</section>
+
+@if (dialog === 'preview' && selectedDocument; as document) {
+  <div class="user-dialog-backdrop finance-preview-backdrop" (click)="closeDialog()">
+    <section class="finance-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="finance-document-title"
+      (click)="$event.stopPropagation()" (keydown.escape)="closeDialog()">
+      <div class="finance-preview-actions">
+        <button type="button" class="customer-cancel-button" (click)="closeDialog()">ปิด</button>
+        <button type="button" class="primary-button" (click)="printDocument()">พิมพ์เอกสาร</button>
+      </div>
+      <article class="finance-document-paper">
+        <header class="finance-document-heading">
+          <div>
+            <p class="eyebrow">{{ document.sellerName || branchName(document.sale.branchId) }}</p>
+            <h2 id="finance-document-title">{{ typeLabel(document.documentType) }}</h2>
+            <p>ต้นฉบับ · {{ document.documentNumber }}</p>
+          </div>
+          @if (document.status === 'Cancelled') {
+            <strong class="finance-cancelled-stamp">ยกเลิก</strong>
+          }
+        </header>
+        <div class="finance-party-grid">
+          <section>
+            <h3>ผู้ขาย</h3>
+            <strong>{{ document.sellerName || branchName(document.sale.branchId) }}</strong>
+            <p>เลขประจำตัวผู้เสียภาษี: {{ document.sellerTaxId || '—' }}</p>
+            <p>สาขา: {{ document.sellerBranchCode === '00000' ? 'สำนักงานใหญ่' : document.sellerBranchCode }}</p>
+            <p>{{ document.sellerAddress || '—' }}</p>
+            @if (document.sellerPhone) { <p>โทร. {{ document.sellerPhone }}</p> }
+          </section>
+          <section>
+            <h3>ผู้ซื้อ</h3>
+            <strong>{{ document.buyerName }}</strong>
+            <p>ประเภท: {{ document.buyerType === 'Juristic' ? 'นิติบุคคล' : 'บุคคลธรรมดา' }}</p>
+            <p>เลขประจำตัวผู้เสียภาษี: {{ document.buyerTaxId || '—' }}</p>
+            @if (document.buyerBranchCode) { <p>สาขา: {{ document.buyerBranchCode === '00000' ? 'สำนักงานใหญ่' : document.buyerBranchCode }}</p> }
+            <p>{{ document.buyerAddress || '—' }}</p>
+          </section>
+        </div>
+        <div class="finance-document-meta">
+          <span>วันที่ออก: {{ dateTimeLabel(document.issuedAt) }}</span>
+          <span>สาขาที่ขาย: {{ branchName(document.sale.branchId) }}</span>
+          <span>เลขที่ Order: {{ document.sale.saleNumber }}</span>
+          <span>ชำระโดย: {{ paymentMethodLabel(document.sale.paymentMethod) }}</span>
+        </div>
+        <table class="finance-document-items">
+          <thead><tr><th>รายการ</th><th>จำนวน</th><th>ราคา/หน่วย</th><th>รวม</th></tr></thead>
+          <tbody>
+            @for (item of document.sale.items; track item.id) {
+              <tr><td>{{ item.serviceName }}</td><td>{{ item.quantity }}</td>
+                <td>฿{{ item.unitPrice | number:'1.2-2' }}</td><td>฿{{ item.lineTotal | number:'1.2-2' }}</td></tr>
+            }
+          </tbody>
+        </table>
+        <dl class="finance-totals">
+          <div><dt>รวมค่าบริการ</dt><dd>฿{{ document.sale.subtotal | number:'1.2-2' }}</dd></div>
+          @if (document.sale.discount) { <div><dt>ส่วนลด</dt><dd>-฿{{ document.sale.discount | number:'1.2-2' }}</dd></div> }
+          <div><dt>VAT ({{ document.sale.taxRate }}%)</dt><dd>฿{{ document.sale.taxAmount | number:'1.2-2' }}</dd></div>
+          <div class="finance-grand-total"><dt>ยอดชำระทั้งสิ้น</dt><dd>฿{{ document.sale.total | number:'1.2-2' }}</dd></div>
+        </dl>
+        @if (document.cancellationReason) {
+          <p class="finance-document-note"><strong>เหตุผลที่ยกเลิก:</strong> {{ document.cancellationReason }}</p>
+        }
+        @if (document.reissueReason) {
+          <p class="finance-document-note"><strong>เหตุผลที่ออกฉบับแทน:</strong> {{ document.reissueReason }}</p>
+        }
+        <p class="finance-document-disclaimer">เอกสารจัดทำจากข้อมูลที่ร้านบันทึก โปรดตรวจสอบความถูกต้องและเงื่อนไขทางภาษีก่อนใช้งาน</p>
+      </article>
+    </section>
+  </div>
+}
+
+@if ((dialog === 'issue' || dialog === 'cancel' || dialog === 'reissue') && selectedDocument; as document) {
+  <div class="user-dialog-backdrop" (click)="closeDialog()">
+    <section class="user-dialog finance-form-dialog" role="dialog" aria-modal="true"
+      [attr.aria-labelledby]="dialog === 'issue' ? 'finance-issue-title' : 'finance-action-title'"
+      (click)="$event.stopPropagation()" (keydown.escape)="closeDialog()">
+      @if (dialog === 'issue') {
+        <div class="panel-heading">
+          <div><p class="form-kicker">TAX DOCUMENT</p><h2 id="finance-issue-title">ออกใบกำกับภาษี</h2>
+            <p>อ้างอิงรายการขาย {{ document.sale.saleNumber }} · ฿{{ document.sale.total | number:'1.2-2' }}</p></div>
+          <button type="button" class="icon-button" aria-label="ปิด" (click)="closeDialog()">×</button>
+        </div>
+        <form class="form-stack" (ngSubmit)="issueDocument()">
+          <label>ประเภทเอกสาร
+            <ng-select name="issueDocumentType" [(ngModel)]="issueForm.documentType" [items]="issueTypeOptions"
+              bindLabel="label" bindValue="value" [clearable]="false" [searchable]="false"></ng-select>
+          </label>
+          <label>ประเภทผู้ซื้อ
+            <ng-select name="buyerType" [(ngModel)]="issueForm.buyerType" [items]="buyerTypeOptions"
+              bindLabel="label" bindValue="value" [clearable]="false" [searchable]="false"></ng-select>
+          </label>
+          <label>ชื่อผู้ซื้อ<input name="buyerName" [(ngModel)]="issueForm.buyerName" required maxlength="200"></label>
+          <label>เลขประจำตัวผู้เสียภาษีผู้ซื้อ
+            <input name="buyerTaxId" [(ngModel)]="issueForm.buyerTaxId" maxlength="13" inputmode="numeric">
+          </label>
+          @if (issueForm.buyerType === 'Juristic') {
+            <label>รหัสสาขาผู้ซื้อ
+              <input name="buyerBranchCode" [(ngModel)]="issueForm.buyerBranchCode" required maxlength="5" inputmode="numeric">
+            </label>
+          }
+          <label>ที่อยู่ผู้ซื้อ<textarea name="buyerAddress" [(ngModel)]="issueForm.buyerAddress" required maxlength="500" rows="3"></textarea></label>
+          <p class="finance-form-note">ออกใบกำกับภาษีได้เมื่อร้านเปิด VAT และตั้งค่าชื่อ เลขประจำตัวผู้เสียภาษี และที่อยู่ผู้ขายแล้ว</p>
+          <div class="form-actions">
+            <button type="button" class="customer-cancel-button" (click)="closeDialog()">ยกเลิก</button>
+            <button type="submit" class="primary-button" [disabled]="store.busy">ออกเอกสาร</button>
+          </div>
+        </form>
+      }       @else if (dialog === 'reissue') {
+        <div class="panel-heading">
+          <div><p class="form-kicker">EDIT / REISSUE DOCUMENT</p><h2 id="finance-action-title">แก้ไข / ออกฉบับแทน</h2>
+            <p>{{ document.documentNumber }} · {{ typeLabel(document.documentType) }}</p></div>
+          <button type="button" class="icon-button" aria-label="ปิด" (click)="closeDialog()">×</button>
+        </div>
+        <form class="form-stack" (ngSubmit)="reissueDocument()">
+          <label>ประเภทผู้ซื้อ
+            <ng-select name="reissueBuyerType" [(ngModel)]="reissueForm.buyerType" [items]="buyerTypeOptions"
+              bindLabel="label" bindValue="value" [clearable]="false" [searchable]="false"></ng-select>
+          </label>
+          <label>ชื่อผู้ซื้อ<input name="reissueBuyerName" [(ngModel)]="reissueForm.buyerName" required maxlength="200"></label>
+          <label>เลขประจำตัวผู้เสียภาษีผู้ซื้อ
+            <input name="reissueBuyerTaxId" [(ngModel)]="reissueForm.buyerTaxId"
+              [required]="document.documentType !== 'Receipt' && reissueForm.buyerType === 'Juristic'"
+              maxlength="13" inputmode="numeric">
+          </label>
+          @if (document.documentType !== 'Receipt' && reissueForm.buyerType === 'Juristic') {
+            <label>รหัสสาขาผู้ซื้อ
+              <input name="reissueBuyerBranchCode" [(ngModel)]="reissueForm.buyerBranchCode"
+                required maxlength="5" inputmode="numeric">
+            </label>
+          }
+          <label>ที่อยู่ผู้ซื้อ{{ document.documentType === 'Receipt' ? ' · ไม่บังคับ' : '' }}
+            <textarea name="reissueBuyerAddress" [(ngModel)]="reissueForm.buyerAddress"
+              [required]="document.documentType !== 'Receipt'" maxlength="500" rows="3"></textarea>
+          </label>
+          <label>เหตุผลในการแก้ไข<textarea name="reissueReason" [(ngModel)]="reason" required minlength="3" maxlength="500" rows="2"></textarea></label>
+          <p class="finance-form-note">
+            ระบบจะยกเลิกฉบับเดิม เก็บเหตุผลและประวัติไว้ แล้วออกเลขที่เอกสารฉบับใหม่แทน ไม่แก้ทับเอกสารที่ออกไปแล้ว
+          </p>
+          <div class="form-actions">
+            <button type="button" class="customer-cancel-button" (click)="closeDialog()">กลับ</button>
+            <button type="submit" class="primary-button"
+              [disabled]="store.busy || reason.trim().length < 3 || !reissueForm.buyerName.trim()">
+              {{ store.busy ? 'กำลังบันทึก...' : 'บันทึกและออกฉบับแทน' }}
+            </button>
+          </div>
+        </form>
+      } @else {
+        <div class="panel-heading">
+          <div><p class="form-kicker">CANCEL DOCUMENT</p>
+            <h2 id="finance-action-title">ยกเลิกเอกสาร</h2>
+            <p>{{ document.documentNumber }} · {{ typeLabel(document.documentType) }}</p></div>
+          <button type="button" class="icon-button" aria-label="ปิด" (click)="closeDialog()">×</button>
+        </div>
+        <form class="form-stack" (ngSubmit)="cancelDocument()">
+          <label>เหตุผล<textarea name="reason" [(ngModel)]="reason" required minlength="3" maxlength="500" rows="4"></textarea></label>
+          <p class="finance-form-note">
+            การยกเลิกเอกสารไม่ใช่การคืนเงินหรือยกเลิกรายการขาย เหตุผลจะถูกเก็บเป็นประวัติ
+          </p>
+          <div class="form-actions">
+            <button type="button" class="customer-cancel-button" (click)="closeDialog()">กลับ</button>
+            <button type="submit" class="user-delete-confirm-button"
+              [disabled]="store.busy || reason.trim().length < 3">
+              ยืนยันยกเลิก
+            </button>
+          </div>
+        </form>
+      }
+    </section>
+  </div>
+}

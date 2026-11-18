@@ -36,6 +36,10 @@ export class OrdersPage implements OnInit {
     return this.orderSales.reduce((total, sale) => total + sale.total, 0);
   }
 
+  protected get orderVatTotal(): number {
+    return this.orderSales.reduce((total, sale) => total + sale.taxAmount, 0);
+  }
+
   protected async loadOrdersForDate(date: string): Promise<void> {
     if (!date) return;
     this.store.selectedDate = date;

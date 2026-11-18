@@ -7,7 +7,9 @@ using MassagePlatform.WebApi.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +25,20 @@ if (Encoding.UTF8.GetByteCount(signingKey) < 32)
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("trial-signup", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 5,
+                QueueLimit = 0,
+                Window = TimeSpan.FromHours(1)
+            }));
+});
 builder.Services.AddDbContext<PlatformDbContext>(options => options.UseNpgsql(platformConnection));
 builder.Services.AddDbContext<TenantDbContext>((services, options) =>
 {
@@ -35,6 +51,7 @@ builder.Services.AddDbContext<TenantDbContext>((services, options) =>
 builder.Services.AddScoped<TenantScope>();
 builder.Services.AddSingleton<TenantDatabase>();
 builder.Services.AddScoped<TenantResolutionMiddleware>();
+builder.Services.AddScoped<TenantUserStatusMiddleware>();
 builder.Services.AddScoped<TenantProvisioner>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IPasswordHasher<PlatformCredential>, PasswordHasher<PlatformCredential>>();
@@ -73,7 +90,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseMiddleware<TenantUserStatusMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();

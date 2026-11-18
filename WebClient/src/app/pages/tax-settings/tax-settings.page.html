@@ -1,0 +1,54 @@
+<section class="welcome">
+  <div>
+    <p class="eyebrow">ตั้งค่าร้าน</p>
+    <h1>ภาษีมูลค่าเพิ่ม (VAT)</h1>
+    <p class="subtitle">กำหนดการคิด VAT สำหรับรายการขายของร้าน</p>
+  </div>
+</section>
+<section class="panel">
+  <div class="panel-heading">
+    <div><h2>การคิดภาษี</h2><p>ราคาบริการที่ตั้งไว้ยังไม่รวม VAT ระบบจะบวกภาษีเพิ่มตอนชำระเงิน</p></div>
+  </div>
+  @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+  <form class="form-stack" (ngSubmit)="save()">
+    <label class="tax-enable-field">
+      <input name="vatEnabled" type="checkbox" [(ngModel)]="settings.vatEnabled">
+      ร้านนี้จดทะเบียน VAT และต้องการคิดภาษีมูลค่าเพิ่ม
+    </label>
+    <label>อัตรา VAT (%)
+      <input name="vatRate" type="number" min="0.01" max="100" step="0.01" [(ngModel)]="settings.vatRate"
+        [disabled]="!settings.vatEnabled" [required]="settings.vatEnabled">
+    </label>
+    <div class="panel-heading"><div><h2>ข้อมูลผู้ขายบนเอกสาร</h2><p>ข้อมูลนี้จะถูกบันทึกเป็นสำเนาบนเอกสารที่ออกใหม่</p></div></div>
+    <label>ชื่อผู้ประกอบการ / ชื่อร้าน
+      <input name="sellerName" [(ngModel)]="settings.sellerName" maxlength="200" autocomplete="organization">
+    </label>
+    <label>เลขประจำตัวผู้เสียภาษีผู้ขาย
+      <input name="sellerTaxId" [(ngModel)]="settings.sellerTaxId" maxlength="13" inputmode="numeric" autocomplete="off">
+    </label>
+    <label>ที่อยู่ผู้ขาย
+      <textarea name="sellerAddress" [(ngModel)]="settings.sellerAddress" maxlength="500" rows="3"></textarea>
+    </label>
+    <div class="form-grid">
+      <label>เบอร์โทรศัพท์
+        <input name="sellerPhone" [(ngModel)]="settings.sellerPhone" maxlength="40" autocomplete="tel">
+      </label>
+      <label>รหัสสาขาผู้ขาย
+        <input name="sellerBranchCode" [(ngModel)]="settings.sellerBranchCode" maxlength="5" inputmode="numeric">
+      </label>
+    </div>
+    <div class="empty-state">
+      @if (settings.vatEnabled) {
+        ตัวอย่างยอดบริการ ฿1,000.00 + VAT ฿{{ sampleTax | number:'1.2-2' }} = ฿{{ 1000 + sampleTax | number:'1.2-2' }}
+      } @else {
+        ปิดการคิด VAT — ตัวอย่างยอดบริการ ฿1,000.00 จะชำระ ฿1,000.00
+      }
+      <br>ต้องกรอกชื่อ เลขประจำตัวผู้เสียภาษี 13 หลัก และที่อยู่ผู้ขายก่อนออกใบกำกับภาษีเต็มรูปแบบ
+    </div>
+    <div class="form-actions">
+      <button class="primary-button" type="submit" [disabled]="store.busy || (settings.vatEnabled && (settings.vatRate < 0.01 || settings.vatRate > 100))">
+        {{ store.busy ? 'กำลังบันทึก…' : 'บันทึกการตั้งค่า' }}
+      </button>
+    </div>
+  </form>
+</section>

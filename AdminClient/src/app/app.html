@@ -1,3 +1,9 @@
+@if (toast.notice(); as notice) {
+  <div class="app-toast" [class.app-toast-error]="notice.type === 'error'" [attr.role]="notice.type === 'error' ? 'alert' : 'status'" [attr.aria-live]="notice.type === 'error' ? 'assertive' : 'polite'">
+    <span>{{ notice.message }}</span>
+    <button type="button" aria-label="ปิดข้อความ" (click)="toast.dismiss()">×</button>
+  </div>
+}
 @if (!isAuthenticated) {
   <main class="auth-page">
     <section class="auth-card">
@@ -176,10 +182,6 @@
         @if (errorMessage) {
           <div class="error-banner" role="alert">{{ errorMessage }}</div>
         }
-        @if (successMessage) {
-          <div class="success-banner" role="status">{{ successMessage }}</div>
-        }
-
         @if (activeView === 'dashboard') {
           <section class="welcome">
             <div>
@@ -385,6 +387,300 @@
                 รหัสผ่านชั่วคราวควรส่งให้เจ้าของร้านผ่านช่องทางที่ปลอดภัย
               </p>
             </div>
+          </section>
+        } @else if (activeView === 'users') {
+          <section class="welcome">
+            <div>
+              <p class="eyebrow">USERS &amp; ACCESS · {{ todayLabel }}</p>
+              <h1>บัญชีผู้ใช้ร้าน</h1>
+              <p class="subtitle">จัดการบัญชีภายใน tenant; role Owner ถูกสงวนไว้ให้บัญชีเจ้าของร้าน</p>
+            </div>
+          </section>
+          <section class="panel tenant-panel user-admin-panel">
+            <div class="panel-heading">
+              <div><h2>เลือกร้านสมาชิก</h2><p>แสดงเฉพาะร้านที่เปิดใช้งาน</p></div>
+            </div>
+            <label>ร้านสมาชิก
+              <select name="userTenant" [(ngModel)]="selectedUserTenantId" (ngModelChange)="selectUserTenant()">
+                <option value="">เลือกร้าน</option>
+                @for (tenant of tenants; track tenant.id) {
+                  @if (tenant.isActive) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> }
+                }
+              </select>
+            </label>
+          </section>
+          @if (selectedUserTenantId) {
+            <div class="content-grid">
+              <section class="panel tenant-panel">
+                <div class="panel-heading">
+                  <div><h2>ผู้ใช้ร้าน</h2><p>การปิดบัญชีจะตัดสิทธิ์ token ทันที; Owner ปิดจากหน้านี้ไม่ได้</p></div>
+                  <span class="tenant-count">{{ tenantUsers.length }}</span>
+                </div>
+                @if (!tenantUsers.length) {
+                  <div class="empty-state"><strong>ไม่พบผู้ใช้</strong><p>ตรวจสอบร้านที่เลือกหรือสร้างบัญชีใหม่</p></div>
+                } @else {
+                  <div class="tenant-list">
+                    @for (user of tenantUsers; track user.id) {
+                      <article class="tenant-row">
+                        <span class="tenant-avatar" [class.inactive]="!user.isActive">{{ user.role.slice(0, 1) }}</span>
+                        <span class="tenant-copy"><strong>{{ user.fullName || user.email }}</strong><small>{{ user.email }} · {{ user.phoneNumber || 'ไม่ระบุเบอร์โทร' }} · {{ user.role }}</small></span>
+                        <span class="status" [class.confirmed]="user.isActive" [class.suspended]="!user.isActive">
+                          <i></i>{{ user.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+                        </span>
+                        <button class="primary-button" type="button" (click)="editTenantUser(user)">แก้ไข</button>
+                        <button class="primary-button" type="button" [disabled]="user.role === 'Owner' && user.isActive" (click)="toggleTenantUser(user)">
+                          {{ user.isActive ? 'ปิดบัญชี' : 'เปิดบัญชี' }}
+                        </button>
+                      </article>
+                    }
+                  </div>
+                }
+              </section>
+              <section class="panel create-panel">
+                <div class="panel-heading">
+                  <div><p class="form-kicker">{{ editingTenantUserId ? 'EDIT ACCOUNT' : 'NEW ACCOUNT' }}</p>
+                    <h2>{{ editingTenantUserId ? 'แก้ไขบัญชี' : 'สร้างบัญชีผู้ใช้' }}</h2>
+                    <p>รหัสผ่านต้องมีอย่างน้อย 12 ตัวอักษร</p>
+                  </div>
+                </div>
+                <form class="form-stack" (ngSubmit)="saveTenantUser()">
+                  <label>อีเมล<input name="tenantUserEmail" type="email" [(ngModel)]="tenantUserForm.email" required maxlength="254" /></label>
+                  <label>Role
+                    <select name="tenantUserRole" [(ngModel)]="tenantUserForm.role" [disabled]="editingTenantUserId && tenantUserForm.role === 'Owner'">
+                      @if (editingTenantUserId) { <option value="Owner">Owner</option> }
+                      <option value="Manager">Manager</option><option value="Staff">Staff</option>
+                    </select>
+                  </label>
+                  <label>รหัสผ่าน{{ editingTenantUserId ? ' (เว้นว่างหากไม่เปลี่ยน)' : '' }}
+                    <input name="tenantUserPassword" type="password" [(ngModel)]="tenantUserForm.password"
+                      [required]="!editingTenantUserId" minlength="12" autocomplete="new-password" />
+                  </label>
+                  <div class="form-actions">
+                    <button class="primary-button" type="submit" [disabled]="busy">{{ editingTenantUserId ? 'บันทึกบัญชี' : 'สร้างบัญชี' }}</button>
+                    @if (editingTenantUserId) { <button class="primary-button" type="button" (click)="resetTenantUserForm()">ยกเลิก</button> }
+                  </div>
+                </form>
+              </section>
+            </div>
+          }
+        } @else if (activeView === 'roles' || activeView === 'permissions') {
+          <section class="welcome">
+            <div>
+              <p class="eyebrow">USERS &amp; ACCESS · PLATFORM ADMIN</p>
+              <h1>{{ activeView === 'roles' ? 'Roles' : 'Permissions' }}</h1>
+              <p class="subtitle">บทบาทมาตรฐานที่บังคับใช้โดย API; ยังไม่รองรับ custom roles</p>
+            </div>
+          </section>
+          <section class="panel role-matrix">
+            <div class="panel-heading"><div><h2>สิทธิ์ตามบทบาท</h2><p>Tenant API ตรวจ role ฝั่ง server ทุกคำขอ</p></div></div>
+            <div class="summary-grid">
+              <article class="summary-card"><span class="summary-icon green">O</span><span class="summary-label">Owner</span><strong>เจ้าของร้าน</strong><small>จัดการผู้ใช้ บริการ ทีม ห้อง สาขา และข้อมูลร้านทั้งหมด</small></article>
+              <article class="summary-card"><span class="summary-icon green">M</span><span class="summary-label">Manager</span><strong>ผู้จัดการ</strong><small>จัดการผู้ใช้ บริการ ทีม ห้อง และตารางทำงาน</small></article>
+              <article class="summary-card"><span class="summary-icon muted">S</span><span class="summary-label">Staff</span><strong>พนักงาน</strong><small>ทำงานกับนัดหมาย ลูกค้า และการขาย; ไม่มีสิทธิ์แก้ค่าร้าน</small></article>
+            </div>
+            <section class="security-note"><span class="security-icon">⌑</span><div><strong>Role เป็นค่ามาตรฐานตายตัว</strong><p>ระบบยังไม่รองรับการเพิ่ม role หรือกำหนด permission เอง</p></div></section>
+          </section>
+        } @else if (activeView === 'memberships') {
+          <section class="welcome">
+            <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ todayLabel }}</p><h1>Customer Memberships</h1>
+              <p class="subtitle">กำหนดระดับสมาชิกและอัตราสะสม/แลกคะแนนของร้าน</p></div>
+          </section>
+          <section class="panel tenant-panel">
+            <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>เลือกร้านเพื่อจัดการระดับสมาชิก</p></div></div>
+            <label>ร้านสมาชิก
+              <select name="membershipTenant" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()">
+                <option value="">เลือกร้าน</option>
+                @for (tenant of tenants; track tenant.id) { @if (tenant.isActive) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> } }
+              </select>
+            </label>
+          </section>
+          @if (selectedMembershipTenantId) {
+            <div class="content-grid">
+              <section class="panel tenant-panel">
+                <div class="panel-heading"><div><h2>ระดับสมาชิก</h2><p>แต้มที่สะสมคิดจากยอดสุทธิหลังหักส่วนลดแต้ม</p></div><span class="tenant-count">{{ membershipTiers.length }}</span></div>
+                @if (!membershipTiers.length) { <div class="empty-state"><strong>ยังไม่มีระดับสมาชิก</strong><p>สร้างระดับแรกเพื่อเริ่มสะสมคะแนน</p></div> }
+                @else {
+                  <div class="tenant-list">
+                    @for (tier of membershipTiers; track tier.id) {
+                      <article class="tenant-row">
+                        <span class="tenant-avatar" [class.inactive]="!tier.isActive">★</span>
+                        <span class="tenant-copy"><strong>{{ tier.name }}</strong><small>{{ tier.pointsPer100Baht }} แต้ม / ฿100 · ฿{{ tier.bahtPerPoint }} ต่อแต้ม</small></span>
+                        <span class="status" [class.confirmed]="tier.isActive" [class.suspended]="!tier.isActive"><i></i>{{ tier.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span>
+                        <button class="primary-button" type="button" (click)="editMembershipTier(tier)">แก้ไข</button>
+                      </article>
+                    }
+                  </div>
+                }
+              </section>
+              <section class="panel create-panel">
+                <div class="panel-heading"><div><p class="form-kicker">{{ editingMembershipTierId ? 'EDIT TIER' : 'NEW TIER' }}</p>
+                  <h2>{{ editingMembershipTierId ? 'แก้ไขระดับสมาชิก' : 'สร้างระดับสมาชิก' }}</h2>
+                  <p>ร้านสามารถเลือกใช้ระดับนี้กับลูกค้าได้</p></div></div>
+                <form class="form-stack" (ngSubmit)="saveMembershipTier()">
+                  <label>ชื่อระดับ<input name="membershipTierName" [(ngModel)]="membershipTierForm.name" required maxlength="100" /></label>
+                  <label>แต้มที่ได้รับต่อยอด ฿100<input name="pointsPer100Baht" type="number" [(ngModel)]="membershipTierForm.pointsPer100Baht" required min="0.0001" max="1000" step="0.0001" /></label>
+                  <label>มูลค่าส่วนลดต่อ 1 แต้ม (บาท)<input name="bahtPerPoint" type="number" [(ngModel)]="membershipTierForm.bahtPerPoint" required min="0.0001" max="1000" step="0.0001" /></label>
+                  <label>สถานะ<select name="membershipTierActive" [(ngModel)]="membershipTierForm.isActive"><option [ngValue]="true">เปิดใช้งาน</option><option [ngValue]="false">ปิดใช้งาน</option></select></label>
+                  <div class="form-actions"><button class="primary-button" type="submit" [disabled]="busy">{{ editingMembershipTierId ? 'บันทึก' : 'สร้างระดับ' }}</button>
+                    @if (editingMembershipTierId) { <button class="primary-button" type="button" (click)="resetMembershipTierForm()">ยกเลิก</button> }</div>
+                </form>
+              </section>
+            </div>
+          }
+        } @else if (activeView === 'commissionRules') {
+          <section class="welcome">
+            <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ todayLabel }}</p><h1>Commission Rules</h1>
+              <p class="subtitle">กำหนดคอมมิชชันต่อรายการขาย; กฎที่เจาะจงกว่าชนะ และ Priority ใช้ตัดสินกรณีระดับเท่ากัน</p></div>
+          </section>
+          <section class="panel tenant-panel">
+            <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>กฎคอมมิชชันแยกตามร้าน</p></div></div>
+            <label>ร้านสมาชิก
+              <select name="commissionTenant" [(ngModel)]="selectedCommissionTenantId" (ngModelChange)="selectCommissionTenant()">
+                <option value="">เลือกร้าน</option>
+                @for (tenant of tenants; track tenant.id) { @if (tenant.isActive) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> } }
+              </select>
+            </label>
+          </section>
+          @if (selectedCommissionTenantId) {
+            <div class="content-grid">
+              <section class="panel tenant-panel">
+                <div class="panel-heading"><div><h2>กฎคอมมิชชัน</h2><p>เปอร์เซ็นต์คิดจากยอดสุทธิที่จัดสรรตามรายการ; จำนวนคงที่คิดต่อหน่วย</p></div><span class="tenant-count">{{ commissionRules.length }}</span></div>
+                @if (!commissionRules.length) { <div class="empty-state"><strong>ยังไม่มีกฎคอมมิชชัน</strong><p>สร้างกฎเพื่อเริ่มคำนวณยอดคอมมิชชันใน POS</p></div> }
+                @else {
+                  <div class="tenant-list">
+                    @for (rule of commissionRules; track rule.id) {
+                      <article class="tenant-row">
+                        <span class="tenant-avatar" [class.inactive]="!rule.isActive">฿</span>
+                        <span class="tenant-copy"><strong>{{ rule.name }} · {{ rule.calculationType === 'Percent' ? rule.value + '%' : '฿' + rule.value }}</strong>
+                          <small>{{ commissionScope(rule) }} · Priority {{ rule.priority }}</small></span>
+                        <span class="status" [class.confirmed]="rule.isActive" [class.suspended]="!rule.isActive"><i></i>{{ rule.isActive ? 'เปิด' : 'ปิด' }}</span>
+                        <button class="primary-button" type="button" (click)="editCommissionRule(rule)">แก้ไข</button>
+                      </article>
+                    }
+                  </div>
+                }
+              </section>
+              <section class="panel create-panel">
+                <div class="panel-heading"><div><p class="form-kicker">{{ editingCommissionRuleId ? 'EDIT RULE' : 'NEW RULE' }}</p>
+                  <h2>{{ editingCommissionRuleId ? 'แก้ไขกฎ' : 'สร้างกฎ' }}</h2><p>เว้นตัวกรองว่างเพื่อใช้ได้กับทุกรายการ</p></div></div>
+                <form class="form-stack" (ngSubmit)="saveCommissionRule()">
+                  <label>ชื่อกฎ<input name="commissionRuleName" [(ngModel)]="commissionRuleForm.name" required maxlength="120" /></label>
+                  <label>สาขา<select name="commissionBranch" [(ngModel)]="commissionRuleForm.branchId"><option value="">ทุกสาขา</option>
+                    @for (option of commissionOptions.branches; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
+                  <label>บริการ<select name="commissionService" [(ngModel)]="commissionRuleForm.serviceId"><option value="">ทุกบริการ</option>
+                    @for (option of commissionOptions.services; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
+                  <label>พนักงาน<select name="commissionStaff" [(ngModel)]="commissionRuleForm.staffId"><option value="">ทุกคน</option>
+                    @for (option of commissionOptions.staff; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
+                  <label>รูปแบบ<select name="commissionType" [(ngModel)]="commissionRuleForm.calculationType"><option value="Percent">เปอร์เซ็นต์</option><option value="Fixed">จำนวนคงที่ต่อหน่วย</option></select></label>
+                  <label>ค่า<input name="commissionValue" type="number" [(ngModel)]="commissionRuleForm.value" required min="0" [max]="commissionRuleForm.calculationType === 'Percent' ? 100 : 99999999.99" step="0.01" /></label>
+                  <label>Priority (เลขมากกว่าชนะเมื่อความเจาะจงเท่ากัน)<input name="commissionPriority" type="number" [(ngModel)]="commissionRuleForm.priority" min="-10000" max="10000" /></label>
+                  <label>สถานะ<select name="commissionActive" [(ngModel)]="commissionRuleForm.isActive"><option [ngValue]="true">เปิดใช้งาน</option><option [ngValue]="false">ปิดใช้งาน</option></select></label>
+                  <div class="form-actions"><button class="primary-button" type="submit" [disabled]="busy">{{ editingCommissionRuleId ? 'บันทึก' : 'สร้างกฎ' }}</button>
+                    @if (editingCommissionRuleId) { <button class="primary-button" type="button" (click)="resetCommissionRuleForm()">ยกเลิก</button> }</div>
+                </form>
+              </section>
+            </div>
+          }
+        } @else if (activeView === 'servicePricing' || activeView === 'packages') {
+          <section class="welcome">
+            <div>
+              <p class="eyebrow">PRICING &amp; PACKAGES · {{ todayLabel }}</p>
+              <h1>{{ activeView === 'packages' ? 'Packages' : 'Subscriptions' }}</h1>
+              <p class="subtitle">จัดการแพ็กเกจแพลตฟอร์มและกำหนดแพ็กเกจให้ร้านสมาชิก</p>
+            </div>
+          </section>
+          <div class="content-grid">
+            <section class="panel tenant-panel">
+              <div class="panel-heading">
+                <div><h2>แพ็กเกจ</h2><p>ราคา subscription รายเดือน ยังไม่มีการตัดชำระเงินจริง</p></div>
+                <span class="tenant-count">{{ plans.length }}</span>
+              </div>
+              @if (!plans.length) {
+                <div class="empty-state">
+                  <span class="empty-icon">฿</span><strong>ยังไม่มีแพ็กเกจ</strong>
+                  <p>สร้างแพ็กเกจแรกเพื่อกำหนดให้ร้านสมาชิก</p>
+                </div>
+              } @else {
+                <div class="tenant-list">
+                  @for (plan of plans; track plan.id) {
+                    <article class="tenant-row plan-row">
+                      <span class="tenant-avatar" [class.inactive]="!plan.isActive">฿</span>
+                      <span class="tenant-copy">
+                        <strong>{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน</strong>
+                        <small>{{ plan.code }} · {{ plan.description || 'ไม่มีรายละเอียด' }}</small>
+                      </span>
+                      <span class="status" [class.confirmed]="plan.isActive" [class.suspended]="!plan.isActive">
+                        <i></i>{{ plan.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+                      </span>
+                      @if (plan.code === 'TRIAL') {
+                        <small>แพ็กเกจระบบ</small>
+                      } @else {
+                        <button type="button" class="primary-button" (click)="editPlan(plan)">แก้ไข</button>
+                      }
+                    </article>
+                  }
+                </div>
+              }
+            </section>
+
+            <section class="panel create-panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="form-kicker">{{ editingPlanId ? 'EDIT PLAN' : 'NEW PLAN' }}</p>
+                  <h2>{{ editingPlanId ? 'แก้ไขแพ็กเกจ' : 'สร้างแพ็กเกจ' }}</h2>
+                  <p>การเปลี่ยนราคาจะมีผลกับการแสดงแพ็กเกจปัจจุบัน</p>
+                </div>
+              </div>
+              <form class="form-stack" (ngSubmit)="savePlan()">
+                <label>รหัสแพ็กเกจ<input name="planCode" [(ngModel)]="planForm.code" required maxlength="32" pattern="[A-Za-z0-9-]+" placeholder="STARTER" /></label>
+                <label>ชื่อแพ็กเกจ<input name="planName" [(ngModel)]="planForm.name" required maxlength="120" /></label>
+                <label>รายละเอียด<input name="planDescription" [(ngModel)]="planForm.description" maxlength="1000" /></label>
+                <label>ราคารายเดือน (บาท)<input name="monthlyPrice" type="number" [(ngModel)]="planForm.monthlyPrice" required min="0" max="99999999.99" step="0.01" /></label>
+                <label>สถานะแพ็กเกจ
+                  <select name="planActive" [(ngModel)]="planForm.isActive">
+                    <option [ngValue]="true">เปิดใช้งาน</option><option [ngValue]="false">ปิดใช้งาน</option>
+                  </select>
+                </label>
+                <div class="form-actions">
+                  <button class="primary-button" type="submit" [disabled]="busy">{{ editingPlanId ? 'บันทึกการแก้ไข' : 'สร้างแพ็กเกจ' }}</button>
+                  @if (editingPlanId) {
+                    <button class="primary-button" type="button" (click)="resetPlanForm()">ยกเลิก</button>
+                  }
+                </div>
+              </form>
+            </section>
+          </div>
+
+          <section class="panel subscription-panel">
+            <div class="panel-heading">
+              <div><p class="form-kicker">TENANT SUBSCRIPTION</p><h2>กำหนดแพ็กเกจให้ร้าน</h2><p>กำหนดหรือเปลี่ยนแผนแบบ manual; ระบบยังไม่เรียกเก็บเงิน</p></div>
+            </div>
+            <form class="form-stack subscription-form" (ngSubmit)="saveSubscription()">
+              <label>ร้านสมาชิก
+                <select name="subscriptionTenant" [(ngModel)]="subscriptionTenantId" (ngModelChange)="selectSubscriptionTenant()">
+                  <option value="">เลือกร้าน</option>
+                  @for (tenant of tenants; track tenant.id) {
+                    <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option>
+                  }
+                </select>
+              </label>
+              <label>แพ็กเกจ
+                <select name="subscriptionPlan" [(ngModel)]="subscriptionForm.planId" required>
+                  <option value="">เลือกแพ็กเกจ</option>
+                  @for (plan of plans; track plan.id) {
+                    @if (plan.isActive) { <option [value]="plan.id">{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน</option> }
+                  }
+                </select>
+              </label>
+              <label>เริ่มวันที่<input name="subscriptionStart" type="date" [(ngModel)]="subscriptionForm.startsAt" required /></label>
+              <label>สิ้นสุดวันที่ (ไม่บังคับ)<input name="subscriptionEnd" type="date" [(ngModel)]="subscriptionForm.endsAt" /></label>
+              <label>สถานะ
+                <select name="subscriptionStatus" [(ngModel)]="subscriptionForm.status">
+                  <option value="Active">Active</option><option value="Cancelled">Cancelled</option>
+                </select>
+              </label>
+              <button class="primary-button" type="submit" [disabled]="busy || !subscriptionTenantId || !subscriptionForm.planId">บันทึกการกำหนดแพ็กเกจ</button>
+            </form>
           </section>
         } @else if (activeFeature; as feature) {
           <section class="welcome">

@@ -20,7 +20,8 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
         var email = request.Email.Trim().ToLowerInvariant();
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email && u.IsActive, cancellationToken);
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash)) return Unauthorized();
-        return Ok(new TokenResponse(tokens.CreateTenantToken(tenantScope.TenantId!.Value, user.Id, user.Email, user.Role)));
+        return Ok(new TokenResponse(tokens.CreateTenantToken(tenantScope.TenantId!.Value, user.Id, user.Email,
+            user.Role, user.SessionVersion, user.FullName, user.PhoneNumber)));
     }
 
     [HttpGet("me")]
@@ -28,8 +29,10 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
     public ActionResult<UserResponse> Me() => Ok(new UserResponse(
         User.FindFirstValue(ClaimTypes.NameIdentifier)!,
         User.FindFirstValue(ClaimTypes.Email)!,
-        User.FindFirstValue(ClaimTypes.Role)!));
+        User.FindFirstValue(ClaimTypes.Role)!,
+        User.FindFirstValue("full_name"),
+        User.FindFirstValue("phone_number")));
 }
 
 public sealed record TenantLoginRequest([Required, EmailAddress] string Email, [Required] string Password);
-public sealed record UserResponse(string Id, string Email, string Role);
+public sealed record UserResponse(string Id, string Email, string Role, string? FullName, string? PhoneNumber);

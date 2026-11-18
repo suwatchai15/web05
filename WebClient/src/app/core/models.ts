@@ -33,6 +33,60 @@ export interface Customer {
   notes: string | null;
 }
 
+export interface MembershipTier {
+  id: string;
+  name: string;
+  pointsPer100Baht: number;
+  bahtPerPoint: number;
+  isActive: boolean;
+}
+
+export interface CustomerMembership {
+  customerId: string;
+  customerName: string;
+  tierId: string;
+  tierName: string;
+  pointsBalance: number;
+  bahtPerPoint: number;
+}
+
+export interface TenantTaxSettings {
+  vatEnabled: boolean;
+  vatRate: number;
+  sellerName: string;
+  sellerTaxId: string;
+  sellerAddress: string;
+  sellerPhone: string;
+  sellerBranchCode: string;
+}
+
+export type FinancialDocumentType = 'Receipt' | 'TaxInvoice' | 'ReceiptTaxInvoice';
+export type FinancialDocumentStatus = 'Issued' | 'Cancelled';
+
+export interface FinancialDocument {
+  id: string;
+  saleId: string;
+  replacesDocumentId: string | null;
+  documentNumber: string;
+  documentType: FinancialDocumentType;
+  status: FinancialDocumentStatus;
+  issuedAt: string;
+  sellerName: string;
+  sellerTaxId: string;
+  sellerAddress: string;
+  sellerPhone: string;
+  sellerBranchCode: string;
+  buyerType: 'Individual' | 'Juristic';
+  buyerName: string;
+  buyerTaxId: string | null;
+  buyerAddress: string | null;
+  buyerBranchCode: string | null;
+  cancellationReason: string | null;
+  cancelledAt: string | null;
+  reissueReason: string | null;
+  sale: Sale;
+}
+
 export interface Room {
   id: string;
   branchId: string;
@@ -61,6 +115,7 @@ export interface SaleItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  commissionAmount: number;
 }
 
 export interface Sale {
@@ -74,7 +129,11 @@ export interface Sale {
   status: 'Paid';
   subtotal: number;
   discount: number;
+  taxRate: number;
+  taxAmount: number;
   total: number;
+  redeemedPoints: number;
+  earnedPoints: number;
   createdAt: string;
   items: SaleItem[];
 }
@@ -100,6 +159,8 @@ export interface CurrentUser {
   id: string;
   email: string;
   role: string;
+  fullName: string | null;
+  phoneNumber: string | null;
 }
 
 export interface TenantUser {
@@ -107,6 +168,8 @@ export interface TenantUser {
   email: string;
   role: 'Owner' | 'Manager' | 'Staff';
   isActive: boolean;
+  fullName: string | null;
+  phoneNumber: string | null;
 }
 
 export interface WorkShift {

@@ -22,6 +22,55 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.PlatformPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MonthlyPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Plans", t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_plans_monthly_price", "\"MonthlyPrice\" >= 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("b322eacf-d202-4d86-b0de-bce777f86ec9"),
+                            Code = "TRIAL",
+                            Description = "ทดลองใช้ฟีเจอร์ทั้งหมด ไม่มีค่าใช้จ่าย",
+                            IsActive = true,
+                            MonthlyPrice = 0m,
+                            Name = "ทดลองใช้ฟรี 14 วัน"
+                        });
+                });
+
             modelBuilder.Entity("MassagePlatform.WebApi.Data.PlatformTenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -58,6 +107,50 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                         .IsUnique();
 
                     b.ToTable("Tenants");
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantSubscription", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("TenantId");
+
+                    b.HasIndex("PlanId");
+
+                    b.ToTable("Subscriptions", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_subscriptions_dates", "\"EndsAt\" IS NULL OR \"EndsAt\" > \"StartsAt\"");
+                        });
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantSubscription", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.PlatformPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MassagePlatform.WebApi.Data.PlatformTenant", null)
+                        .WithOne()
+                        .HasForeignKey("MassagePlatform.WebApi.Data.TenantSubscription", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

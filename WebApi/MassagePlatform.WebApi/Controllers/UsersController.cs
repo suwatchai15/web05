@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,8 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<TenantUserResponse>>> List(CancellationToken ct) =>
         Ok(await db.Users.AsNoTracking().OrderBy(x => x.Email)
-            .Select(x => new TenantUserResponse(x.Id, x.Email, x.Role, x.IsActive)).ToListAsync(ct));
+            .Select(x => new TenantUserResponse(x.Id, x.Email, x.Role, x.IsActive, x.FullName, x.PhoneNumber))
+            .ToListAsync(ct));
 
     [HttpPost]
     public async Task<IActionResult> Create(CreateTenantUserRequest request, CancellationToken ct)
@@ -31,7 +33,8 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
         };
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
-        return Created($"/api/users/{user.Id}", new TenantUserResponse(user.Id, user.Email, user.Role, user.IsActive));
+        return Created($"/api/users/{user.Id}",
+            new TenantUserResponse(user.Id, user.Email, user.Role, user.IsActive, user.FullName, user.PhoneNumber));
     }
 
     [HttpPut("{id:guid}")]
@@ -53,12 +56,15 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
         if (await db.Users.AnyAsync(x => x.Id != id && x.Email == email, ct))
             return Conflict(new { error = "Email is already in use." });
 
+        var credentialsChanged = user.Email != email || user.Role != request.Role ||
+                                 !string.IsNullOrWhiteSpace(request.Password);
         user.Email = email;
         user.Role = request.Role;
         if (!string.IsNullOrWhiteSpace(request.Password))
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+        if (credentialsChanged) user.SessionVersion++;
         await db.SaveChangesAsync(ct);
-        return Ok(new TenantUserResponse(user.Id, user.Email, user.Role, user.IsActive));
+        return Ok(new TenantUserResponse(user.Id, user.Email, user.Role, user.IsActive, user.FullName, user.PhoneNumber));
     }
 
     [HttpDelete("{id:guid}")]
@@ -80,7 +86,16 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
     {
         var user = await db.Users.FindAsync([id], ct);
         if (user is null) return NotFound();
-        user.IsActive = request.IsActive;
+        if (!TenantUserManagementPolicy.CanSetActive(user, request.IsActive))
+            return Conflict(new { error = "Owner accounts cannot be deactivated here." });
+        if (!request.IsActive && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId) &&
+            currentUserId == id)
+            return Conflict(new { error = "You cannot deactivate your own account." });
+        if (user.IsActive != request.IsActive)
+        {
+            user.IsActive = request.IsActive;
+            user.SessionVersion++;
+        }
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -91,4 +106,5 @@ public sealed record CreateTenantUserRequest([Required, EmailAddress, StringLeng
 public sealed record UpdateTenantUserRequest([Required, EmailAddress, StringLength(254)] string Email,
     [Required] string Role, [MinLength(12)] string? Password = null);
 public sealed record SetActiveRequest(bool IsActive);
-public sealed record TenantUserResponse(Guid Id, string Email, string Role, bool IsActive);
+public sealed record TenantUserResponse(Guid Id, string Email, string Role, bool IsActive, string? FullName,
+    string? PhoneNumber);

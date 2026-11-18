@@ -5,6 +5,57 @@
   font-family: "Segoe UI", Tahoma, sans-serif;
   font-size: 14px;
 }
+
+.app-toast {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 3000;
+  display: flex;
+  width: min(420px, calc(100vw - 36px));
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 15px;
+  border: 1px solid #cfe2d4;
+  border-radius: 12px;
+  background: #f1faf3;
+  box-shadow: 0 12px 32px rgb(22 51 35 / 18%);
+  color: #285841;
+  font-weight: 600;
+  animation: toast-enter 180ms ease-out;
+}
+
+.app-toast-error {
+  border-color: #efd0c9;
+  background: #fff5f2;
+  color: #984b3c;
+}
+
+.app-toast button {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@keyframes toast-enter {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 480px) {
+  .app-toast {
+    top: 10px;
+    right: 10px;
+    width: calc(100vw - 20px);
+  }
+}
 :host {
   color: #26352e;
   font-family: "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif;

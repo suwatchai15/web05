@@ -1,9 +1,10 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { dateLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
-import { Customer, CustomerType } from '../../core/models';
+import { Customer, CustomerMembership, CustomerType, MembershipTier } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
 
 type CustomerFilter = 'all' | CustomerType | 'phone' | 'email' | 'today';
@@ -14,7 +15,7 @@ const emptyCustomerForm = (): { name: string; email: string; phone: string; note
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DecimalPipe, FormsModule],
+  imports: [DecimalPipe, FormsModule, NgSelectModule],
   selector: 'app-customers-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
@@ -27,6 +28,9 @@ export class CustomersPage implements OnInit {
   protected editingCustomerId = '';
   protected customerCreateOpen = false;
   protected customerDeleteTarget: Customer | null = null;
+  protected membershipTiers: MembershipTier[] = [];
+  protected customerMemberships: CustomerMembership[] = [];
+  protected membershipSelections: Record<string, string> = {};
   private customerSearchResults: Customer[] = [];
   private customerSearchSequence = 0;
 
@@ -38,6 +42,17 @@ export class CustomersPage implements OnInit {
   ngOnInit(): void {
     // The "booked on the selected date" filter and counts read the shared appointment list.
     void this.store.loadAppointmentsOnEnter();
+    void this.store.run(async () => {
+      const [memberships, tiers] = await Promise.all([
+        this.api.customerMemberships(),
+        this.store.canManage ? this.api.membershipTiers() : Promise.resolve([]),
+      ]);
+      this.customerMemberships = memberships;
+      this.membershipTiers = tiers;
+      this.membershipSelections = Object.fromEntries(
+        memberships.map((membership) => [membership.customerId, membership.tierId]),
+      );
+    });
   }
 
   protected get selectedDateLabel(): string {
@@ -65,6 +80,20 @@ export class CustomersPage implements OnInit {
 
   protected customerAppointmentCount(customerId: string): number {
     return this.store.selectedAppointments.filter((appointment) => appointment.customerId === customerId).length;
+  }
+
+  protected membershipFor(customerId: string): CustomerMembership | undefined {
+    return this.customerMemberships.find((membership) => membership.customerId === customerId);
+  }
+
+  protected async assignMembership(customerId: string): Promise<void> {
+    const tierId = this.membershipSelections[customerId];
+    if (!tierId) return;
+    await this.store.run(async () => {
+      await this.api.assignCustomerMembership(customerId, tierId);
+      this.customerMemberships = await this.api.customerMemberships();
+      this.membershipSelections[customerId] = tierId;
+    });
   }
 
   protected customerInitial(name: string): string {

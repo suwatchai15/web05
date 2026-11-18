@@ -13,14 +13,14 @@ import { WorkspaceStore } from '../../core/workspace.store';
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [FormsModule, NgSelectModule],
   selector: 'app-appointments-page',
-  styles: ':host { display: contents; }',
-  styleUrl: '../../workspace.scss',
+  styleUrls: ['../../workspace.scss', './appointments.page.scss'],
   templateUrl: './appointments.page.html',
 })
 export class AppointmentsPage implements OnInit {
   protected readonly timeLabel = timeLabel;
   protected readonly statusLabel = statusLabel;
   protected editingAppointmentId = '';
+  protected appointmentDialogOpen = false;
   protected appointmentForm: AppointmentForm;
 
   constructor(
@@ -35,8 +35,17 @@ export class AppointmentsPage implements OnInit {
     void this.store.loadAppointmentsOnEnter();
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.editingAppointmentId = '';
+      this.appointmentDialogOpen = false;
       this.appointmentForm = defaultAppointmentForm(this.store);
     });
+  }
+
+  protected get hasAppointmentResources(): boolean {
+    return !!this.store.branches.length
+      && this.store.services.some((service) => service.isActive)
+      && this.activeStaff.length > 0
+      && this.activeRooms.length > 0
+      && this.store.customers.length > 0;
   }
 
   protected get activeStaff(): StaffMember[] {
@@ -51,6 +60,14 @@ export class AppointmentsPage implements OnInit {
     return this.store.loadAppointments();
   }
 
+  protected openCreateAppointment(): void {
+    if (!this.hasAppointmentResources) return;
+    this.store.errorMessage = '';
+    this.editingAppointmentId = '';
+    this.appointmentForm = defaultAppointmentForm(this.store);
+    this.appointmentDialogOpen = true;
+  }
+
   protected async createAppointment(): Promise<void> {
     await this.store.run(async () => {
       const request = appointmentRequest(this.appointmentForm);
@@ -58,6 +75,7 @@ export class AppointmentsPage implements OnInit {
       else await this.api.createAppointment(request);
       const { date, time } = this.appointmentForm;
       this.editingAppointmentId = '';
+      this.appointmentDialogOpen = false;
       this.store.selectedDate = date;
       this.appointmentForm = { ...defaultAppointmentForm(this.store), time };
       await this.store.reloadAppointments();
@@ -65,15 +83,18 @@ export class AppointmentsPage implements OnInit {
   }
 
   protected editAppointment(appointment: Appointment): void {
+    this.store.errorMessage = '';
     this.editingAppointmentId = appointment.id;
     this.appointmentForm = appointmentFormFrom(appointment);
     this.store.selectedDate = this.appointmentForm.date;
-    void this.store.loadAppointments();
+    this.appointmentDialogOpen = true;
   }
 
   protected cancelAppointmentEdit(): void {
+    this.appointmentDialogOpen = false;
     this.editingAppointmentId = '';
     this.appointmentForm = defaultAppointmentForm(this.store);
+    this.store.errorMessage = '';
   }
 
   protected async updateAppointmentStatus(appointment: Appointment, status: 'InProgress' | 'Completed' | 'Cancelled'): Promise<void> {

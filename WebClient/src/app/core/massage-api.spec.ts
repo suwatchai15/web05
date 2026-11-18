@@ -29,6 +29,29 @@ describe('MassageApi', () => {
     expect(api.hasSession).toBe(true);
   });
 
+  it('creates a trial account and stores the returned tenant session', async () => {
+    const requestBody = {
+      businessName: 'ร้านนวด',
+      ownerName: 'เจ้าของร้าน',
+      email: 'owner@example.com',
+      phoneNumber: '0812345678',
+      password: 'a-long-passphrase',
+    };
+    const signup = api.trialSignup(requestBody);
+    const request = http.expectOne('/api/signup');
+    expect(request.request.body).toEqual(requestBody);
+    request.flush({
+      businessName: requestBody.businessName,
+      tenantSlug: 'shop-abc123',
+      ownerEmail: requestBody.email,
+      accessToken: 'trial-token',
+      trialEndsAt: '2026-11-27T00:00:00Z',
+    });
+    await signup;
+    expect(api.tenant).toBe('shop-abc123');
+    expect(api.hasSession).toBe(true);
+  });
+
   it('sends tenant and bearer credentials when creating an appointment', async () => {
     sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
@@ -67,6 +90,30 @@ describe('MassageApi', () => {
     );
     salesRequest.flush([]);
     await expect(sales).resolves.toEqual([]);
+  });
+
+  it('reads and updates tenant VAT settings using tenant authorization', async () => {
+    sessionStorage.setItem('massage.tenant', 'baan-sabai');
+    sessionStorage.setItem('massage.accessToken', 'tenant-token');
+
+    const settings = api.taxSettings();
+    const readRequest = http.expectOne('/api/tax-settings');
+    expect(readRequest.request.method).toBe('GET');
+    expect(readRequest.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    const taxSettings = {
+      vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
+      sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
+    };
+    readRequest.flush(taxSettings);
+    await expect(settings).resolves.toEqual(taxSettings);
+
+    const updatedSettings = { ...taxSettings, vatEnabled: true };
+    const update = api.updateTaxSettings(updatedSettings);
+    const updateRequest = http.expectOne('/api/tax-settings');
+    expect(updateRequest.request.method).toBe('PUT');
+    expect(updateRequest.request.body).toEqual(updatedSettings);
+    updateRequest.flush(updatedSettings);
+    await expect(update).resolves.toEqual(updatedSettings);
   });
 
   it('reads and replaces a therapist weekly schedule', async () => {
@@ -187,10 +234,68 @@ describe('MassageApi', () => {
       status: 'Paid',
       subtotal: 500,
       discount: 0,
+      taxRate: 0,
+      taxAmount: 0,
       total: 500,
       createdAt: '2026-10-05T04:00:00Z',
       items: [],
     });
     await create;
+  });
+
+  it('lists, issues, cancels, and reissues persistent finance documents', async () => {
+    sessionStorage.setItem('massage.tenant', 'baan-sabai');
+    sessionStorage.setItem('massage.accessToken', 'tenant-token');
+    const from = '2026-11-14T00:00:00.000Z';
+    const to = '2026-11-15T00:00:00.000Z';
+
+    const list = api.financialDocuments(from, to, {
+      branchId: 'branch-id', type: 'Receipt', status: 'Issued', search: 'RCP-1',
+    });
+    const listRequest = http.expectOne((request) =>
+      request.url === '/api/finance/documents' &&
+      request.params.get('branchId') === 'branch-id' &&
+      request.params.get('type') === 'Receipt' &&
+      request.params.get('status') === 'Issued' &&
+      request.params.get('search') === 'RCP-1',
+    );
+    expect(listRequest.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    listRequest.flush([]);
+    await expect(list).resolves.toEqual([]);
+
+    const issueValue = {
+      documentType: 'TaxInvoice' as const,
+      buyerType: 'Juristic' as const,
+      buyerName: 'บริษัท ตัวอย่าง จำกัด',
+      buyerTaxId: '1234567890123',
+      buyerAddress: 'กรุงเทพฯ',
+      buyerBranchCode: '00000',
+    };
+    const issue = api.issueFinancialDocument('sale-id', issueValue);
+    const issueRequest = http.expectOne('/api/finance/sales/sale-id/documents');
+    expect(issueRequest.request.method).toBe('POST');
+    expect(issueRequest.request.body).toEqual(issueValue);
+    issueRequest.flush({ id: 'tax-document' });
+    await expect(issue).resolves.toEqual({ id: 'tax-document' });
+
+    const cancel = api.cancelFinancialDocument('tax-document', 'รายการผิด');
+    const cancelRequest = http.expectOne('/api/finance/documents/tax-document/cancel');
+    expect(cancelRequest.request.body).toEqual({ reason: 'รายการผิด' });
+    cancelRequest.flush({ id: 'tax-document', status: 'Cancelled' });
+    await expect(cancel).resolves.toEqual({ id: 'tax-document', status: 'Cancelled' });
+
+    const reissueValue = {
+      reason: 'แก้ไขข้อมูลผู้ซื้อ',
+      buyerType: 'Juristic' as const,
+      buyerName: 'บริษัท ตัวอย่าง จำกัด',
+      buyerTaxId: '1234567890123',
+      buyerAddress: 'กรุงเทพฯ',
+      buyerBranchCode: '00000',
+    };
+    const reissue = api.reissueFinancialDocument('tax-document', reissueValue);
+    const reissueRequest = http.expectOne('/api/finance/documents/tax-document/reissue');
+    expect(reissueRequest.request.body).toEqual(reissueValue);
+    reissueRequest.flush({ id: 'replacement-document', status: 'Issued' });
+    await expect(reissue).resolves.toEqual({ id: 'replacement-document', status: 'Issued' });
   });
 });

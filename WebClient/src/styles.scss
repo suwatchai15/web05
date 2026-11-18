@@ -418,6 +418,38 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     border-bottom: 1px solid #e7e9e5;
   }
 
+  .pos-membership {
+    display: grid;
+    gap: 7px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e7e9e5;
+    background: #f5faf6;
+    color: #456554;
+    font-size: 13px;
+  }
+
+  .pos-membership label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pos-membership input {
+    width: 90px;
+    min-height: 32px;
+    padding: 4px 7px;
+    border: 1px solid #dce5dc;
+    border-radius: 7px;
+    background: #fff;
+    text-align: right;
+  }
+
+  .pos-membership small {
+    color: #a45340;
+    font-size: 12px;
+  }
+
   .pos-selectors label {
     display: grid;
     min-width: 0;
@@ -4253,6 +4285,28 @@ textarea:focus-visible {
   color: #6e7b73;
 }
 
+.receipt-seller-details {
+  display: grid;
+  gap: 3px;
+  margin: -7px 0 12px;
+  color: #68766d;
+  font-size: 12px;
+  text-align: center;
+}
+
+.receipt-buyer {
+  display: grid;
+  gap: 3px;
+  padding: 9px 0;
+  border-bottom: 1px dashed #cfd8d1;
+  color: #68766d;
+  font-size: 12px;
+}
+
+.receipt-buyer strong {
+  color: #29352e;
+}
+
 .receipt-meta {
   display: grid;
   gap: 4px;
@@ -4314,6 +4368,8 @@ textarea:focus-visible {
 
 .receipt-close-button {
   min-width: 78px;
+  min-height: 45px;
+  padding: 0 12px;
   border: 1px solid #dfe6df;
   border-radius: 10px;
   background: #fff;
@@ -4332,6 +4388,10 @@ textarea:focus-visible {
     border-radius: 17px;
   }
 
+  .receipt-actions {
+    gap: 6px;
+  }
+
   .payment-method-options {
     gap: 6px;
   }
@@ -4343,6 +4403,11 @@ textarea:focus-visible {
 }
 
 @media print {
+  @page financeDocument {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
   @page {
     size: 80mm auto;
     margin: 5mm;
@@ -4353,11 +4418,14 @@ textarea:focus-visible {
   }
 
   .receipt-backdrop,
-  .receipt-backdrop * {
+  .receipt-backdrop *,
+  .finance-preview-backdrop,
+  .finance-preview-backdrop * {
     visibility: visible !important;
   }
 
-  .receipt-backdrop {
+  .receipt-backdrop,
+  .finance-preview-backdrop {
     position: static !important;
     display: block !important;
     padding: 0 !important;
@@ -4365,7 +4433,8 @@ textarea:focus-visible {
     backdrop-filter: none !important;
   }
 
-  .receipt-dialog {
+  .receipt-dialog,
+  .finance-preview-dialog {
     width: 100% !important;
     max-width: none !important;
     max-height: none !important;
@@ -4376,11 +4445,15 @@ textarea:focus-visible {
     box-shadow: none !important;
   }
 
+  .finance-preview-dialog { page: financeDocument; margin: 0 !important; padding: 0 !important; }
+  .finance-document-paper { max-width: none !important; padding: 0 !important; box-shadow: none !important; }
+
   .receipt-paper {
     padding: 0 !important;
   }
 
-  .receipt-actions {
+  .receipt-actions,
+  .finance-preview-actions {
     display: none !important;
   }
 }

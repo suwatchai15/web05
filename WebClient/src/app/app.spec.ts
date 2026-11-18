@@ -27,9 +27,20 @@ describe('App', () => {
     expect(compiled.textContent).toContain('รหัสร้าน (Tenant)');
   });
 
+  it('renders the public signup page at the direct signup URL', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/signup');
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('h1')?.textContent).toContain('ทดลองใช้ฟรี 14 วัน');
+    expect(compiled.textContent).toContain('ชื่อเจ้าของร้าน');
+  });
+
   it('recognizes direct URLs for the management menus', async () => {
     const router = TestBed.inject(Router);
-    for (const menu of ['pos', 'booking', 'rooms', 'appointments', 'services', 'team', 'customers', 'branches', 'users']) {
+    for (const menu of ['signup', 'pos', 'booking', 'orders', 'finance', 'rooms', 'appointments', 'services', 'team', 'customers', 'branches', 'users', 'tax-settings']) {
       await router.navigateByUrl(`/${menu}`);
       expect(router.url).toBe(`/${menu}`);
     }

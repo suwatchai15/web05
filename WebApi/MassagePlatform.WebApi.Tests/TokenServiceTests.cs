@@ -22,11 +22,12 @@ public sealed class TokenServiceTests
         var userId = Guid.NewGuid();
 
         var token = new JwtSecurityTokenHandler().ReadJwtToken(
-            service.CreateTenantToken(tenantId, userId, "owner@example.test", "Owner"));
+            service.CreateTenantToken(tenantId, userId, "owner@example.test", "Owner", 3));
 
         Assert.Equal(tenantId.ToString(), token.Claims.Single(x => x.Type == "tenant_id").Value);
         Assert.Equal(userId.ToString(), token.Claims.Single(x => x.Type == ClaimTypes.NameIdentifier).Value);
         Assert.Equal("Owner", token.Claims.Single(x => x.Type == ClaimTypes.Role).Value);
+        Assert.Equal("3", token.Claims.Single(x => x.Type == "user_version").Value);
         Assert.Equal("test-issuer", token.Issuer);
         Assert.Contains("test-audience", token.Audiences);
     }

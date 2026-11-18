@@ -1,0 +1,39 @@
+<main class="signup-page">
+  <section class="signup-card">
+    <a class="signup-brand" href="/" aria-label="MassageFlow">✦ MassageFlow</a>
+    <p class="eyebrow">เริ่มใช้งานได้ทันที</p>
+    <h1>ทดลองใช้ฟรี 14 วัน</h1>
+    <p class="signup-intro">กรอกข้อมูลร้านและเจ้าของร้าน ระบบจะสร้างพื้นที่ทำงานให้และพาเข้าสู่ระบบโดยอัตโนมัติ ไม่ต้องใช้บัตรเครดิต</p>
+
+    <form class="signup-form" (ngSubmit)="submit()">
+      <label>ชื่อร้าน
+        <input name="businessName" [(ngModel)]="form.businessName" required minlength="2" maxlength="160" autocomplete="organization">
+      </label>
+      <label>ชื่อเจ้าของร้าน
+        <input name="ownerName" [(ngModel)]="form.ownerName" required minlength="2" maxlength="120" autocomplete="name">
+      </label>
+      <label>อีเมล
+        <input name="email" type="email" [(ngModel)]="form.email" required maxlength="254" autocomplete="email">
+      </label>
+      <label>เบอร์โทรศัพท์
+        <input name="phoneNumber" type="tel" [(ngModel)]="form.phoneNumber" required maxlength="32" autocomplete="tel">
+      </label>
+      <label>รหัสผ่าน
+        <input name="password" type="password" [(ngModel)]="form.password" required minlength="12" maxlength="128" autocomplete="new-password">
+        <small>อย่างน้อย 12 ตัวอักษร</small>
+      </label>
+      <label>ยืนยันรหัสผ่าน
+        <input name="confirmPassword" type="password" [(ngModel)]="form.confirmPassword" required minlength="12" maxlength="128" autocomplete="new-password">
+      </label>
+      @if (errorMessage) {
+        <div class="signup-error" role="alert">{{ errorMessage }}</div>
+      }
+      <button class="signup-submit" type="submit" [disabled]="busy">
+        {{ busy ? 'กำลังสร้างร้าน…' : 'สร้างบัญชีและเริ่มทดลองใช้ฟรี' }}
+      </button>
+    </form>
+
+    <p class="signup-footnote">เมื่อสมัครสำเร็จ ระบบจะสร้างสาขาแรกให้โดยอัตโนมัติ และเริ่มนับช่วงทดลอง 14 วัน</p>
+    <p class="signup-login">มีบัญชีแล้ว? <a href="/">เข้าสู่ระบบ</a></p>
+  </section>
+</main>

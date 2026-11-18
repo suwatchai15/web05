@@ -38,4 +38,52 @@ describe('PlatformApi', () => {
     createRequest.flush({ id: 'tenant-id', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true });
     await create;
   });
+
+  it('creates plans and assigns a plan to a tenant with platform authorization', async () => {
+    const login = api.login('platform-admin', 'a-strong-password');
+    http.expectOne('/api/platform/auth/login').flush({ accessToken: 'platform-token' });
+    await login;
+
+    const createPlan = api.createPlan({
+      code: 'GROWTH',
+      name: 'Growth',
+      description: 'For growing shops',
+      monthlyPrice: 999,
+      isActive: true,
+    });
+    const planRequest = http.expectOne('/api/platform/plans');
+    expect(planRequest.request.method).toBe('POST');
+    expect(planRequest.request.headers.get('Authorization')).toBe('Bearer platform-token');
+    planRequest.flush({
+      id: 'plan-id',
+      code: 'GROWTH',
+      name: 'Growth',
+      description: 'For growing shops',
+      monthlyPrice: 999,
+      isActive: true,
+    });
+    await createPlan;
+
+    const assign = api.assignSubscription('tenant-id', {
+      planId: 'plan-id',
+      startsAt: '2026-11-13T00:00:00Z',
+      endsAt: null,
+      status: 'Active',
+    });
+    const assignRequest = http.expectOne('/api/platform/tenants/tenant-id/subscription');
+    expect(assignRequest.request.method).toBe('PUT');
+    expect(assignRequest.request.body.planId).toBe('plan-id');
+    expect(assignRequest.request.headers.get('Authorization')).toBe('Bearer platform-token');
+    assignRequest.flush({
+      tenantId: 'tenant-id',
+      planId: 'plan-id',
+      planCode: 'GROWTH',
+      planName: 'Growth',
+      monthlyPrice: 999,
+      startsAt: '2026-11-13T00:00:00Z',
+      endsAt: null,
+      status: 'Active',
+    });
+    await assign;
+  });
 });

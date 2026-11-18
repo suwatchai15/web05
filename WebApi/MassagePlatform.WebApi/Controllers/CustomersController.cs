@@ -50,7 +50,7 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
         if (customer is null) return NotFound();
         db.Customers.Remove(customer);
         try { await db.SaveChangesAsync(ct); return NoContent(); }
-        catch (DbUpdateException) { return Conflict(new { error = "Customer has appointments." }); }
+        catch (DbUpdateException) { return Conflict(new { error = "Customer has appointments or points history." }); }
     }
 }
 
