@@ -300,7 +300,7 @@
                       }}</span>
                       <span class="tenant-copy"
                         ><strong>{{ tenant.name }}</strong
-                        ><small><span>รหัสร้าน</span> {{ tenant.slug }}</small></span
+                        ><small><span>รหัสร้าน</span> {{ tenant.slug }} · {{ tenantPlanLabel(tenant) }}</small></span
                       >
                       <span
                         class="status"
@@ -371,7 +371,24 @@
                     placeholder="อย่างน้อย 12 ตัวอักษร"
                   /><small>ส่งมอบรหัสผ่านให้เจ้าของร้านผ่านช่องทางที่ปลอดภัย</small></label
                 >
-                <button class="primary-button create-button" type="submit" [disabled]="busy">
+                <label
+                  >แพ็กเกจ<span class="required-mark">*</span
+                  ><select name="tenantPlan" [(ngModel)]="tenantForm.planId" required>
+                    @for (plan of activePlans; track plan.id) {
+                      <option [value]="plan.id">{{ plan.name }} ({{ plan.code }})</option>
+                    }
+                  </select>
+                  @if (!activePlans.length) { <small>ยังไม่มีแพ็กเกจที่เปิดใช้งาน กรุณาสร้างแพ็กเกจก่อน</small> }
+                </label>
+                <label
+                  >เริ่มใช้งาน<span class="required-mark">*</span
+                  ><input name="tenantStartsAt" type="date" [(ngModel)]="tenantForm.startsAt" required
+                /></label>
+                <label
+                  >สิ้นสุด<input name="tenantEndsAt" type="date" [(ngModel)]="tenantForm.endsAt"
+                  /><small>เว้นว่างได้ถ้าไม่มีวันหมดอายุ</small></label
+                >
+                <button class="primary-button create-button" type="submit" [disabled]="busy || !tenantForm.planId">
                   {{ busy ? 'กำลังสร้างฐานข้อมูลร้าน…' : 'สร้างร้านและบัญชีเจ้าของ' }}
                   @if (!busy) {
                     <span>→</span>

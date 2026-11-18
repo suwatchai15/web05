@@ -111,7 +111,7 @@ export class App implements OnInit {
   protected tenantSearch = '';
   protected tenantFilter: 'all' | 'active' | 'suspended' = 'all';
   protected loginForm = { username: '', password: '' };
-  protected tenantForm = { name: '', slug: '', ownerEmail: '', ownerPassword: '' };
+  protected tenantForm = this.emptyTenantForm();
 
   constructor(
     private readonly api: PlatformApi,
@@ -173,9 +173,7 @@ export class App implements OnInit {
   async ngOnInit(): Promise<void> {
     if (this.api.hasSession) {
       this.isAuthenticated = true;
-      await this.run(async () => {
-        this.tenants = await this.api.tenants();
-      });
+      await this.run(() => this.loadTenantsAndPlans());
     }
   }
 
@@ -183,20 +181,55 @@ export class App implements OnInit {
     await this.run(async () => {
       await this.api.login(this.loginForm.username, this.loginForm.password);
       this.isAuthenticated = true;
+      await this.loadTenantsAndPlans();
+    });
+  }
+
+  protected get activePlans(): PlatformPlan[] {
+    return this.plans.filter((plan) => plan.isActive);
+  }
+
+  /** Plan summary for the tenant list; a shop without a subscription has no limits, so it is flagged. */
+  protected tenantPlanLabel(tenant: Tenant): string {
+    if (!tenant.planName) return 'ไม่มีแพ็กเกจ';
+    if (tenant.subscriptionStatus === 'Cancelled') return `${tenant.planName} · ยกเลิกแล้ว`;
+    return tenant.subscriptionEndsAt
+      ? `${tenant.planName} · ถึง ${bangkokDate(tenant.subscriptionEndsAt)}`
+      : `${tenant.planName} · ไม่มีวันหมดอายุ`;
+  }
+
+  protected async createTenant(): Promise<void> {
+    if (!this.tenantForm.planId) {
+      this.errorMessage = 'กรุณาเลือกแพ็กเกจของร้าน';
+      return;
+    }
+    await this.run(async () => {
+      await this.api.createTenant({
+        name: this.tenantForm.name,
+        slug: this.tenantForm.slug.trim().toLowerCase(),
+        ownerEmail: this.tenantForm.ownerEmail.trim().toLowerCase(),
+        ownerPassword: this.tenantForm.ownerPassword,
+        planId: this.tenantForm.planId,
+        startsAt: bangkokMidnight(this.tenantForm.startsAt),
+        endsAt: this.tenantForm.endsAt ? bangkokMidnight(this.tenantForm.endsAt) : null,
+      });
+      this.tenantForm = this.emptyTenantForm();
       this.tenants = await this.api.tenants();
     });
   }
 
-  protected async createTenant(): Promise<void> {
-    await this.run(async () => {
-      await this.api.createTenant({
-        ...this.tenantForm,
-        slug: this.tenantForm.slug.trim().toLowerCase(),
-        ownerEmail: this.tenantForm.ownerEmail.trim().toLowerCase(),
-      });
-      this.tenantForm = { name: '', slug: '', ownerEmail: '', ownerPassword: '' };
-      this.tenants = await this.api.tenants();
-    });
+  private async loadTenantsAndPlans(): Promise<void> {
+    [this.tenants, this.plans] = await Promise.all([this.api.tenants(), this.api.plans()]);
+    if (!this.tenantForm.planId) this.tenantForm.planId = this.activePlans[0]?.id ?? '';
+  }
+
+  private emptyTenantForm() {
+    return {
+      name: '', slug: '', ownerEmail: '', ownerPassword: '',
+      planId: this.plans?.find((plan) => plan.isActive)?.id ?? '',
+      startsAt: this.todayInput(),
+      endsAt: '',
+    };
   }
 
   protected editPlan(plan: PlatformPlan): void {

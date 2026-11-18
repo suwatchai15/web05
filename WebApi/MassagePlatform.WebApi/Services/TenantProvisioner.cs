@@ -20,6 +20,12 @@ public sealed class TenantProvisioner(
         => await ProvisionAsync(name, slug, ownerEmail, ownerPassword, null, null, null, null,
             cancellationToken);
 
+    /// <summary>Creates a shop on the given plan; the subscription is saved with the tenant row.</summary>
+    public async Task<PlatformTenant> ProvisionAsync(string name, string slug, string ownerEmail, string ownerPassword,
+        TenantSubscription subscription, CancellationToken cancellationToken)
+        => await ProvisionAsync(name, slug, ownerEmail, ownerPassword, null, null, null, subscription,
+            cancellationToken);
+
     public async Task<PlatformTenant> ProvisionTrialAsync(string name, string slug, string ownerName,
         string ownerEmail, string ownerPhone, string ownerPassword, PlatformPlan trialPlan,
         DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)

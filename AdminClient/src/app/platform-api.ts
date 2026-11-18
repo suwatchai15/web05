@@ -7,6 +7,11 @@ export interface Tenant {
   name: string;
   slug: string;
   isActive: boolean;
+  /** Null when the shop has never been given a subscription. */
+  planName?: string | null;
+  subscriptionStatus?: 'Active' | 'Cancelled' | null;
+  subscriptionStartsAt?: string | null;
+  subscriptionEndsAt?: string | null;
 }
 
 export interface PlatformPlan {
@@ -105,6 +110,9 @@ export class PlatformApi {
     slug: string;
     ownerEmail: string;
     ownerPassword: string;
+    planId: string;
+    startsAt: string;
+    endsAt: string | null;
   }): Promise<Tenant> {
     return firstValueFrom(this.http.post<Tenant>('/api/platform/tenants', value, this.options()));
   }

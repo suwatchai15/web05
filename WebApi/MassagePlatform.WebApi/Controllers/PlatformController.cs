@@ -42,11 +42,24 @@ public sealed class PlatformController(
     [Authorize(Roles = "PlatformAdmin")]
     public async Task<IActionResult> CreateTenant(CreateTenantRequest request, CancellationToken cancellationToken)
     {
+        // Every admin-created shop starts on a plan, so it is never left with unlimited free access.
+        var plan = await platformDb.Plans.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == request.PlanId && x.IsActive, cancellationToken);
+        if (plan is null) return BadRequest(new { error = "กรุณาเลือกแพ็กเกจที่เปิดใช้งานอยู่" });
+        if (request.EndsAt.HasValue && request.EndsAt.Value <= request.StartsAt)
+            return BadRequest(new { error = "EndsAt must be later than StartsAt." });
         try
         {
             var tenant = await provisioner.ProvisionAsync(request.Name, request.Slug, request.OwnerEmail,
-                request.OwnerPassword, cancellationToken);
-            return Created($"/api/platform/tenants/{tenant.Id}", new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive));
+                request.OwnerPassword, new TenantSubscription
+                {
+                    PlanId = plan.Id,
+                    StartsAt = request.StartsAt.ToUniversalTime(),
+                    EndsAt = request.EndsAt?.ToUniversalTime(),
+                    Status = "Active"
+                }, cancellationToken);
+            return Created($"/api/platform/tenants/{tenant.Id}", new TenantResponse(tenant.Id, tenant.Name, tenant.Slug,
+                tenant.IsActive, plan.Name, "Active", request.StartsAt.ToUniversalTime(), request.EndsAt?.ToUniversalTime()));
         }
         catch (ArgumentException exception) { return BadRequest(new { error = exception.Message }); }
         catch (InvalidOperationException exception) { return Conflict(new { error = exception.Message }); }
@@ -87,9 +100,19 @@ public sealed class PlatformController(
     [Authorize(Roles = "PlatformAdmin")]
     public async Task<ActionResult<IReadOnlyList<TenantResponse>>> ListTenants(CancellationToken cancellationToken)
     {
-        var tenants = await platformDb.Tenants.OrderBy(t => t.Name)
-            .Select(t => new TenantResponse(t.Id, t.Name, t.Slug, t.IsActive))
-            .ToListAsync(cancellationToken);
+        // Few rows per table: load them and join in memory rather than rely on a left-join translation.
+        var tenantRows = await platformDb.Tenants.AsNoTracking().OrderBy(t => t.Name).ToListAsync(cancellationToken);
+        var subscriptions = await platformDb.Subscriptions.AsNoTracking()
+            .ToDictionaryAsync(x => x.TenantId, cancellationToken);
+        var planNames = await platformDb.Plans.AsNoTracking()
+            .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+        var tenants = tenantRows.Select(tenant =>
+        {
+            var subscription = subscriptions.GetValueOrDefault(tenant.Id);
+            return new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive,
+                subscription is null ? null : planNames.GetValueOrDefault(subscription.PlanId),
+                subscription?.Status, subscription?.StartsAt, subscription?.EndsAt);
+        }).ToList();
         return Ok(tenants);
     }
 
@@ -427,8 +450,11 @@ public sealed class PlatformCredential { }
 public sealed record PlatformLoginRequest([Required] string Username, [Required] string Password);
 public sealed record CreateTenantRequest([Required, StringLength(160, MinimumLength = 2)] string Name,
     [Required, StringLength(63)] string Slug, [Required, EmailAddress, StringLength(254)] string OwnerEmail,
-    [Required, MinLength(12)] string OwnerPassword);
-public sealed record TenantResponse(Guid Id, string Name, string Slug, bool IsActive);
+    [Required, MinLength(12)] string OwnerPassword, Guid PlanId, DateTimeOffset StartsAt, DateTimeOffset? EndsAt = null);
+/// <summary>Plan/subscription fields are null for a shop that has never been given a subscription.</summary>
+public sealed record TenantResponse(Guid Id, string Name, string Slug, bool IsActive, string? PlanName = null,
+    string? SubscriptionStatus = null, DateTimeOffset? SubscriptionStartsAt = null,
+    DateTimeOffset? SubscriptionEndsAt = null);
 public sealed record SetTenantActiveRequest(bool IsActive);
 public sealed record TokenResponse(string AccessToken);
 public sealed record PlatformPlanRequest([Required, StringLength(32, MinimumLength = 1)] string Code,

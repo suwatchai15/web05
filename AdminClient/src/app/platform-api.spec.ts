@@ -31,10 +31,14 @@ describe('PlatformApi', () => {
       slug: 'baan-sabai',
       ownerEmail: 'owner@example.com',
       ownerPassword: 'very-strong-owner-password',
+      planId: 'plan-id',
+      startsAt: '2026-11-17T17:00:00.000Z',
+      endsAt: null,
     });
     const createRequest = http.expectOne('/api/platform/tenants');
     expect(createRequest.request.headers.get('Authorization')).toBe('Bearer platform-token');
     expect(createRequest.request.body.slug).toBe('baan-sabai');
+    expect(createRequest.request.body.planId).toBe('plan-id');
     createRequest.flush({ id: 'tenant-id', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true });
     await create;
   });
