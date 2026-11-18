@@ -123,6 +123,45 @@ h1 {
   font-weight: 700;
 }
 
+.signup-success {
+  display: grid;
+  gap: 12px;
+}
+
+.signup-success h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.signup-success p {
+  margin: 0;
+}
+
+.signup-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.signup-code code {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px dashed currentColor;
+  border-radius: 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.signup-code button {
+  padding: 10px 14px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
 @media (max-width: 520px) {
   .signup-card {
     padding: 26px 20px;

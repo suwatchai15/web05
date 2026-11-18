@@ -32,7 +32,12 @@ public sealed class TenantResolutionMiddleware(
         if (tenant is null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
-            await context.Response.WriteAsJsonAsync(new { error = "Tenant not found." });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                // Lets a signed-in client end its session when the shop is deactivated.
+                code = "tenant_unavailable",
+                error = "ไม่พบร้านนี้หรือร้านถูกปิดใช้งาน"
+            });
             return;
         }
 

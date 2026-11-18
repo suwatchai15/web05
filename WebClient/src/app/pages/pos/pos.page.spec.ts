@@ -57,10 +57,14 @@ describe('PosPage', () => {
     await fixture.whenStable();
   });
 
-  it('drops a pending appointment checkout when the branch changes', () => {
+  it('drops a pending appointment checkout when the branch changes, even away from POS', async () => {
     pos.startCheckout(appointment, service);
-    store.selectedBranchId = 'branch-b';
-    store.branchChanged.next('branch-b');
+    store.branches = [
+      { id: 'branch-a', isActive: true } as any,
+      { id: 'branch-b', isActive: true } as any,
+    ];
+    store.pendingBranchId = 'branch-b';
+    await store.changeBranch();
     expect(pos.pendingAppointment).toBeNull();
     expect(pos.cart).toEqual([]);
   });
@@ -81,7 +85,10 @@ describe('PosPage', () => {
     pos.startCheckout(appointment, service);
     store.selectedBranchId = 'branch-b';
     await page.submitPosSale();
-    expect(api['createSale'].mock.calls[0][0]).not.toHaveProperty('appointmentId');
+    // Paying without the link would leave the booking chargeable again, so the sale is refused.
+    expect(api['createSale']).not.toHaveBeenCalled();
+    expect(pos.pendingAppointment).toBeNull();
+    expect(store.errorMessage).toContain('สาขาอื่น');
   });
 
   it('calculates membership redemption and submits the points used with the sale', async () => {

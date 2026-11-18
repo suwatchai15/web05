@@ -4,10 +4,14 @@ import { Subject } from 'rxjs';
 import { dayRange, localDateValue } from './format';
 import { MassageApi } from './massage-api';
 import { Appointment, Branch, Customer, DemoDataStatus, MassageService, Room, StaffMember } from './models';
+import { PosSession } from './pos-session';
 
 export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'finance' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users' | 'tax-settings';
 
 const branchStorageKey = 'massage.branchId';
+const sessionEndedMessage = 'เซสชันหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่';
+/** Server error codes that mean the current session can no longer be used. */
+const sessionEndingCodes = new Set(['subscription_inactive', 'user_access_changed', 'tenant_unavailable']);
 
 /**
  * Session, reference data and selections shared by every page of the shop workspace.
@@ -49,7 +53,10 @@ export class WorkspaceStore {
   /** Set by loadWorkspace so the first page shown doesn't refetch the appointments it just loaded. */
   private appointmentsJustLoaded = false;
 
-  constructor(private readonly api: MassageApi) {}
+  constructor(
+    private readonly api: MassageApi,
+    private readonly pos: PosSession,
+  ) {}
 
   /** The app is zoneless: the shell registers its change detector so async results get rendered. */
   connectView(notify: () => void): void {
@@ -116,7 +123,11 @@ export class WorkspaceStore {
       await this.loadCurrentUser();
       await this.loadWorkspace();
     });
-    if (error instanceof HttpErrorResponse && error.status === 401) this.api.logout();
+    if (error instanceof HttpErrorResponse && error.status === 401 && this.api.hasSession) {
+      // A stored token that no longer works: the user never submitted the login form, so don't say login failed.
+      this.logout();
+      this.errorMessage = sessionEndedMessage;
+    }
   }
 
   async login(tenant: string, email: string, password: string): Promise<void> {
@@ -137,8 +148,16 @@ export class WorkspaceStore {
     }
   }
 
+  /** Ends the session and drops everything tied to it, so the next login in this tab starts clean. */
   logout(): void {
     this.api.logout();
+    this.pos.reset();
+    sessionStorage.removeItem(branchStorageKey);
+    this.selectedBranchId = '';
+    this.pendingBranchId = '';
+    this.dashboardBranchId = 'all';
+    this.branchDialogOpen = false;
+    this.branchSelectionRequired = false;
     this.isAuthenticated = false;
     this.workspaceLoaded = false;
     this.tenantSlug = '';
@@ -176,6 +195,10 @@ export class WorkspaceStore {
     this.branchDialogOpen = false;
     this.branchSelectionRequired = false;
     if (changed) {
+      // A checkout started from another branch's booking can't be paid at this branch.
+      if (this.pos.pendingAppointment && this.pos.pendingAppointment.branchId !== branch.id) this.pos.clearCart();
+      this.pos.staffId = '';
+      this.pos.roomId = '';
       await this.run(() => this.reloadAppointments());
       this.branchChanged.next(branch.id);
     }
@@ -262,9 +285,14 @@ export class WorkspaceStore {
       await action();
       return null;
     } catch (error) {
-      if (error instanceof HttpErrorResponse &&
-          (error.error?.code === 'subscription_inactive' || error.error?.code === 'user_access_changed')) {
+      const endsSession = error instanceof HttpErrorResponse && this.isAuthenticated &&
+        (sessionEndingCodes.has(error.error?.code) || error.status === 401);
+      if (endsSession) {
+        const serverMessage = typeof error.error?.error === 'string' ? error.error.error : '';
         this.logout();
+        // A plain 401 (expired token) has no body; the coded responses carry their own Thai message.
+        this.errorMessage = serverMessage || sessionEndedMessage;
+        return error;
       }
       this.errorMessage = error instanceof HttpErrorResponse && error.status === 400
         ? ''

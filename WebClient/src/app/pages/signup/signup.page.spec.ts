@@ -11,7 +11,7 @@ describe('SignupPage', () => {
   let page: SignupPage;
 
   beforeEach(() => {
-    api = { trialSignup: vi.fn().mockResolvedValue({ tenantSlug: 'shop-abc123' }) };
+    api = { trialSignup: vi.fn().mockResolvedValue({ businessName: 'ร้านนวด', tenantSlug: 'shop-abc123', ownerEmail: 'owner@example.com', accessToken: 't', trialEndsAt: null }) };
     store = { restoreSession: vi.fn().mockResolvedValue(undefined), isAuthenticated: true, errorMessage: '' };
     navigateByUrl = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
@@ -25,7 +25,7 @@ describe('SignupPage', () => {
     page = TestBed.createComponent(SignupPage).componentInstance;
   });
 
-  it('creates the account, restores its session, and opens the shop app', async () => {
+  it('creates the account, shows the shop code, then opens the shop app', async () => {
     const form = (page as any).form;
     Object.assign(form, {
       businessName: 'ร้านนวด',
@@ -45,6 +45,11 @@ describe('SignupPage', () => {
       phoneNumber: '0812345678',
       password: 'a-long-passphrase',
     });
+    expect((page as any).created.tenantSlug).toBe('shop-abc123');
+    expect(store.restoreSession).not.toHaveBeenCalled();
+
+    await (page as any).enterShop();
+
     expect(store.restoreSession).toHaveBeenCalled();
     expect(navigateByUrl).toHaveBeenCalledWith('/');
   });

@@ -401,7 +401,7 @@
               <div><h2>เลือกร้านสมาชิก</h2><p>แสดงเฉพาะร้านที่เปิดใช้งาน</p></div>
             </div>
             <label>ร้านสมาชิก
-              <select name="userTenant" [(ngModel)]="selectedUserTenantId" (ngModelChange)="selectUserTenant()">
+              <select name="userTenant" [disabled]="busy" [(ngModel)]="selectedUserTenantId" (ngModelChange)="selectUserTenant()">
                 <option value="">เลือกร้าน</option>
                 @for (tenant of tenants; track tenant.id) {
                   @if (tenant.isActive) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> }
@@ -488,7 +488,7 @@
           <section class="panel tenant-panel">
             <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>เลือกร้านเพื่อจัดการระดับสมาชิก</p></div></div>
             <label>ร้านสมาชิก
-              <select name="membershipTenant" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()">
+              <select name="membershipTenant" [disabled]="busy" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()">
                 <option value="">เลือกร้าน</option>
                 @for (tenant of tenants; track tenant.id) { @if (tenant.isActive) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> } }
               </select>
@@ -535,7 +535,7 @@
           <section class="panel tenant-panel">
             <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>กฎคอมมิชชันแยกตามร้าน</p></div></div>
             <label>ร้านสมาชิก
-              <select name="commissionTenant" [(ngModel)]="selectedCommissionTenantId" (ngModelChange)="selectCommissionTenant()">
+              <select name="commissionTenant" [disabled]="busy" [(ngModel)]="selectedCommissionTenantId" (ngModelChange)="selectCommissionTenant()">
                 <option value="">เลือกร้าน</option>
                 @for (tenant of tenants; track tenant.id) { @if (tenant.isActive) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> } }
               </select>
@@ -657,7 +657,7 @@
             </div>
             <form class="form-stack subscription-form" (ngSubmit)="saveSubscription()">
               <label>ร้านสมาชิก
-                <select name="subscriptionTenant" [(ngModel)]="subscriptionTenantId" (ngModelChange)="selectSubscriptionTenant()">
+                <select name="subscriptionTenant" [disabled]="busy" [(ngModel)]="subscriptionTenantId" (ngModelChange)="selectSubscriptionTenant()">
                   <option value="">เลือกร้าน</option>
                   @for (tenant of tenants; track tenant.id) {
                     <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option>
@@ -679,7 +679,7 @@
                   <option value="Active">Active</option><option value="Cancelled">Cancelled</option>
                 </select>
               </label>
-              <button class="primary-button" type="submit" [disabled]="busy || !subscriptionTenantId || !subscriptionForm.planId">บันทึกการกำหนดแพ็กเกจ</button>
+              <button class="primary-button" type="submit" [disabled]="busy || !subscriptionTenantId || subscriptionLoadedFor !== subscriptionTenantId || !subscriptionForm.planId">บันทึกการกำหนดแพ็กเกจ</button>
             </form>
           </section>
         } @else if (activeFeature; as feature) {

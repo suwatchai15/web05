@@ -22,6 +22,9 @@ export class SignupPage {
   };
   protected busy = false;
   protected errorMessage = '';
+  /** Set once the shop exists; the owner must see its shop code, which the login form asks for. */
+  protected created: { businessName: string; tenantSlug: string; ownerEmail: string; trialEndsAt: string | null } | null = null;
+  protected copied = false;
 
   constructor(
     private readonly api: MassageApi,
@@ -39,19 +42,21 @@ export class SignupPage {
 
     this.busy = true;
     try {
-      await this.api.trialSignup({
+      const result = await this.api.trialSignup({
         businessName: this.form.businessName.trim(),
         ownerName: this.form.ownerName.trim(),
         email: this.form.email.trim(),
         phoneNumber: this.form.phoneNumber.trim(),
         password: this.form.password,
       });
-      await this.store.restoreSession();
-      if (this.store.isAuthenticated) {
-        await this.router.navigateByUrl('/');
-      } else {
-        this.errorMessage = this.store.errorMessage || 'สร้างบัญชีสำเร็จ แต่เข้าสู่ระบบไม่สำเร็จ กรุณาลองเข้าสู่ระบบอีกครั้ง';
-      }
+      this.created = {
+        businessName: result.businessName,
+        tenantSlug: result.tenantSlug,
+        ownerEmail: result.ownerEmail,
+        trialEndsAt: result.trialEndsAt,
+      };
+      this.form.password = '';
+      this.form.confirmPassword = '';
     } catch (error) {
       this.errorMessage = error instanceof HttpErrorResponse && error.status === 400
         ? ''
@@ -60,6 +65,40 @@ export class SignupPage {
       this.busy = false;
       this.changeDetector.markForCheck();
     }
+  }
+
+  /** Opens the new shop with the token signup returned; the shop code stays on screen if that fails. */
+  protected async enterShop(): Promise<void> {
+    if (!this.created) return;
+    this.errorMessage = '';
+    this.busy = true;
+    try {
+      await this.store.restoreSession();
+      if (this.store.isAuthenticated) {
+        await this.router.navigateByUrl('/');
+      } else {
+        this.errorMessage = `สร้างร้านสำเร็จแล้ว แต่เข้าสู่ระบบอัตโนมัติไม่สำเร็จ กรุณาเข้าสู่ระบบด้วยรหัสร้าน ${this.created.tenantSlug} และอีเมล ${this.created.ownerEmail} (ไม่ต้องสมัครใหม่)`;
+      }
+    } finally {
+      this.busy = false;
+      this.changeDetector.markForCheck();
+    }
+  }
+
+  protected async copyShopCode(): Promise<void> {
+    if (!this.created) return;
+    try {
+      await navigator.clipboard.writeText(this.created.tenantSlug);
+      this.copied = true;
+    } catch {
+      this.copied = false;
+    }
+    this.changeDetector.markForCheck();
+  }
+
+  protected trialEndLabel(value: string | null): string {
+    if (!value) return '';
+    return new Intl.DateTimeFormat('th-TH', { dateStyle: 'long', timeZone: 'Asia/Bangkok' }).format(new Date(value));
   }
 
   private errorText(error: unknown): string {

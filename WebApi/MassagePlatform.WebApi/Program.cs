@@ -80,10 +80,20 @@ await using (var scope = app.Services.CreateAsyncScope())
     var tenants = await platformDb.Tenants.AsNoTracking().Where(t => t.IsActive).ToListAsync();
     foreach (var tenant in tenants)
     {
-        var options = new DbContextOptionsBuilder<TenantDbContext>()
-            .UseNpgsql(tenantDatabase.ConnectionString(tenant.DatabaseName)).Options;
-        await using var tenantDb = new TenantDbContext(options);
-        await tenantDb.Database.MigrateAsync();
+        // One broken shop database must not keep the API down for every other shop and the platform admin.
+        try
+        {
+            var options = new DbContextOptionsBuilder<TenantDbContext>()
+                .UseNpgsql(tenantDatabase.ConnectionString(tenant.DatabaseName)).Options;
+            await using var tenantDb = new TenantDbContext(options);
+            await tenantDb.Database.MigrateAsync();
+        }
+        catch (Exception exception)
+        {
+            app.Logger.LogError(exception,
+                "Migrating tenant database {DatabaseName} for tenant {TenantSlug} failed; its requests will fail until it is fixed.",
+                tenant.DatabaseName, tenant.Slug);
+        }
     }
 }
 

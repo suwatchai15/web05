@@ -83,7 +83,6 @@ export class App implements OnInit {
 
   protected logout(): void {
     this.store.logout();
-    this.pos.reset();
   }
 
   private setSection(section: Section | undefined): void {

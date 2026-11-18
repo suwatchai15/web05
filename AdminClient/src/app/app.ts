@@ -90,6 +90,8 @@ export class App implements OnInit {
   protected editingTenantUserId = '';
   protected tenantUserForm = { email: '', password: '', role: 'Staff' as PlatformTenantUser['role'] };
   protected subscriptionTenantId = '';
+  /** Tenant whose subscription the form currently holds; saving is blocked until it matches the selection. */
+  protected subscriptionLoadedFor = '';
   protected subscriptionForm = { planId: '', startsAt: this.todayInput(), endsAt: '', status: 'Active' as 'Active' | 'Cancelled' };
   protected selectedMembershipTenantId = '';
   protected editingMembershipTierId = '';
@@ -227,8 +229,11 @@ export class App implements OnInit {
     this.tenantUsers = [];
     this.resetTenantUserForm();
     if (!this.selectedUserTenantId) return;
+    const tenantId = this.selectedUserTenantId;
     await this.run(async () => {
-      this.tenantUsers = await this.api.tenantUsers(this.selectedUserTenantId);
+      const users = await this.api.tenantUsers(tenantId);
+      // Drop a late response for a tenant the admin has already switched away from.
+      if (this.selectedUserTenantId === tenantId) this.tenantUsers = users;
     });
   }
 
@@ -275,8 +280,10 @@ export class App implements OnInit {
     this.membershipTiers = [];
     this.resetMembershipTierForm();
     if (!this.selectedMembershipTenantId) return;
+    const tenantId = this.selectedMembershipTenantId;
     await this.run(async () => {
-      this.membershipTiers = await this.api.membershipTiers(this.selectedMembershipTenantId);
+      const tiers = await this.api.membershipTiers(tenantId);
+      if (this.selectedMembershipTenantId === tenantId) this.membershipTiers = tiers;
     });
   }
 
@@ -315,11 +322,15 @@ export class App implements OnInit {
     this.commissionOptions = { branches: [], services: [], staff: [] };
     this.resetCommissionRuleForm();
     if (!this.selectedCommissionTenantId) return;
+    const tenantId = this.selectedCommissionTenantId;
     await this.run(async () => {
-      [this.commissionOptions, this.commissionRules] = await Promise.all([
-        this.api.commissionOptions(this.selectedCommissionTenantId),
-        this.api.commissionRules(this.selectedCommissionTenantId),
+      const [options, rules] = await Promise.all([
+        this.api.commissionOptions(tenantId),
+        this.api.commissionRules(tenantId),
       ]);
+      if (this.selectedCommissionTenantId !== tenantId) return;
+      this.commissionOptions = options;
+      this.commissionRules = rules;
     });
   }
 
@@ -377,13 +388,16 @@ export class App implements OnInit {
   }
 
   protected async selectSubscriptionTenant(): Promise<void> {
-    if (!this.subscriptionTenantId) {
-      this.resetSubscriptionForm();
-      return;
-    }
+    // Never leave the previous tenant's plan in the form: saving it would assign it to this tenant.
+    this.subscriptionLoadedFor = '';
+    this.resetSubscriptionForm();
+    const tenantId = this.subscriptionTenantId;
+    if (!tenantId) return;
     await this.run(async () => {
       try {
-        const subscription = await this.api.subscription(this.subscriptionTenantId);
+        const subscription = await this.api.subscription(tenantId);
+        if (this.subscriptionTenantId !== tenantId) return;
+        this.subscriptionLoadedFor = tenantId;
         this.subscriptionForm = {
           planId: subscription.planId,
           startsAt: bangkokDate(subscription.startsAt),
@@ -392,13 +406,14 @@ export class App implements OnInit {
         };
       } catch (error) {
         if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
-        this.resetSubscriptionForm();
+        if (this.subscriptionTenantId !== tenantId) return;
+        this.subscriptionLoadedFor = tenantId;
       }
     });
   }
 
   protected async saveSubscription(): Promise<void> {
-    if (!this.subscriptionTenantId) return;
+    if (!this.subscriptionTenantId || this.subscriptionLoadedFor !== this.subscriptionTenantId) return;
     await this.run(async () => {
       await this.api.assignSubscription(this.subscriptionTenantId, {
         planId: this.subscriptionForm.planId,
@@ -451,7 +466,11 @@ export class App implements OnInit {
     try {
       await action();
     } catch (error) {
-      if (error instanceof HttpErrorResponse && error.status === 400) {
+      if (error instanceof HttpErrorResponse && error.status === 401 && this.isAuthenticated) {
+        // The admin token expired (or was rejected) mid-session: send the admin back to the login form.
+        this.logout();
+        this.errorMessage = 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่';
+      } else if (error instanceof HttpErrorResponse && error.status === 400) {
         this.errorMessage = '';
       } else {
         this.errorMessage = this.errorText(error);

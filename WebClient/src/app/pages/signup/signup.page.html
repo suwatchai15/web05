@@ -5,6 +5,25 @@
     <h1>ทดลองใช้ฟรี 14 วัน</h1>
     <p class="signup-intro">กรอกข้อมูลร้านและเจ้าของร้าน ระบบจะสร้างพื้นที่ทำงานให้และพาเข้าสู่ระบบโดยอัตโนมัติ ไม่ต้องใช้บัตรเครดิต</p>
 
+    @if (created) {
+      <section class="signup-success" aria-live="polite">
+        <h2>สร้างร้าน “{{ created.businessName }}” สำเร็จ</h2>
+        <p>จดรหัสร้านนี้ไว้ ต้องใช้ทุกครั้งที่เข้าสู่ระบบ คู่กับอีเมล <strong>{{ created.ownerEmail }}</strong></p>
+        <div class="signup-code">
+          <code>{{ created.tenantSlug }}</code>
+          <button type="button" (click)="copyShopCode()">{{ copied ? 'คัดลอกแล้ว' : 'คัดลอก' }}</button>
+        </div>
+        @if (created.trialEndsAt) {
+          <p>ทดลองใช้ฟรีถึง {{ trialEndLabel(created.trialEndsAt) }}</p>
+        }
+        @if (errorMessage) {
+          <div class="signup-error" role="alert">{{ errorMessage }}</div>
+        }
+        <button class="signup-submit" type="button" (click)="enterShop()" [disabled]="busy">
+          {{ busy ? 'กำลังเข้าสู่ร้าน…' : 'เข้าสู่ร้านของฉัน' }}
+        </button>
+      </section>
+    } @else {
     <form class="signup-form" (ngSubmit)="submit()">
       <label>ชื่อร้าน
         <input name="businessName" [(ngModel)]="form.businessName" required minlength="2" maxlength="160" autocomplete="organization">
@@ -32,6 +51,7 @@
         {{ busy ? 'กำลังสร้างร้าน…' : 'สร้างบัญชีและเริ่มทดลองใช้ฟรี' }}
       </button>
     </form>
+    }
 
     <p class="signup-footnote">เมื่อสมัครสำเร็จ ระบบจะสร้างสาขาแรกให้โดยอัตโนมัติ และเริ่มนับช่วงทดลอง 14 วัน</p>
     <p class="signup-login">มีบัญชีแล้ว? <a href="/">เข้าสู่ระบบ</a></p>

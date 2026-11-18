@@ -57,18 +57,17 @@ export class PosPage implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    // Safety net: never offer to pay another branch's booking here (the store also clears it on branch change).
+    if (this.pos.pendingAppointment && this.pos.pendingAppointment.branchId !== this.store.selectedBranchId) {
+      this.pos.clearCart();
+    }
     this.ensureStaffAndRoom();
     void this.store.run(async () => {
       this.taxSettings = await this.api.taxSettings();
     });
     if (this.pos.customerId) this.selectCustomer(this.pos.customerId);
-    this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      // A checkout started from another branch's booking can't be paid here.
-      if (this.pos.pendingAppointment) this.pos.clearCart();
-      this.pos.staffId = '';
-      this.pos.roomId = '';
-      this.ensureStaffAndRoom();
-    });
+    // The store has already dropped another branch's checkout and the old staff/room on branch change.
+    this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.ensureStaffAndRoom());
   }
 
   protected get posServices(): MassageService[] {
@@ -181,7 +180,12 @@ export class PosPage implements OnInit {
     if (!branchId || !this.pos.cart.length || this.store.busy) return;
     await this.store.run(async () => {
       const pending = this.pos.pendingAppointment;
-      const paidAppointmentId = pending?.branchId === branchId ? pending.id : '';
+      if (pending && pending.branchId !== branchId) {
+        // Paying without the link would leave the booking unpaid and chargeable again.
+        this.pos.clearCart();
+        throw new Error('คิวนี้เป็นของสาขาอื่น กรุณาเปิดชำระจากหน้าจองคิวของสาขานั้น');
+      }
+      const paidAppointmentId = pending?.id ?? '';
       const saleCustomerId = this.pos.customerId;
       const sale = await this.api.createSale({
         branchId,
