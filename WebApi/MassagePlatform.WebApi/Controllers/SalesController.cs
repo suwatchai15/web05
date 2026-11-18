@@ -198,7 +198,12 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             EarnedPoints = earnedPoints,
             Items = items
         };
-        if (appointment is not null) appointment.PaidSaleId = sale.Id;
+        if (appointment is not null)
+        {
+            appointment.PaidSaleId = sale.Id;
+            // Payment closes the visit; otherwise it would stay InProgress forever.
+            appointment.Status = "Completed";
+        }
         var existingNumbers = await db.Sales.AsNoTracking()
             .Where(x => x.SaleNumber.StartsWith(saleNumberPrefix))
             .Select(x => x.SaleNumber)
@@ -258,6 +263,74 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         return CreatedAtAction(nameof(Get), new { id = sale.Id }, ToResponse(sale, receipt));
     }
 
+    /// <summary>
+    /// Voids a paid sale: cancels its documents, reverses its membership points, frees its appointment for a new
+    /// payment and drops it from sales totals. The sale row itself is kept for audit.
+    /// </summary>
+    [HttpPost("{id:guid}/void")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<ActionResult<SaleResponse>> Void(Guid id, VoidSaleRequest request, CancellationToken ct)
+    {
+        var reason = request.Reason.Trim();
+        if (reason.Length < 3)
+            return BadRequest(new { error = "กรุณาระบุเหตุผลการยกเลิกบิลอย่างน้อย 3 ตัวอักษร" });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Same key as sale creation and document issuing, so none of them interleave with a void.
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
+        var sale = await db.Sales.Include(x => x.Items).SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (sale is null) return NotFound();
+        if (sale.Status != "Paid") return Conflict(new { error = "บิลนี้ถูกยกเลิกไปแล้ว" });
+
+        var now = DateTimeOffset.UtcNow;
+        sale.Status = "Voided";
+        sale.VoidedAt = now;
+        sale.VoidReason = reason;
+
+        var documents = await db.FinancialDocuments
+            .Where(x => x.SaleId == id && x.Status == "Issued")
+            .ToListAsync(ct);
+        foreach (var document in documents)
+        {
+            document.Status = "Cancelled";
+            document.CancelledAt = now;
+            document.CancellationReason = $"ยกเลิกบิล: {reason}";
+        }
+
+        if (sale.CustomerId.HasValue && (sale.RedeemedPoints > 0 || sale.EarnedPoints > 0))
+        {
+            var membership = await db.CustomerMemberships
+                .SingleOrDefaultAsync(x => x.CustomerId == sale.CustomerId.Value, ct);
+            if (membership is not null)
+            {
+                var (refund, clawback, newBalance) = MembershipPointsCalculator.VoidReversal(
+                    membership.PointsBalance, sale.RedeemedPoints, sale.EarnedPoints);
+                if (refund > 0)
+                    db.CustomerPointEntries.Add(new CustomerPointEntry
+                    {
+                        CustomerId = membership.CustomerId, SaleId = sale.Id,
+                        Points = refund, Reason = "Sale void refund"
+                    });
+                if (clawback > 0)
+                    db.CustomerPointEntries.Add(new CustomerPointEntry
+                    {
+                        CustomerId = membership.CustomerId, SaleId = sale.Id,
+                        Points = -clawback, Reason = "Sale void reversal"
+                    });
+                if (newBalance > int.MaxValue)
+                    return BadRequest(new { error = "The customer's points balance exceeds the supported limit." });
+                membership.PointsBalance = (int)newBalance;
+            }
+        }
+
+        var appointment = await db.Appointments.SingleOrDefaultAsync(x => x.PaidSaleId == sale.Id, ct);
+        if (appointment is not null) appointment.PaidSaleId = null;
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Ok(ToResponse(sale));
+    }
+
     private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
     {
         try
@@ -298,7 +371,9 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         receipt is null
             ? null
             : new SaleReceiptResponse(receipt.DocumentNumber, receipt.SellerName, receipt.SellerTaxId,
-                receipt.SellerAddress, receipt.SellerPhone, receipt.SellerBranchCode));
+                receipt.SellerAddress, receipt.SellerPhone, receipt.SellerBranchCode),
+        sale.VoidedAt,
+        sale.VoidReason);
 }
 
 public sealed record CreateSaleRequest(
@@ -331,7 +406,11 @@ public sealed record SaleResponse(
     int EarnedPoints,
     DateTimeOffset CreatedAt,
     IReadOnlyList<SaleItemResponse> Items,
-    SaleReceiptResponse? Receipt = null);
+    SaleReceiptResponse? Receipt = null,
+    DateTimeOffset? VoidedAt = null,
+    string? VoidReason = null);
+
+public sealed record VoidSaleRequest([Required, StringLength(500)] string Reason);
 
 /// <summary>The stored receipt document: its number and the seller details snapshotted when it was issued.</summary>
 public sealed record SaleReceiptResponse(

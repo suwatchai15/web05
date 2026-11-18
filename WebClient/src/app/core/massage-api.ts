@@ -147,6 +147,11 @@ export class MassageApi {
       params: { from, to, ...(branchId ? { branchId } : {}) },
     }));
   }
+  /** Voids a paid sale: cancels its documents, reverses its points and frees its appointment. */
+  voidSale(id: string, reason: string): Promise<Sale> {
+    return firstValueFrom(this.http.post<Sale>(`/api/sales/${id}/void`, { reason }, this.options()));
+  }
+
   sales(from: string, to: string, branchId?: string): Promise<Sale[]> {
     return firstValueFrom(this.http.get<Sale[]>('/api/sales', {
       ...this.options(),

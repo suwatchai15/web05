@@ -67,12 +67,15 @@
               <td>
                 <div class="finance-row-actions">
                   <button type="button" class="customer-cancel-button" (click)="openPreview(document)">ดู / พิมพ์</button>
-                  @if (store.canManage && document.documentType === 'Receipt' && document.sale.taxRate > 0) {
+                  @if (store.canManage && document.documentType === 'Receipt' && document.status === 'Issued' && document.sale.status === 'Paid' && document.sale.taxRate > 0) {
                     <button type="button" class="finance-action-button" (click)="openIssue(document)">ออกใบกำกับภาษี</button>
                   }
-                  @if (store.canManage && document.status === 'Issued') {
+                  @if (store.canManage && document.status === 'Issued' && document.sale.status === 'Paid') {
                     <button type="button" class="finance-action-button" (click)="openReissue(document)">แก้ไข / ออกฉบับแทน</button>
-                    <button type="button" class="finance-cancel-button" (click)="openCancel(document)">ยกเลิกเอกสาร</button>
+                    <!-- Receipts are withdrawn by voiding the sale on the Order page, so cancelling one can't orphan a paid sale. -->
+                    @if (document.documentType === 'TaxInvoice') {
+                      <button type="button" class="finance-cancel-button" (click)="openCancel(document)">ยกเลิกเอกสาร</button>
+                    }
                   }
                 </div>
               </td>

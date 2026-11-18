@@ -126,7 +126,10 @@ export interface Sale {
   staffId: string | null;
   roomId: string | null;
   paymentMethod: 'Cash' | 'BankTransfer' | 'Card';
-  status: 'Paid';
+  /** Voided sales stay listed for audit but are excluded from sales totals. */
+  status: 'Paid' | 'Voided';
+  voidedAt?: string | null;
+  voidReason?: string | null;
   subtotal: number;
   discount: number;
   taxRate: number;

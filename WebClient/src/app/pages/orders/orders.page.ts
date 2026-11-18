@@ -12,7 +12,14 @@ import { WorkspaceStore } from '../../core/workspace.store';
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [DecimalPipe, FormsModule],
   selector: 'app-orders-page',
-  styles: ':host { display: contents; }',
+  styles: `
+    :host { display: contents; }
+    .order-status { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: #fae9e7; color: #a63e36; }
+    tr.voided td:not(:last-child) { opacity: .55; }
+    tr.voided .orders-amount { text-decoration: line-through; }
+    .void-reason { display: grid; gap: 6px; text-align: start; }
+    .void-reason textarea { min-height: 72px; padding: 8px 10px; border: 1px solid #d8d2c8; border-radius: 8px; font: inherit; }
+  `,
   styleUrl: '../../workspace.scss',
   templateUrl: './orders.page.html',
 })
@@ -20,6 +27,8 @@ export class OrdersPage implements OnInit {
   protected readonly timeLabel = timeLabel;
   protected readonly paymentMethodLabel = paymentMethodLabel;
   protected orderSales: Sale[] = [];
+  protected voidTarget: Sale | null = null;
+  protected voidReason = '';
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -32,12 +41,40 @@ export class OrdersPage implements OnInit {
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadOrders());
   }
 
+  /** Voided sales stay in the list but never count towards the totals. */
+  protected get paidSales(): Sale[] {
+    return this.orderSales.filter((sale) => sale.status === 'Paid');
+  }
+
   protected get orderSalesTotal(): number {
-    return this.orderSales.reduce((total, sale) => total + sale.total, 0);
+    return this.paidSales.reduce((total, sale) => total + sale.total, 0);
   }
 
   protected get orderVatTotal(): number {
-    return this.orderSales.reduce((total, sale) => total + sale.taxAmount, 0);
+    return this.paidSales.reduce((total, sale) => total + sale.taxAmount, 0);
+  }
+
+  protected openVoid(sale: Sale): void {
+    this.store.errorMessage = '';
+    this.voidTarget = sale;
+    this.voidReason = '';
+  }
+
+  protected closeVoid(): void {
+    if (!this.store.busy) this.voidTarget = null;
+  }
+
+  protected async confirmVoid(): Promise<void> {
+    const sale = this.voidTarget;
+    const reason = this.voidReason.trim();
+    if (!sale || reason.length < 3) return;
+    const error = await this.store.run(async () => {
+      const voided = await this.api.voidSale(sale.id, reason);
+      this.orderSales = this.orderSales.map((item) => item.id === voided.id ? voided : item);
+      // The linked booking is unpaid again, so Booking must offer payment for it.
+      await this.store.reloadAppointments();
+    });
+    if (error === null) this.voidTarget = null;
   }
 
   protected async loadOrdersForDate(date: string): Promise<void> {

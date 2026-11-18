@@ -138,4 +138,27 @@ public sealed class TenantSchemaMigrationTests
         Assert.Contains(table.Columns, column => column.Name == "Version");
         Assert.Contains(table.Columns, column => column.Name == "CreatedAt");
     }
+
+    [Fact]
+    public void Sale_void_migration_allows_voided_sales_and_repaying_their_appointment()
+    {
+        var migrationBuilder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
+        var up = typeof(AddSaleVoid).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        up.Invoke(new AddSaleVoid(), [migrationBuilder]);
+
+        var columns = migrationBuilder.Operations.OfType<AddColumnOperation>()
+            .Where(operation => operation.Table == "Sales").Select(operation => operation.Name).ToHashSet();
+        Assert.Contains("VoidedAt", columns);
+        Assert.Contains("VoidReason", columns);
+
+        var checks = migrationBuilder.Operations.OfType<AddCheckConstraintOperation>().ToDictionary(x => x.Name);
+        Assert.Contains("'Voided'", checks["ck_sales_status"].Sql);
+        Assert.Contains("\"VoidedAt\" IS NOT NULL", checks["ck_sales_void"].Sql);
+
+        // Only a paid sale may hold an appointment, so a voided booking can be paid again.
+        var appointmentIndex = Assert.Single(migrationBuilder.Operations.OfType<CreateIndexOperation>(),
+            operation => operation.Name == "IX_Sales_AppointmentId");
+        Assert.True(appointmentIndex.IsUnique);
+        Assert.Equal("\"Status\" = 'Paid'", appointmentIndex.Filter);
+    }
 }

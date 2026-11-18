@@ -3,10 +3,10 @@ import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { dateLabel, statusLabel, timeLabel } from '../../core/format';
+import { dateLabel, dayRange, statusLabel, timeLabel } from '../../core/format';
 import { ICON_PATHS } from '../../core/icons';
 import { MassageApi } from '../../core/massage-api';
-import { Appointment, Room } from '../../core/models';
+import { Appointment, Room, Sale } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
 
 @Component({
@@ -23,6 +23,8 @@ export class DashboardPage implements OnInit {
   protected readonly timeLabel = timeLabel;
   protected readonly statusLabel = statusLabel;
   protected demoSeedMessage = '';
+  /** Sales on the selected date for the dashboard's branch filter; revenue comes from these, not from bookings. */
+  protected sales: Sale[] = [];
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -32,6 +34,7 @@ export class DashboardPage implements OnInit {
 
   ngOnInit(): void {
     void this.store.loadAppointmentsOnEnter();
+    void this.loadSales();
   }
 
   protected get selectedDateLabel(): string {
@@ -48,10 +51,11 @@ export class DashboardPage implements OnInit {
     return this.store.rooms.filter((room) => room.isActive && this.store.matchesDashboardBranch(room.branchId));
   }
 
+  /** Paid sales total (after discounts, including VAT and walk-ins); voided sales are excluded. */
   protected get completedRevenue(): number {
-    return this.store.selectedAppointments
-      .filter((appointment) => appointment.status === 'Completed')
-      .reduce((total, appointment) => total + (this.store.services.find((service) => service.id === appointment.serviceId)?.price ?? 0), 0);
+    return this.sales
+      .filter((sale) => sale.status === 'Paid')
+      .reduce((total, sale) => total + sale.total, 0);
   }
 
   protected get customerCountToday(): number {
@@ -82,12 +86,20 @@ export class DashboardPage implements OnInit {
     return this.countByStatus('Cancelled');
   }
 
-  protected loadAppointments(): Promise<void> {
-    return this.store.loadAppointments();
+  protected async loadAppointments(): Promise<void> {
+    await Promise.all([this.store.loadAppointments(), this.loadSales()]);
   }
 
-  protected dashboardBranchChanged(): Promise<void> {
-    return this.store.loadAppointments();
+  protected async dashboardBranchChanged(): Promise<void> {
+    await Promise.all([this.store.loadAppointments(), this.loadSales()]);
+  }
+
+  private async loadSales(): Promise<void> {
+    const { from, to } = dayRange(this.store.selectedDate);
+    const branchId = this.store.dashboardBranchId === 'all' ? undefined : this.store.dashboardBranchId;
+    await this.store.run(async () => {
+      this.sales = await this.api.sales(from, to, branchId);
+    });
   }
 
   protected selectSection(section: 'appointments'): void {

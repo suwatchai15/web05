@@ -6,17 +6,17 @@
     </label>
   </header>
   <div class="orders-summary">
-    <div><span>จำนวนรายการ</span><strong>{{ orderSales.length }}</strong></div>
+    <div><span>จำนวนรายการ</span><strong>{{ paidSales.length }}</strong></div>
     <div><span>VAT รวม</span><strong>฿{{ orderVatTotal | number:'1.0-2' }}</strong></div>
     <div><span>ยอดขายรวม</span><strong>฿{{ orderSalesTotal | number:'1.0-2' }}</strong></div>
   </div>
   <div class="orders-table-wrap">
     <table class="orders-table" aria-label="รายการ Order">
-      <thead><tr><th>เลขที่ Order</th><th>เวลา</th><th>สาขา</th><th>รายการ</th><th>ลูกค้า</th><th>การชำระเงิน</th><th class="orders-amount">VAT</th><th class="orders-amount">ยอดรวม</th></tr></thead>
+      <thead><tr><th>เลขที่ Order</th><th>เวลา</th><th>สาขา</th><th>รายการ</th><th>ลูกค้า</th><th>การชำระเงิน</th><th class="orders-amount">VAT</th><th class="orders-amount">ยอดรวม</th><th></th></tr></thead>
       <tbody>
         @if (orderSales.length) {
           @for (sale of orderSales; track sale.id) {
-            <tr>
+            <tr [class.voided]="sale.status === 'Voided'">
               <td class="order-number">{{ sale.saleNumber }}</td>
               <td>{{ timeLabel(sale.createdAt) }}</td>
               <td>{{ store.branchName(sale.branchId) }}</td>
@@ -25,12 +25,36 @@
               <td>{{ paymentMethodLabel(sale.paymentMethod) }}</td>
               <td class="orders-amount">฿{{ sale.taxAmount | number:'1.0-2' }}</td>
               <td class="orders-amount order-total">฿{{ sale.total | number:'1.0-2' }}</td>
+              <td>
+                @if (sale.status === 'Voided') {
+                  <span class="order-status" [title]="sale.voidReason ?? ''">ยกเลิกบิลแล้ว</span>
+                } @else if (store.canManage) {
+                  <button class="customer-cancel-button" type="button" (click)="openVoid(sale)" [disabled]="store.busy">ยกเลิกบิล</button>
+                }
+              </td>
             </tr>
           }
         } @else {
-          <tr><td class="orders-empty" colspan="8"><strong>ยังไม่มีรายการ Order ในวันที่เลือก</strong><span>เมื่อบันทึกการขายจากหน้า POS รายการจะแสดงที่นี่</span></td></tr>
+          <tr><td class="orders-empty" colspan="9"><strong>ยังไม่มีรายการ Order ในวันที่เลือก</strong><span>เมื่อบันทึกการขายจากหน้า POS รายการจะแสดงที่นี่</span></td></tr>
         }
       </tbody>
     </table>
   </div>
 </section>
+@if (voidTarget; as sale) {
+  <div class="user-dialog-backdrop" (click)="closeVoid()">
+    <section class="user-delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="void-title" (click)="$event.stopPropagation()">
+      <span class="user-delete-icon" aria-hidden="true">!</span>
+      <h2 id="void-title">ยกเลิกบิล {{ sale.saleNumber }}</h2>
+      <p>ยอด ฿{{ sale.total | number:'1.0-2' }} จะไม่ถูกนับในยอดขาย ใบเสร็จและใบกำกับภาษีของบิลนี้จะถูกยกเลิก คะแนนสมาชิกจะถูกคืน และคิวที่ผูกไว้จะกลับมาชำระใหม่ได้ ย้อนกลับไม่ได้</p>
+      <label class="void-reason">เหตุผล
+        <textarea name="voidReason" [(ngModel)]="voidReason" maxlength="500" placeholder="เช่น คิดเงินผิด ลูกค้าขอคืนเงิน"></textarea>
+      </label>
+      @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+      <div class="user-delete-actions">
+        <button class="customer-cancel-button" type="button" (click)="closeVoid()" [disabled]="store.busy">กลับ</button>
+        <button class="user-delete-confirm-button" type="button" (click)="confirmVoid()" [disabled]="store.busy || voidReason.trim().length < 3">{{ store.busy ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิกบิล' }}</button>
+      </div>
+    </section>
+  </div>
+}

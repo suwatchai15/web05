@@ -488,10 +488,18 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AppointmentId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Paid'");
 
                     b.HasIndex("BranchId");
 
@@ -512,7 +520,9 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
 
                             t.HasCheckConstraint("ck_sales_payment_method", "\"PaymentMethod\" IN ('Cash', 'BankTransfer', 'Card')");
 
-                            t.HasCheckConstraint("ck_sales_status", "\"Status\" = 'Paid'");
+                            t.HasCheckConstraint("ck_sales_status", "\"Status\" IN ('Paid', 'Voided')");
+
+                            t.HasCheckConstraint("ck_sales_void", "(\"Status\" = 'Voided') = (\"VoidedAt\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
                         });
                 });
 

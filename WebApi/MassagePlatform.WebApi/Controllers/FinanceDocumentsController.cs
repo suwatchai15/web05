@@ -80,6 +80,8 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         var sale = await db.Sales.AsNoTracking().Include(x => x.Items)
             .SingleOrDefaultAsync(x => x.Id == saleId, ct);
         if (sale is null) return NotFound();
+        if (sale.Status != "Paid")
+            return Conflict(new { error = "บิลนี้ถูกยกเลิกแล้ว ออกเอกสารเพิ่มไม่ได้" });
         if (await db.FinancialDocuments.AnyAsync(x =>
                 x.SaleId == saleId && TaxDocumentTypes.Contains(x.DocumentType) && x.Status == "Issued", ct))
             return Conflict(new { error = "A tax invoice already exists for this sale. Use the replacement action if needed." });
@@ -111,6 +113,19 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
                 ? null
                 : request.BuyerBranchCode.Trim()
         };
+        if (request.DocumentType == "ReceiptTaxInvoice")
+        {
+            // A receipt/tax invoice is itself the receipt: retire the plain receipt so one payment has one receipt.
+            var receipt = await db.FinancialDocuments.SingleOrDefaultAsync(x =>
+                x.SaleId == sale.Id && x.DocumentType == "Receipt" && x.Status == "Issued", ct);
+            if (receipt is not null)
+            {
+                receipt.Status = "Cancelled";
+                receipt.CancelledAt = document.IssuedAt;
+                receipt.CancellationReason = $"แทนที่ด้วยใบเสร็จรับเงิน/ใบกำกับภาษี {document.DocumentNumber}";
+                document.ReplacesDocumentId = receipt.Id;
+            }
+        }
         db.FinancialDocuments.Add(document);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -134,6 +149,8 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         if (document is null) return NotFound();
         if (document.Status != "Issued")
             return Conflict(new { error = "Only an issued document can be cancelled." });
+        if (document.DocumentType is "Receipt" or "ReceiptTaxInvoice")
+            return Conflict(new { error = "ยกเลิกใบเสร็จโดยตรงไม่ได้ ให้ยกเลิกบิลที่หน้า Order หรือใช้ “แก้ไข / ออกฉบับแทน”" });
 
         document.Status = "Cancelled";
         document.CancellationReason = request.Reason.Trim();
@@ -165,6 +182,8 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         var sale = await db.Sales.AsNoTracking().Include(x => x.Items)
             .SingleOrDefaultAsync(x => x.Id == source.SaleId, ct);
         if (sale is null) return NotFound();
+        if (sale.Status != "Paid")
+            return Conflict(new { error = "บิลนี้ถูกยกเลิกแล้ว ออกเอกสารเพิ่มไม่ได้" });
 
         var buyerType = request.BuyerType ?? source.BuyerType;
         var buyerName = request.BuyerName?.Trim() ?? source.BuyerName;
@@ -279,7 +298,9 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         sale.Items.OrderBy(x => x.ServiceName)
             .Select(x => new SaleItemResponse(x.Id, x.ServiceId, x.ServiceName, x.Quantity,
                 x.UnitPrice, x.LineTotal, x.CommissionAmount))
-            .ToList());
+            .ToList(),
+        VoidedAt: sale.VoidedAt,
+        VoidReason: sale.VoidReason);
 }
 
 public sealed record IssueFinancialDocumentRequest(

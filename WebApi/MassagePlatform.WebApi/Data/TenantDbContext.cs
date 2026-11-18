@@ -176,12 +176,16 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
             e.Property(x => x.Total).HasPrecision(10, 2);
             e.HasIndex(x => x.SaleNumber).IsUnique();
             e.HasIndex(x => x.CreatedAt);
-            e.HasIndex(x => x.AppointmentId).IsUnique();
+            // A voided sale keeps its appointment link for history; only one *paid* sale may hold it.
+            e.HasIndex(x => x.AppointmentId).IsUnique().HasFilter("\"Status\" = 'Paid'");
+            e.Property(x => x.VoidReason).HasMaxLength(500);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("ck_sales_amounts", "\"Subtotal\" >= 0 AND \"Discount\" >= 0 AND \"TaxRate\" BETWEEN 0 AND 100 AND \"TaxAmount\" >= 0 AND \"Total\" >= 0 AND \"Total\" = \"Subtotal\" - \"Discount\" + \"TaxAmount\"");
                 t.HasCheckConstraint("ck_sales_payment_method", "\"PaymentMethod\" IN ('Cash', 'BankTransfer', 'Card')");
-                t.HasCheckConstraint("ck_sales_status", "\"Status\" = 'Paid'");
+                t.HasCheckConstraint("ck_sales_status", "\"Status\" IN ('Paid', 'Voided')");
+                t.HasCheckConstraint("ck_sales_void",
+                    "(\"Status\" = 'Voided') = (\"VoidedAt\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
             });
             e.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.SetNull);
@@ -404,6 +408,8 @@ public sealed class PosSale
     public int RedeemedPoints { get; set; }
     public int EarnedPoints { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? VoidedAt { get; set; }
+    public string? VoidReason { get; set; }
     public List<PosSaleItem> Items { get; set; } = [];
 }
 
