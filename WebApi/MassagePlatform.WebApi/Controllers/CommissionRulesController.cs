@@ -35,7 +35,7 @@ public sealed class CommissionRulesController(TenantDbContext db) : ControllerBa
     {
         var rule = await db.CommissionRules.FindAsync([id], ct);
         if (rule is null) return NotFound();
-        var validation = await CommissionRuleManagement.ValidateAsync(db, request, ct);
+        var validation = await CommissionRuleManagement.ValidateAsync(db, request, ct, rule);
         if (validation is not null) return BadRequest(new { error = validation });
         CommissionRuleManagement.Apply(rule, request);
         await db.SaveChangesAsync(ct);

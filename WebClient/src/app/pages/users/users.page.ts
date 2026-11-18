@@ -58,11 +58,26 @@ export class UsersPage implements OnInit {
     this.userForm = emptyUserForm();
   }
 
+  /** Mirrors the API: Owners manage everyone, Managers only Staff and themselves. */
+  protected canManageUser(user: TenantUser): boolean {
+    return this.store.currentUserRole === 'Owner' || user.role === 'Staff' || user.id === this.store.currentUserId;
+  }
+
+  /** Only Owners can give someone the Manager role (a Manager editing themselves keeps theirs). */
+  protected get canAssignManager(): boolean {
+    return this.store.currentUserRole === 'Owner' || this.editingUserId === this.store.currentUserId;
+  }
+
   protected async saveUser(): Promise<void> {
     await this.store.run(async () => {
       if (this.editingUserId) {
         const update = { email: this.userForm.email, role: this.userForm.role, ...(this.userForm.password ? { password: this.userForm.password } : {}) };
-        await this.api.updateUser(this.editingUserId, update);
+        const updated = await this.api.updateUser(this.editingUserId, update);
+        // Editing your own email or password revokes your token; the API returns its replacement.
+        if (updated.accessToken) {
+          this.api.replaceAccessToken(updated.accessToken);
+          await this.store.reloadCurrentUser();
+        }
       } else {
         await this.api.createUser({ ...this.userForm, role: this.userForm.role as 'Manager' | 'Staff' });
       }

@@ -74,7 +74,14 @@
 
       <div class="page">
         @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
-        @if (store.workspaceLoaded) { <router-outlet /> }
+        @if (store.workspaceLoaded) {
+          <router-outlet />
+        } @else if (!store.busy) {
+          <div class="workspace-retry">
+            <p>โหลดข้อมูลร้านไม่สำเร็จ</p>
+            <button class="primary-button" type="button" (click)="store.retryWorkspace()">ลองโหลดใหม่</button>
+          </div>
+        }
       </div>
       <footer class="app-footer">Massage Platform <span>·</span> {{ store.tenantSlug }}</footer>
     </main>

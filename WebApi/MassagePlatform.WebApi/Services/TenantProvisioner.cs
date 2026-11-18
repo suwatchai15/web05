@@ -89,9 +89,18 @@ public sealed class TenantProvisioner(
             // Stop the failed rows from being re-saved by a later SaveChanges on this scoped context.
             platformDb.Entry(tenant).State = EntityState.Detached;
             if (subscription is not null) platformDb.Entry(subscription).State = EntityState.Detached;
-            await DropDatabaseAsync(tenant.DatabaseName, cancellationToken);
+            // Not the request token: an aborted or timed-out request must still drop the half-made database.
+            await DropDatabaseAsync(tenant.DatabaseName, CancellationToken.None);
             throw;
         }
+    }
+
+    public async Task MigrateTenantDatabaseAsync(string databaseName, CancellationToken cancellationToken)
+    {
+        var options = new DbContextOptionsBuilder<TenantDbContext>()
+            .UseNpgsql(tenantDatabase.ConnectionString(databaseName)).Options;
+        await using var tenantDb = new TenantDbContext(options);
+        await tenantDb.Database.MigrateAsync(cancellationToken);
     }
 
     private async Task CreateDatabaseAsync(string databaseName, CancellationToken cancellationToken)

@@ -4,6 +4,7 @@ using MassagePlatform.WebApi.Data;
 using MassagePlatform.WebApi.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace MassagePlatform.WebApi.Controllers;
@@ -15,6 +16,7 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
 {
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("login")]
     public async Task<ActionResult<TokenResponse>> Login(TenantLoginRequest request, CancellationToken cancellationToken)
     {
         var email = request.Email.Trim().ToLowerInvariant();

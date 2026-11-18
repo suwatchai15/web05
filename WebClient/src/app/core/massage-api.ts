@@ -86,8 +86,13 @@ export class MassageApi {
     return firstValueFrom(this.http.post<TenantUser>('/api/users', value, this.options()));
   }
 
-  updateUser(id: string, value: { email: string; role: 'Owner' | 'Manager' | 'Staff'; password?: string }): Promise<TenantUser> {
-    return firstValueFrom(this.http.put<TenantUser>(`/api/users/${id}`, value, this.options()));
+  /** `accessToken` is set when users edited their own credentials; it replaces the token the edit revoked. */
+  updateUser(id: string, value: { email: string; role: 'Owner' | 'Manager' | 'Staff'; password?: string }): Promise<TenantUser & { accessToken?: string | null }> {
+    return firstValueFrom(this.http.put<TenantUser & { accessToken?: string | null }>(`/api/users/${id}`, value, this.options()));
+  }
+
+  replaceAccessToken(accessToken: string): void {
+    sessionStorage.setItem(this.tokenKey, accessToken);
   }
 
   deleteUser(id: string): Promise<void> {

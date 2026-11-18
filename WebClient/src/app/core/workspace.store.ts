@@ -304,6 +304,16 @@ export class WorkspaceStore {
     }
   }
 
+  /** Re-reads the signed-in user's details, e.g. after they edited their own account. For use inside `run`. */
+  reloadCurrentUser(): Promise<void> {
+    return this.loadCurrentUser();
+  }
+
+  /** Retries loading the workspace after a failed load left the shell without pages. */
+  async retryWorkspace(): Promise<void> {
+    await this.run(() => this.loadWorkspace());
+  }
+
   private async loadCurrentUser(): Promise<void> {
     const user = await this.api.currentUser();
     this.email = user.email;

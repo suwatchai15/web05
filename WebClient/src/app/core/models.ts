@@ -136,6 +136,17 @@ export interface Sale {
   earnedPoints: number;
   createdAt: string;
   items: SaleItem[];
+  /** The stored receipt document; returned when a sale is created or fetched by id. */
+  receipt?: SaleReceipt | null;
+}
+
+export interface SaleReceipt {
+  documentNumber: string;
+  sellerName: string;
+  sellerTaxId: string | null;
+  sellerAddress: string;
+  sellerPhone: string | null;
+  sellerBranchCode: string | null;
 }
 
 export interface DemoDataStatus {

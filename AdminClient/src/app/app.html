@@ -308,6 +308,9 @@
                         [class.suspended]="!tenant.isActive"
                         ><i></i>{{ tenant.isActive ? 'เปิดใช้งาน' : 'ระงับ' }}</span
                       >
+                      <button class="primary-button" type="button" (click)="toggleTenantActive(tenant)" [disabled]="busy">
+                        {{ tenant.isActive ? 'ระงับร้าน' : 'เปิดใช้งาน' }}
+                      </button>
                     </article>
                   }
                 </div>
@@ -555,6 +558,7 @@
                           <small>{{ commissionScope(rule) }} · Priority {{ rule.priority }}</small></span>
                         <span class="status" [class.confirmed]="rule.isActive" [class.suspended]="!rule.isActive"><i></i>{{ rule.isActive ? 'เปิด' : 'ปิด' }}</span>
                         <button class="primary-button" type="button" (click)="editCommissionRule(rule)">แก้ไข</button>
+                        <button class="primary-button" type="button" (click)="deleteCommissionRule(rule)" [disabled]="busy">ลบ</button>
                       </article>
                     }
                   </div>

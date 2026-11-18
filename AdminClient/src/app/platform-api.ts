@@ -94,6 +94,12 @@ export class PlatformApi {
     return firstValueFrom(this.http.get<Tenant[]>('/api/platform/tenants', this.options()));
   }
 
+  setTenantActive(tenantId: string, isActive: boolean): Promise<Tenant> {
+    return firstValueFrom(
+      this.http.patch<Tenant>(`/api/platform/tenants/${tenantId}/active`, { isActive }, this.options()),
+    );
+  }
+
   createTenant(value: {
     name: string;
     slug: string;

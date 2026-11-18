@@ -31,14 +31,19 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         if (to.HasValue) query = query.Where(x => x.CreatedAt < to.Value);
         if (branchId.HasValue) query = query.Where(x => x.BranchId == branchId.Value);
         var sales = await query.OrderByDescending(x => x.CreatedAt).Take(500).ToListAsync(ct);
-        return Ok(sales.Select(ToResponse).ToList());
+        return Ok(sales.Select(sale => ToResponse(sale)).ToList());
     }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<SaleResponse>> Get(Guid id, CancellationToken ct)
     {
         var sale = await db.Sales.AsNoTracking().Include(x => x.Items).SingleOrDefaultAsync(x => x.Id == id, ct);
-        return sale is null ? NotFound() : Ok(ToResponse(sale));
+        if (sale is null) return NotFound();
+        var receipt = await db.FinancialDocuments.AsNoTracking()
+            .Where(x => x.SaleId == id && x.DocumentType == "Receipt" && x.Status == "Issued")
+            .OrderByDescending(x => x.IssuedAt)
+            .FirstOrDefaultAsync(ct);
+        return Ok(ToResponse(sale, receipt));
     }
 
     [HttpPost]
@@ -205,7 +210,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             .Max() + 1;
         sale.SaleNumber = $"{saleNumberPrefix}{nextNumber:D4}";
         db.Sales.Add(sale);
-        db.FinancialDocuments.Add(new FinancialDocument
+        var receipt = new FinancialDocument
         {
             SaleId = sale.Id,
             DocumentNumber = FinancialDocumentRules.Number("Receipt", sale.SaleNumber),
@@ -221,7 +226,8 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             SellerBranchCode = taxSettings.SellerBranchCode,
             BuyerType = "Individual",
             BuyerName = buyerName
-        });
+        };
+        db.FinancialDocuments.Add(receipt);
         if (membership is not null)
         {
             membership.PointsBalance = membership.PointsBalance - request.RedeemPoints + earnedPoints;
@@ -249,7 +255,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         {
             return Conflict(new { error = "This appointment has already been paid." });
         }
-        return CreatedAtAction(nameof(Get), new { id = sale.Id }, ToResponse(sale));
+        return CreatedAtAction(nameof(Get), new { id = sale.Id }, ToResponse(sale, receipt));
     }
 
     private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
@@ -268,7 +274,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         }
     }
 
-    private static SaleResponse ToResponse(PosSale sale) => new(
+    private static SaleResponse ToResponse(PosSale sale, FinancialDocument? receipt = null) => new(
         sale.Id,
         sale.SaleNumber,
         sale.BranchId,
@@ -288,7 +294,11 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         sale.Items.OrderBy(x => x.ServiceName)
             .Select(x => new SaleItemResponse(x.Id, x.ServiceId, x.ServiceName, x.Quantity, x.UnitPrice,
                 x.LineTotal, x.CommissionAmount))
-            .ToList());
+            .ToList(),
+        receipt is null
+            ? null
+            : new SaleReceiptResponse(receipt.DocumentNumber, receipt.SellerName, receipt.SellerTaxId,
+                receipt.SellerAddress, receipt.SellerPhone, receipt.SellerBranchCode));
 }
 
 public sealed record CreateSaleRequest(
@@ -320,7 +330,17 @@ public sealed record SaleResponse(
     int RedeemedPoints,
     int EarnedPoints,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<SaleItemResponse> Items);
+    IReadOnlyList<SaleItemResponse> Items,
+    SaleReceiptResponse? Receipt = null);
+
+/// <summary>The stored receipt document: its number and the seller details snapshotted when it was issued.</summary>
+public sealed record SaleReceiptResponse(
+    string DocumentNumber,
+    string SellerName,
+    string? SellerTaxId,
+    string SellerAddress,
+    string? SellerPhone,
+    string? SellerBranchCode);
 
 public sealed record SaleItemResponse(
     Guid Id,

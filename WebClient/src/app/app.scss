@@ -61,3 +61,10 @@
   font-family: "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif;
   background: #f5f6f2;
 }
+
+.workspace-retry {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 24px 0;
+}

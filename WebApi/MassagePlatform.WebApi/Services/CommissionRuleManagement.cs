@@ -6,23 +6,28 @@ namespace MassagePlatform.WebApi.Services;
 
 public static class CommissionRuleManagement
 {
+    /// <param name="existing">The rule being updated. Ids it already references only need to exist, not be active,
+    /// so a rule for a since-deactivated branch, service or staff member can still be edited or switched off.</param>
     public static async Task<string?> ValidateAsync(TenantDbContext db, CommissionRuleRequest request,
-        CancellationToken ct)
+        CancellationToken ct, CommissionRule? existing = null)
     {
         if (request.CalculationType is not ("Percent" or "Fixed"))
             return "CalculationType must be Percent or Fixed.";
         if (request.Value < 0 || (request.CalculationType == "Percent" && request.Value > 100))
             return "Value must be non-negative and a percentage cannot exceed 100.";
+        var keepBranch = existing is not null && request.BranchId == existing.BranchId;
+        var keepService = existing is not null && request.ServiceId == existing.ServiceId;
+        var keepStaff = existing is not null && request.StaffId == existing.StaffId;
         if (request.BranchId.HasValue &&
-            !await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct))
+            !await db.Branches.AnyAsync(x => x.Id == request.BranchId && (keepBranch || x.IsActive), ct))
             return "Active branch not found.";
         if (request.ServiceId.HasValue &&
-            !await db.Services.AnyAsync(x => x.Id == request.ServiceId && x.IsActive, ct))
+            !await db.Services.AnyAsync(x => x.Id == request.ServiceId && (keepService || x.IsActive), ct))
             return "Active service not found.";
         if (request.StaffId.HasValue)
         {
             var staff = await db.Staff.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.Id == request.StaffId && x.IsActive, ct);
+                .SingleOrDefaultAsync(x => x.Id == request.StaffId && (keepStaff || x.IsActive), ct);
             if (staff is null) return "Active staff member not found.";
             if (request.BranchId.HasValue && staff.BranchId != request.BranchId)
                 return "Staff member must belong to the selected branch.";

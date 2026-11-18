@@ -56,17 +56,17 @@
         </ng-select>
       </label>
       <label><span>♡ ลูกค้า (ไม่บังคับ)</span>
-        <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="false">
+        <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="false" [disabled]="!!pos.pendingAppointment">
           @for (customer of store.customers; track customer.id) { <ng-option [value]="customer.id">{{ customer.name }}</ng-option> }
         </ng-select>
       </label>
       <label><span>♙ หมอนวด</span>
-        <ng-select name="posStaff" [(ngModel)]="pos.staffId" placeholder="เลือกหมอนวด" [clearable]="false">
+        <ng-select name="posStaff" [(ngModel)]="pos.staffId" placeholder="เลือกหมอนวด" [clearable]="false" [disabled]="!!pos.pendingAppointment">
           @for (member of posStaff; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
         </ng-select>
       </label>
       <label><span>⌖ ห้องบริการ</span>
-        <ng-select name="posRoom" [(ngModel)]="pos.roomId" placeholder="เลือกห้อง" [clearable]="false">
+        <ng-select name="posRoom" [(ngModel)]="pos.roomId" placeholder="เลือกห้อง" [clearable]="false" [disabled]="!!pos.pendingAppointment">
           @for (room of posRooms; track room.id) { <ng-option [value]="room.id">{{ room.name }}</ng-option> }
         </ng-select>
       </label>
@@ -153,19 +153,20 @@
     <div class="pos-modal-backdrop receipt-backdrop" (click)="closeReceiptDialog()">
       <section class="receipt-dialog" role="dialog" aria-modal="true" aria-labelledby="receipt-dialog-title" (click)="$event.stopPropagation()">
         <div class="receipt-paper">
-          <p class="receipt-brand">{{ taxSettings.sellerName || store.branchName(sale.branchId) }}</p>
+          <p class="receipt-brand">{{ sale.receipt?.sellerName || taxSettings.sellerName || store.branchName(sale.branchId) }}</p>
           <h2 id="receipt-dialog-title">ใบเสร็จรับเงิน</h2>
           <p class="receipt-branch">{{ store.branchName(sale.branchId) }}</p>
+          @let seller = sale.receipt ?? taxSettings;
           <div class="receipt-seller-details">
-            @if (taxSettings.sellerTaxId) {
-              <span>เลขประจำตัวผู้เสียภาษี {{ taxSettings.sellerTaxId }}</span>
-              <span>สาขา {{ taxSettings.sellerBranchCode === '00000' ? 'สำนักงานใหญ่' : taxSettings.sellerBranchCode }}</span>
+            @if (seller.sellerTaxId) {
+              <span>เลขประจำตัวผู้เสียภาษี {{ seller.sellerTaxId }}</span>
+              <span>สาขา {{ seller.sellerBranchCode === '00000' ? 'สำนักงานใหญ่' : seller.sellerBranchCode }}</span>
             }
-            @if (taxSettings.sellerAddress) { <span>{{ taxSettings.sellerAddress }}</span> }
-            @if (taxSettings.sellerPhone) { <span>โทร. {{ taxSettings.sellerPhone }}</span> }
+            @if (seller.sellerAddress) { <span>{{ seller.sellerAddress }}</span> }
+            @if (seller.sellerPhone) { <span>โทร. {{ seller.sellerPhone }}</span> }
           </div>
           <div class="receipt-meta">
-            <span>เลขที่ {{ sale.saleNumber }}</span>
+            <span>เลขที่ {{ sale.receipt?.documentNumber ?? sale.saleNumber }}</span>
             <span>{{ timeLabel(sale.createdAt) }} · {{ sale.createdAt | date:'dd/MM/yyyy' }}</span>
           </div>
           @if (sale.customerId) {

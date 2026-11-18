@@ -3,6 +3,7 @@ using System.Security.Claims;
 using MassagePlatform.WebApi.Data;
 using MassagePlatform.WebApi.Security;
 using Microsoft.AspNetCore.Authorization;
+using MassagePlatform.WebApi.Tenancy;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,8 +11,15 @@ namespace MassagePlatform.WebApi.Controllers;
 
 [ApiController, Authorize(Roles = "Owner,Manager")]
 [Route("api/users")]
-public sealed class UsersController(TenantDbContext db) : ControllerBase
+public sealed class UsersController(TenantDbContext db, TenantScope tenantScope, TokenService tokens) : ControllerBase
 {
+    /// <summary>Owners manage everyone; Managers manage only Staff accounts (and their own, without a role change).</summary>
+    private bool CanManage(TenantUser target) =>
+        User.IsInRole("Owner") || target.Role == "Staff" || IsCurrentUser(target.Id);
+
+    private bool IsCurrentUser(Guid id) =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId) && currentUserId == id;
+
     [HttpGet]
     public async Task<ActionResult<List<TenantUserResponse>>> List(CancellationToken ct) =>
         Ok(await db.Users.AsNoTracking().OrderBy(x => x.Email)
@@ -23,6 +31,8 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
     {
         if (request.Role is not ("Manager" or "Staff"))
             return BadRequest(new { error = "Role must be Manager or Staff. Owner accounts are provisioned by the platform." });
+        if (request.Role == "Manager" && !User.IsInRole("Owner"))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่เพิ่มผู้จัดการได้" });
         var email = request.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(x => x.Email == email, ct)) return Conflict(new { error = "Email is already in use." });
         var user = new TenantUser
@@ -48,9 +58,11 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
             return BadRequest(new { error = "The owner role cannot be changed here." });
         if (!isOwner && request.Role is not ("Manager" or "Staff"))
             return BadRequest(new { error = "Role must be Manager or Staff. Owner accounts are provisioned by the platform." });
-        if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId)
-            && currentUserId == id && request.Role != user.Role)
+        var isSelf = IsCurrentUser(id);
+        if (isSelf && request.Role != user.Role)
             return Conflict(new { error = "You cannot change your own role." });
+        if (!CanManage(user) || (request.Role == "Manager" && !isSelf && !User.IsInRole("Owner")))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
 
         var email = request.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(x => x.Id != id && x.Email == email, ct))
@@ -64,7 +76,13 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
         if (credentialsChanged) user.SessionVersion++;
         await db.SaveChangesAsync(ct);
-        return Ok(new TenantUserResponse(user.Id, user.Email, user.Role, user.IsActive, user.FullName, user.PhoneNumber));
+        // Bumping SessionVersion revokes the caller's own token on a self-edit, so hand back a fresh one.
+        var accessToken = isSelf && credentialsChanged
+            ? tokens.CreateTenantToken(tenantScope.TenantId!.Value, user.Id, user.Email, user.Role,
+                user.SessionVersion, user.FullName, user.PhoneNumber)
+            : null;
+        return Ok(new UpdatedTenantUserResponse(user.Id, user.Email, user.Role, user.IsActive, user.FullName,
+            user.PhoneNumber, accessToken));
     }
 
     [HttpDelete("{id:guid}")]
@@ -73,8 +91,10 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
         var user = await db.Users.FindAsync([id], ct);
         if (user is null) return NotFound();
         if (user.Role == "Owner") return Conflict(new { error = "Owner accounts cannot be deleted here." });
-        if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId) && currentUserId == id)
+        if (IsCurrentUser(id))
             return Conflict(new { error = "You cannot delete your own account." });
+        if (!CanManage(user))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
 
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
@@ -88,9 +108,10 @@ public sealed class UsersController(TenantDbContext db) : ControllerBase
         if (user is null) return NotFound();
         if (!TenantUserManagementPolicy.CanSetActive(user, request.IsActive))
             return Conflict(new { error = "Owner accounts cannot be deactivated here." });
-        if (!request.IsActive && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId) &&
-            currentUserId == id)
+        if (!request.IsActive && IsCurrentUser(id))
             return Conflict(new { error = "You cannot deactivate your own account." });
+        if (!CanManage(user))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
         if (user.IsActive != request.IsActive)
         {
             user.IsActive = request.IsActive;
@@ -108,3 +129,6 @@ public sealed record UpdateTenantUserRequest([Required, EmailAddress, StringLeng
 public sealed record SetActiveRequest(bool IsActive);
 public sealed record TenantUserResponse(Guid Id, string Email, string Role, bool IsActive, string? FullName,
     string? PhoneNumber);
+/// <summary>AccessToken is set only when users edited their own credentials, replacing their revoked token.</summary>
+public sealed record UpdatedTenantUserResponse(Guid Id, string Email, string Role, bool IsActive, string? FullName,
+    string? PhoneNumber, string? AccessToken);

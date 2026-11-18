@@ -377,6 +377,26 @@ export class App implements OnInit {
     });
   }
 
+  protected async deleteCommissionRule(rule: PlatformCommissionRule): Promise<void> {
+    const tenantId = this.selectedCommissionTenantId;
+    if (!tenantId || !confirm(`ลบกฎค่าคอมมิชชัน “${rule.name}”?`)) return;
+    await this.run(async () => {
+      await this.api.deleteCommissionRule(tenantId, rule.id);
+      if (this.editingCommissionRuleId === rule.id) this.resetCommissionRuleForm();
+      const rules = await this.api.commissionRules(tenantId);
+      if (this.selectedCommissionTenantId === tenantId) this.commissionRules = rules;
+    });
+  }
+
+  protected async toggleTenantActive(tenant: Tenant): Promise<void> {
+    const action = tenant.isActive ? 'ระงับ' : 'เปิดใช้งาน';
+    if (!confirm(`${action}ร้าน “${tenant.name}”?`)) return;
+    await this.run(async () => {
+      await this.api.setTenantActive(tenant.id, !tenant.isActive);
+      this.tenants = await this.api.tenants();
+    });
+  }
+
   protected commissionScope(rule: PlatformCommissionRule): string {
     const optionName = (options: { id: string; name: string }[], id: string | null) =>
       id ? options.find((option) => option.id === id)?.name ?? 'รายการที่ปิดใช้งาน' : 'ทุกค่า';

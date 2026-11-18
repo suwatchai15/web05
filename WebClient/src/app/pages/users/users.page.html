@@ -16,10 +16,10 @@
                 <td>{{ user.role === 'Owner' ? 'เจ้าของร้าน' : user.role === 'Manager' ? 'ผู้จัดการ' : 'พนักงาน' }}</td>
                 <td><span class="status" [class.confirmed]="user.isActive">{{ user.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
                 <td class="users-row-actions">
-                  <button class="users-manage-button" type="button" (click)="editUser(user)" [disabled]="store.busy || (user.role === 'Owner' && store.currentUserRole !== 'Owner')" [title]="user.role === 'Owner' && store.currentUserRole !== 'Owner' ? 'เฉพาะเจ้าของร้านแก้ไขบัญชีเจ้าของร้านได้' : ''">แก้ไข</button>
-                  <button class="users-delete-button" type="button" (click)="openUserDeleteConfirm(user)" [disabled]="store.busy">ลบ</button>
+                  <button class="users-manage-button" type="button" (click)="editUser(user)" [disabled]="store.busy || !canManageUser(user)" [title]="canManageUser(user) ? '' : 'เฉพาะเจ้าของร้านจัดการบัญชีนี้ได้'">แก้ไข</button>
+                  <button class="users-delete-button" type="button" (click)="openUserDeleteConfirm(user)" [disabled]="store.busy || !canManageUser(user)">ลบ</button>
                   @if (user.role !== 'Owner' && user.id !== store.currentUserId) {
-                    <button type="button" (click)="toggleUserActive(user)" [disabled]="store.busy">{{ user.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
+                    <button type="button" (click)="toggleUserActive(user)" [disabled]="store.busy || !canManageUser(user)">{{ user.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
                   }
                 </td>
               </tr>
@@ -44,7 +44,7 @@
           @if (userForm.role === 'Owner') {
             <label>บทบาท<input name="userOwnerRole" value="เจ้าของร้าน" disabled></label>
           } @else {
-            <label>บทบาท<ng-select name="userRole" [(ngModel)]="userForm.role" [disabled]="editingUserId === store.currentUserId" [clearable]="false" [searchable]="false"><ng-option value="Staff">พนักงาน</ng-option><ng-option value="Manager">ผู้จัดการ</ng-option></ng-select></label>
+            <label>บทบาท<ng-select name="userRole" [(ngModel)]="userForm.role" [disabled]="editingUserId === store.currentUserId" [clearable]="false" [searchable]="false"><ng-option value="Staff">พนักงาน</ng-option>@if (canAssignManager) {<ng-option value="Manager">ผู้จัดการ</ng-option>}</ng-select></label>
           }
           @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
           <div class="form-actions"><button class="primary-button" type="submit" [disabled]="store.busy">{{ editingUserId ? 'บันทึกการแก้ไข' : 'สร้างบัญชี' }}</button><button class="customer-cancel-button" type="button" (click)="closeUserDialog()">ยกเลิก</button></div>

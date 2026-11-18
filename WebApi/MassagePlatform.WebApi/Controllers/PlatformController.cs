@@ -6,7 +6,9 @@ using MassagePlatform.WebApi.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MassagePlatform.WebApi.Controllers;
 
@@ -22,6 +24,7 @@ public sealed class PlatformController(
 {
     [HttpPost("auth/login")]
     [AllowAnonymous]
+    [EnableRateLimiting("login")]
     public ActionResult<TokenResponse> Login(PlatformLoginRequest request)
     {
         var username = configuration["Platform:AdminUsername"];
@@ -47,6 +50,37 @@ public sealed class PlatformController(
         }
         catch (ArgumentException exception) { return BadRequest(new { error = exception.Message }); }
         catch (InvalidOperationException exception) { return Conflict(new { error = exception.Message }); }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+                   { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Two creates with the same slug raced past the provisioner's pre-check.
+            return Conflict(new { error = "A tenant with this slug already exists." });
+        }
+    }
+
+    [HttpPatch("tenants/{tenantId:guid}/active")]
+    [Authorize(Roles = "PlatformAdmin")]
+    public async Task<ActionResult<TenantResponse>> SetTenantActive(Guid tenantId, SetTenantActiveRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenant = await platformDb.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken);
+        if (tenant is null) return NotFound(new { error = "Tenant not found." });
+        if (request.IsActive && !tenant.IsActive)
+        {
+            // Startup migrates only active tenants, so a reactivated shop may have missed migrations.
+            try
+            {
+                await provisioner.MigrateTenantDatabaseAsync(tenant.DatabaseName, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { error = "เปิดใช้งานร้านไม่สำเร็จ: อัปเดตฐานข้อมูลของร้านไม่ได้" });
+            }
+        }
+        tenant.IsActive = request.IsActive;
+        await platformDb.SaveChangesAsync(cancellationToken);
+        return Ok(new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive));
     }
 
     [HttpGet("tenants")]
@@ -348,7 +382,7 @@ public sealed class PlatformController(
         if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
         var rule = await tenantDb.CommissionRules.FindAsync([ruleId], cancellationToken);
         if (rule is null) return NotFound(new { error = "Commission rule not found." });
-        var validation = await CommissionRuleManagement.ValidateAsync(tenantDb, request, cancellationToken);
+        var validation = await CommissionRuleManagement.ValidateAsync(tenantDb, request, cancellationToken, rule);
         if (validation is not null) return BadRequest(new { error = validation });
         CommissionRuleManagement.Apply(rule, request);
         await tenantDb.SaveChangesAsync(cancellationToken);
@@ -395,6 +429,7 @@ public sealed record CreateTenantRequest([Required, StringLength(160, MinimumLen
     [Required, StringLength(63)] string Slug, [Required, EmailAddress, StringLength(254)] string OwnerEmail,
     [Required, MinLength(12)] string OwnerPassword);
 public sealed record TenantResponse(Guid Id, string Name, string Slug, bool IsActive);
+public sealed record SetTenantActiveRequest(bool IsActive);
 public sealed record TokenResponse(string AccessToken);
 public sealed record PlatformPlanRequest([Required, StringLength(32, MinimumLength = 1)] string Code,
     [Required, StringLength(120, MinimumLength = 1)] string Name, [StringLength(1000)] string? Description,
