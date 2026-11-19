@@ -182,7 +182,11 @@ button:disabled { cursor: wait; opacity: .65; }
   flex: 1 0 auto;
   max-width: 1480px;
   margin-left: 232px;
-  padding: clamp(22px, 3vw, 38px);
+  /* Exposed as variables so full-bleed pages (POS) can cancel the padding exactly. */
+  --page-pad-top: clamp(22px, 3vw, 38px);
+  --page-pad-x: clamp(22px, 3vw, 38px);
+  --page-pad-bottom: clamp(22px, 3vw, 38px);
+  padding: var(--page-pad-top) var(--page-pad-x) var(--page-pad-bottom);
 }
 
 .eyebrow {
@@ -262,7 +266,9 @@ button:disabled { cursor: wait; opacity: .65; }
   }
 
   .page {
-    padding: 26px 22px;
+    --page-pad-top: 26px;
+    --page-pad-x: 22px;
+    --page-pad-bottom: 26px;
   }
 
   .stats-grid {
@@ -383,7 +389,9 @@ button:disabled { cursor: wait; opacity: .65; }
 
   .page {
     margin: 0;
-    padding: 23px 17px 24px;
+    --page-pad-top: 23px;
+    --page-pad-x: 17px;
+    --page-pad-bottom: 24px;
   }
 
   .main-content {
@@ -433,7 +441,9 @@ button:disabled { cursor: wait; opacity: .65; }
 
 @media (max-width: 480px) {
   .page {
-    padding: 20px 13px 22px;
+    --page-pad-top: 20px;
+    --page-pad-x: 13px;
+    --page-pad-bottom: 22px;
   }
 
   .welcome {

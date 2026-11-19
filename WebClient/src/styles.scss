@@ -59,7 +59,7 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     display: grid;
     min-height: calc(100vh - 105px);
     grid-template-columns: minmax(0, 1fr) minmax(290px, 330px);
-    margin: -25px calc(-1 * clamp(20px, 3vw, 40px)) -32px;
+    margin: calc(-1 * var(--page-pad-top, 25px)) calc(-1 * var(--page-pad-x, 40px)) calc(-1 * var(--page-pad-bottom, 32px));
     background: #f5f6f2;
     overflow-x: clip;
   }
@@ -1884,7 +1884,6 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     .pos-screen {
       min-height: 0;
       grid-template-columns: minmax(0, 1fr);
-      margin: -18px -17px -24px;
     }
 
     .pos-catalog {
@@ -1970,11 +1969,6 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
   }
 
   @media (max-width: 480px) {
-    .pos-screen {
-      margin-right: -13px;
-      margin-left: -13px;
-    }
-
     .pos-catalog-tools {
       gap: 7px;
     }
