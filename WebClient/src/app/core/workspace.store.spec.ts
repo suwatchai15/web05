@@ -87,4 +87,19 @@ describe('WorkspaceStore', () => {
     store.currentUserRole = 'Manager';
     expect(store.canView('finance')).toBe(true);
   });
+
+  it('spans every branch zone for "all branches" and keeps each item on its own branch day', () => {
+    store.branches = [
+      { id: 'bkk', name: 'กรุงเทพ', address: null, timeZone: 'Asia/Bangkok', isActive: true },
+      { id: 'utc', name: 'UTC', address: null, timeZone: 'UTC', isActive: true },
+    ] as WorkspaceStore['branches'];
+    store.selectedBranchId = 'bkk';
+    store.selectedDate = '2026-11-19';
+
+    expect(store.selectedDayRange('utc')).toEqual({ from: '2026-11-19T00:00:00.000Z', to: '2026-11-20T00:00:00.000Z' });
+    expect(store.selectedDayRange(undefined)).toEqual({ from: '2026-11-18T17:00:00.000Z', to: '2026-11-20T00:00:00.000Z' });
+    // 18 Nov 20:00 UTC is still the 18th at the UTC branch but already the 19th in Bangkok.
+    expect(store.isOnSelectedDate('2026-11-18T20:00:00Z', 'utc')).toBe(false);
+    expect(store.isOnSelectedDate('2026-11-18T20:00:00Z', 'bkk')).toBe(true);
+  });
 });

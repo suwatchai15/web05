@@ -14,7 +14,8 @@ namespace MassagePlatform.WebApi.Controllers;
 public sealed class SalesController(TenantDbContext db) : ControllerBase
 {
     private static readonly HashSet<string> PaymentMethods = ["Cash", "BankTransfer", "Card"];
-    private const long SaleNumberLockKey = 0x53414c4553455249L;
+    /// <summary>Serializes sale numbering, payment/void and appointment status changes.</summary>
+    internal const long SaleNumberLockKey = 0x53414c4553455249L;
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<SaleResponse>>> List(
@@ -85,24 +86,6 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         if (services.Count != serviceIds.Length)
             return BadRequest(new { error = "ไม่พบบริการบางรายการ หรือบริการถูกปิดใช้งาน" });
 
-        Appointment? appointment = null;
-        if (request.AppointmentId.HasValue)
-        {
-            appointment = await db.Appointments.SingleOrDefaultAsync(x => x.Id == request.AppointmentId.Value, ct);
-            if (appointment is null)
-                return BadRequest(new { error = "ไม่พบคิวนัด" });
-            if (appointment.Status is "Cancelled" || appointment.PaidSaleId.HasValue)
-                return Conflict(new { error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
-            if (appointment.Status is not ("InProgress" or "Completed"))
-                return Conflict(new { error = "กรุณาเริ่มให้บริการคิวนัดนี้ก่อนรับชำระเงิน" });
-            if (appointment.BranchId != request.BranchId
-                || appointment.CustomerId != request.CustomerId
-                || appointment.StaffId != request.StaffId
-                || appointment.RoomId != request.RoomId
-                || !serviceIds.Contains(appointment.ServiceId))
-                return BadRequest(new { error = "รายละเอียดบิลต้องตรงกับคิวนัดที่เชื่อมไว้" });
-        }
-
         var items = request.Items.Select(item =>
         {
             var service = services[item.ServiceId];
@@ -120,6 +103,26 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             return BadRequest(new { error = "ยอดรวมของบิลเกินจำนวนที่ระบบรองรับ" });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
+
+        // Read the appointment under the lock: AppointmentsController.SetStatus takes it too, so a cancel can't
+        // slip in between this check and the payment.
+        Appointment? appointment = null;
+        if (request.AppointmentId.HasValue)
+        {
+            appointment = await db.Appointments.SingleOrDefaultAsync(x => x.Id == request.AppointmentId.Value, ct);
+            if (appointment is null)
+                return BadRequest(new { error = "ไม่พบคิวนัด" });
+            if (appointment.Status is "Cancelled" || appointment.PaidSaleId.HasValue)
+                return Conflict(new { error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
+            if (appointment.Status is not ("InProgress" or "Completed"))
+                return Conflict(new { error = "กรุณาเริ่มให้บริการคิวนัดนี้ก่อนรับชำระเงิน" });
+            if (appointment.BranchId != request.BranchId
+                || appointment.CustomerId != request.CustomerId
+                || appointment.StaffId != request.StaffId
+                || appointment.RoomId != request.RoomId
+                || !serviceIds.Contains(appointment.ServiceId))
+                return BadRequest(new { error = "รายละเอียดบิลต้องตรงกับคิวนัดที่เชื่อมไว้" });
+        }
 
         CustomerMembership? membership = null;
         MembershipTier? membershipTier = null;

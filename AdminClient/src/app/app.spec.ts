@@ -126,4 +126,31 @@ describe('App', () => {
     expect(root.querySelector('.welcome h1')?.textContent).toContain('Customer Memberships');
     expect(root.textContent).toContain('สะสม/แลกคะแนน');
   });
+
+  it('keeps an untouched subscription end time and treats a picked end date as inclusive', async () => {
+    const assignSubscription = vi.fn().mockResolvedValue(undefined);
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: false, login: async () => undefined, tenants: async () => [], plans: async () => [],
+        // A trial that ends mid-afternoon Bangkok time (13:23 on 3 Dec).
+        subscription: async () => ({ planId: 'trial', startsAt: '2026-11-19T06:23:00Z', endsAt: '2026-12-03T06:23:00Z', status: 'Active' }),
+        assignSubscription,
+      },
+    });
+    const app = TestBed.createComponent(App).componentInstance as any;
+    app.subscriptionTenantId = 't1';
+    await app.selectSubscriptionTenant();
+    expect(app.subscriptionForm.endsAt).toBe('2026-12-03');
+
+    app.subscriptionForm.status = 'Cancelled';
+    await app.saveSubscription();
+    expect(assignSubscription).toHaveBeenLastCalledWith('t1', expect.objectContaining({
+      startsAt: '2026-11-19T06:23:00Z', endsAt: '2026-12-03T06:23:00Z',
+    }));
+
+    app.subscriptionForm.endsAt = '2026-12-31';
+    await app.saveSubscription();
+    // Usable through 31 Dec, so access ends at midnight Bangkok starting 1 Jan.
+    expect(assignSubscription).toHaveBeenLastCalledWith('t1', expect.objectContaining({ endsAt: '2026-12-31T17:00:00.000Z' }));
+  });
 });

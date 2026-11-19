@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { dateLabel, dayRange, statusLabel, timeLabel } from '../../core/format';
+import { dateLabel, statusLabel, timeLabel } from '../../core/format';
 import { ICON_PATHS } from '../../core/icons';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, Room, Sale } from '../../core/models';
@@ -20,7 +20,8 @@ import { WorkspaceStore } from '../../core/workspace.store';
 })
 export class DashboardPage implements OnInit {
   protected readonly iconPaths = ICON_PATHS;
-  protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
+  /** The overview can span branches, so each time is shown in its own branch's zone. */
+  protected readonly timeLabel = (value: string, branchId: string) => timeLabel(value, this.store.timeZoneOf(branchId));
   protected readonly statusLabel = statusLabel;
   protected demoSeedMessage = '';
   /** Sales on the selected date for the dashboard's branch filter; revenue comes from these, not from bookings. */
@@ -54,7 +55,7 @@ export class DashboardPage implements OnInit {
   /** Paid sales total (after discounts, including VAT and walk-ins); voided sales are excluded. */
   protected get completedRevenue(): number {
     return this.sales
-      .filter((sale) => sale.status === 'Paid')
+      .filter((sale) => sale.status === 'Paid' && this.store.isOnSelectedDate(sale.createdAt, sale.branchId))
       .reduce((total, sale) => total + sale.total, 0);
   }
 
@@ -95,8 +96,8 @@ export class DashboardPage implements OnInit {
   }
 
   private async loadSales(): Promise<void> {
-    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
     const branchId = this.store.dashboardBranchId === 'all' ? undefined : this.store.dashboardBranchId;
+    const { from, to } = this.store.selectedDayRange(branchId);
     await this.store.run(async () => {
       this.sales = await this.api.sales(from, to, branchId);
     });

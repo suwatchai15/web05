@@ -103,6 +103,26 @@ export class WorkspaceStore {
     return this.branches.find((branch) => branch.id === branchId)?.timeZone || defaultTimeZone;
   }
 
+  /**
+   * API range covering `selectedDate` for one branch, or for every active branch when `branchId` is undefined.
+   * Branches may be in different zones, so "all" spans the earliest local midnight to the latest; callers then
+   * keep only what falls on `selectedDate` in its own branch's zone (`isOnSelectedDate`).
+   */
+  selectedDayRange(branchId: string | undefined): { from: string; to: string } {
+    const zones = branchId ? [this.timeZoneOf(branchId)]
+      : [...new Set(this.activeBranches.map((branch) => branch.timeZone || defaultTimeZone))];
+    const ranges = (zones.length ? zones : [this.timeZone]).map((zone) => dayRange(this.selectedDate, zone));
+    return {
+      from: ranges.map((range) => range.from).reduce((first, second) => first < second ? first : second),
+      to: ranges.map((range) => range.to).reduce((first, second) => first > second ? first : second),
+    };
+  }
+
+  /** Whether `instant` falls on `selectedDate` in the branch's own time zone. */
+  isOnSelectedDate(instant: string, branchId: string): boolean {
+    return localDateValue(new Date(instant), this.timeZoneOf(branchId)) === this.selectedDate;
+  }
+
   /** Keeps "today" meaning today at the branch when the branch (and possibly its time zone) changes. */
   private followBranchToday(previousTimeZone: string): void {
     if (this.selectedDate === todayValue(previousTimeZone)) this.selectedDate = todayValue(this.timeZone);
@@ -114,7 +134,7 @@ export class WorkspaceStore {
 
   get selectedAppointments(): Appointment[] {
     return this.appointments.filter((appointment) =>
-      localDateValue(new Date(appointment.startsAt), this.timeZone) === this.selectedDate
+      this.isOnSelectedDate(appointment.startsAt, appointment.branchId)
       && (this.activeSection === 'overview'
         ? this.matchesDashboardBranch(appointment.branchId)
         : appointment.branchId === this.selectedBranchId),
@@ -260,8 +280,9 @@ export class WorkspaceStore {
   /** Reloads `appointments` for `selectedDate`; for use inside a `run` block. */
   async reloadAppointments(): Promise<void> {
     const key = this.currentAppointmentsKey();
-    const { from, to } = dayRange(this.selectedDate, this.timeZone);
-    this.appointments = await this.api.appointments(from, to, this.appointmentBranchFilter());
+    const branchFilter = this.appointmentBranchFilter();
+    const { from, to } = this.selectedDayRange(branchFilter);
+    this.appointments = await this.api.appointments(from, to, branchFilter);
     this.appointmentsKey = key;
   }
 

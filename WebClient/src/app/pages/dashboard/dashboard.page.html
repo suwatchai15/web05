@@ -30,7 +30,7 @@
       @if (store.selectedAppointments.length) {
         @for (appointment of upcomingAppointments; track appointment.id) {
           <article class="booking-row">
-            <time>{{ timeLabel(appointment.startsAt) }}</time>
+            <time>{{ timeLabel(appointment.startsAt, appointment.branchId) }}</time>
             <span class="mini-avatar">{{ store.customerName(appointment.customerId).slice(0, 1) }}</span>
             <div><strong>{{ store.customerName(appointment.customerId) }}</strong><span>{{ store.serviceName(appointment.serviceId) }} · {{ store.staffName(appointment.staffId) }}</span></div>
             <span class="status" [class.confirmed]="appointment.status === 'Scheduled'" [class.waiting]="appointment.status === 'Cancelled'">{{ statusLabel(appointment.status) }}</span>

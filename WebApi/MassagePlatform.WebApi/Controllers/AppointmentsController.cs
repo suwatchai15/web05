@@ -73,6 +73,10 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
     {
         if (request.Status is not ("InProgress" or "Completed" or "Cancelled"))
             return BadRequest(new { error = "สถานะต้องเป็นกำลังให้บริการ เสร็จสิ้น หรือยกเลิก" });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Same lock as paying and voiding, so a status change can't race a payment of this appointment.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock({SalesController.SaleNumberLockKey})", ct);
         var appointment = await db.Appointments.FindAsync([id], ct);
         if (appointment is null) return NotFound();
         if (appointment.Status is "Completed" or "Cancelled")
@@ -83,6 +87,7 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
             return Conflict(new { error = "เริ่มให้บริการได้เฉพาะคิวนัดที่ยังไม่เริ่มเท่านั้น" });
         appointment.Status = request.Status;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Ok(appointment);
     }
 

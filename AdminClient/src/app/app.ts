@@ -92,6 +92,8 @@ export class App implements OnInit {
   protected subscriptionTenantId = '';
   /** Tenant whose subscription the form currently holds; saving is blocked until it matches the selection. */
   protected subscriptionLoadedFor = '';
+  /** The loaded subscription's dates as shown in the form, with the exact instants they came from. */
+  private loadedSubscriptionDates: { startsAt: string; endsAt: string; startsAtInstant: string; endsAtInstant: string | null } | null = null;
   protected subscriptionForm = { planId: '', startsAt: this.todayInput(), endsAt: '', status: 'Active' as 'Active' | 'Cancelled' };
   protected selectedMembershipTenantId = '';
   protected editingMembershipTierId = '';
@@ -196,7 +198,7 @@ export class App implements OnInit {
     if (!tenant.planName) return 'ไม่มีแพ็กเกจ';
     if (tenant.subscriptionStatus === 'Cancelled') return `${tenant.planName} · ยกเลิกแล้ว`;
     return tenant.subscriptionEndsAt
-      ? `${tenant.planName} · ถึง ${bangkokDate(tenant.subscriptionEndsAt)}`
+      ? `${tenant.planName} · ถึง ${bangkokEndDate(tenant.subscriptionEndsAt)}`
       : `${tenant.planName} · ไม่มีวันหมดอายุ`;
   }
 
@@ -213,7 +215,7 @@ export class App implements OnInit {
         ownerPassword: this.tenantForm.ownerPassword,
         planId: this.tenantForm.planId,
         startsAt: bangkokMidnight(this.tenantForm.startsAt),
-        endsAt: this.tenantForm.endsAt ? bangkokMidnight(this.tenantForm.endsAt) : null,
+        endsAt: this.tenantForm.endsAt ? bangkokEndOfDay(this.tenantForm.endsAt) : null,
       });
       this.tenantForm = this.emptyTenantForm();
       this.tenants = await this.api.tenants();
@@ -459,6 +461,7 @@ export class App implements OnInit {
   protected async selectSubscriptionTenant(): Promise<void> {
     // Never leave the previous tenant's plan in the form: saving it would assign it to this tenant.
     this.subscriptionLoadedFor = '';
+    this.loadedSubscriptionDates = null;
     this.resetSubscriptionForm();
     const tenantId = this.subscriptionTenantId;
     if (!tenantId) return;
@@ -470,9 +473,10 @@ export class App implements OnInit {
         this.subscriptionForm = {
           planId: subscription.planId,
           startsAt: bangkokDate(subscription.startsAt),
-          endsAt: subscription.endsAt ? bangkokDate(subscription.endsAt) : '',
+          endsAt: subscription.endsAt ? bangkokEndDate(subscription.endsAt) : '',
           status: subscription.status,
         };
+        this.loadedSubscriptionDates = { ...this.subscriptionForm, startsAtInstant: subscription.startsAt, endsAtInstant: subscription.endsAt };
       } catch (error) {
         if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
         if (this.subscriptionTenantId !== tenantId) return;
@@ -483,11 +487,15 @@ export class App implements OnInit {
 
   protected async saveSubscription(): Promise<void> {
     if (!this.subscriptionTenantId || this.subscriptionLoadedFor !== this.subscriptionTenantId) return;
+    const loaded = this.loadedSubscriptionDates;
     await this.run(async () => {
       await this.api.assignSubscription(this.subscriptionTenantId, {
         planId: this.subscriptionForm.planId,
-        startsAt: bangkokMidnight(this.subscriptionForm.startsAt),
-        endsAt: this.subscriptionForm.endsAt ? bangkokMidnight(this.subscriptionForm.endsAt) : null,
+        // An untouched date keeps its exact instant: a trial ending at 13:23 must not be cut back to midnight.
+        startsAt: this.subscriptionForm.startsAt === loaded?.startsAt ? loaded.startsAtInstant : bangkokMidnight(this.subscriptionForm.startsAt),
+        endsAt: !this.subscriptionForm.endsAt ? null
+          : this.subscriptionForm.endsAt === loaded?.endsAt && loaded.endsAtInstant ? loaded.endsAtInstant
+            : bangkokEndOfDay(this.subscriptionForm.endsAt),
         status: this.subscriptionForm.status,
       });
     });
@@ -572,4 +580,16 @@ function bangkokMidnight(date: string): string {
 
 function bangkokDate(instant: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(instant));
+}
+
+/** An end date is inclusive: the shop can use the whole day, so access ends at the following midnight. */
+function bangkokEndOfDay(date: string): string {
+  const end = new Date(`${date}T00:00:00${BANGKOK_OFFSET}`);
+  end.setTime(end.getTime() + 24 * 60 * 60 * 1000);
+  return end.toISOString();
+}
+
+/** The last day an end instant still allows use: midnight belongs to the previous day. */
+function bangkokEndDate(instant: string): string {
+  return bangkokDate(new Date(new Date(instant).getTime() - 1).toISOString());
 }
