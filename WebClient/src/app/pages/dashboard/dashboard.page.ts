@@ -20,7 +20,7 @@ import { WorkspaceStore } from '../../core/workspace.store';
 })
 export class DashboardPage implements OnInit {
   protected readonly iconPaths = ICON_PATHS;
-  protected readonly timeLabel = timeLabel;
+  protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
   protected readonly statusLabel = statusLabel;
   protected demoSeedMessage = '';
   /** Sales on the selected date for the dashboard's branch filter; revenue comes from these, not from bookings. */
@@ -95,7 +95,7 @@ export class DashboardPage implements OnInit {
   }
 
   private async loadSales(): Promise<void> {
-    const { from, to } = dayRange(this.store.selectedDate);
+    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
     const branchId = this.store.dashboardBranchId === 'all' ? undefined : this.store.dashboardBranchId;
     await this.store.run(async () => {
       this.sales = await this.api.sales(from, to, branchId);

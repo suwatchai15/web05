@@ -17,7 +17,7 @@ import { WorkspaceStore } from '../../core/workspace.store';
   templateUrl: './appointments.page.html',
 })
 export class AppointmentsPage implements OnInit {
-  protected readonly timeLabel = timeLabel;
+  protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
   protected readonly statusLabel = statusLabel;
   protected editingAppointmentId = '';
   protected appointmentDialogOpen = false;
@@ -70,7 +70,7 @@ export class AppointmentsPage implements OnInit {
 
   protected async createAppointment(): Promise<void> {
     await this.store.run(async () => {
-      const request = appointmentRequest(this.appointmentForm);
+      const request = appointmentRequest(this.appointmentForm, this.store.timeZoneOf(this.appointmentForm.branchId));
       if (this.editingAppointmentId) await this.api.updateAppointment(this.editingAppointmentId, request);
       else await this.api.createAppointment(request);
       const { date, time } = this.appointmentForm;
@@ -85,7 +85,7 @@ export class AppointmentsPage implements OnInit {
   protected editAppointment(appointment: Appointment): void {
     this.store.errorMessage = '';
     this.editingAppointmentId = appointment.id;
-    this.appointmentForm = appointmentFormFrom(appointment);
+    this.appointmentForm = appointmentFormFrom(appointment, this.store.timeZoneOf(appointment.branchId));
     this.store.selectedDate = this.appointmentForm.date;
     this.appointmentDialogOpen = true;
   }

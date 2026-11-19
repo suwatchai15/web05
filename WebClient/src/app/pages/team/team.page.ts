@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { localDateValue } from '../../core/format';
+import { todayValue } from '../../core/format';
 import { ICON_PATHS } from '../../core/icons';
 import { MassageApi } from '../../core/massage-api';
 import { Room, StaffMember, StaffScheduleDay, StaffScheduleException, WorkShift } from '../../core/models';
@@ -33,13 +33,15 @@ export class TeamPage implements OnInit {
   protected scheduleStaffId = '';
   protected scheduleDays: StaffScheduleDay[] = emptyWeek();
   protected scheduleExceptions: StaffScheduleException[] = [];
-  protected exceptionForm = { date: localDateValue(new Date()), isDayOff: true, startTime: '09:00', endTime: '18:00' };
+  protected exceptionForm = { date: '', isDayOff: true, startTime: '09:00', endTime: '18:00' };
 
   constructor(
     protected readonly store: WorkspaceStore,
     private readonly api: MassageApi,
     private readonly destroyRef: DestroyRef,
-  ) {}
+  ) {
+    this.exceptionForm.date = todayValue(store.timeZone);
+  }
 
   ngOnInit(): void {
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.clearSchedule());

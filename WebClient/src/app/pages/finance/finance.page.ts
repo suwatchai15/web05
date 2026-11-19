@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { dayRange, paymentMethodLabel } from '../../core/format';
+import { dateTimeLabel, dayRange, paymentMethodLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import {
   FinancialDocument,
@@ -247,11 +247,9 @@ export class FinancePage implements OnInit {
     return this.typeOptions.find((option) => option.value === type)?.label ?? type;
   }
 
-  protected dateTimeLabel(value: string): string {
-    return new Intl.DateTimeFormat('th-TH', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(value));
+  /** Shown in the issuing branch's time zone, matching the date printed on the document. */
+  protected dateTimeLabel(value: string, branchId: string): string {
+    return dateTimeLabel(value, this.store.timeZoneOf(branchId));
   }
 
   protected branchName(branchId: string): string {
@@ -259,8 +257,8 @@ export class FinancePage implements OnInit {
   }
 
   private requestDocuments(): Promise<FinancialDocument[]> {
-    const { from } = dayRange(this.fromDate);
-    const { to } = dayRange(this.toDate);
+    const { from } = dayRange(this.fromDate, this.store.timeZone);
+    const { to } = dayRange(this.toDate, this.store.timeZone);
     return this.api.financialDocuments(from, to, {
       branchId: this.store.selectedBranchId || undefined,
       type: this.typeFilter ?? undefined,

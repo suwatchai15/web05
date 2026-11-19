@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
-import { dayRange, localDateValue } from './format';
+import { dayRange, defaultTimeZone, localDateValue, todayValue } from './format';
 import { MassageApi } from './massage-api';
 import { Appointment, Branch, Customer, DemoDataStatus, MassageService, Room, StaffMember } from './models';
 import { PosSession } from './pos-session';
@@ -37,7 +37,7 @@ export class WorkspaceStore {
   currentUserRole = '';
   subscriptionEndsAt: string | null = null;
   isTrial = false;
-  selectedDate = localDateValue(new Date());
+  selectedDate = todayValue(defaultTimeZone);
   branches: Branch[] = [];
   services: MassageService[] = [];
   staff: StaffMember[] = [];
@@ -94,13 +94,27 @@ export class WorkspaceStore {
     return this.branches.find((branch) => branch.id === this.selectedBranchId)?.name ?? 'เลือกสาขา';
   }
 
+  /** Time zone of the selected branch: dates, day ranges and clock times follow the branch, not the browser. */
+  get timeZone(): string {
+    return this.timeZoneOf(this.selectedBranchId);
+  }
+
+  timeZoneOf(branchId: string): string {
+    return this.branches.find((branch) => branch.id === branchId)?.timeZone || defaultTimeZone;
+  }
+
+  /** Keeps "today" meaning today at the branch when the branch (and possibly its time zone) changes. */
+  private followBranchToday(previousTimeZone: string): void {
+    if (this.selectedDate === todayValue(previousTimeZone)) this.selectedDate = todayValue(this.timeZone);
+  }
+
   get activeBranches(): Branch[] {
     return this.branches.filter((branch) => branch.isActive);
   }
 
   get selectedAppointments(): Appointment[] {
     return this.appointments.filter((appointment) =>
-      localDateValue(new Date(appointment.startsAt)) === this.selectedDate
+      localDateValue(new Date(appointment.startsAt), this.timeZone) === this.selectedDate
       && (this.activeSection === 'overview'
         ? this.matchesDashboardBranch(appointment.branchId)
         : appointment.branchId === this.selectedBranchId),
@@ -215,7 +229,9 @@ export class WorkspaceStore {
     const branch = this.branches.find((item) => item.id === this.pendingBranchId && item.isActive);
     if (!branch) return;
     const changed = branch.id !== this.selectedBranchId;
+    const previousTimeZone = this.timeZone;
     this.selectedBranchId = branch.id;
+    this.followBranchToday(previousTimeZone);
     sessionStorage.setItem(branchStorageKey, branch.id);
     this.branchDialogOpen = false;
     this.branchSelectionRequired = false;
@@ -244,7 +260,7 @@ export class WorkspaceStore {
   /** Reloads `appointments` for `selectedDate`; for use inside a `run` block. */
   async reloadAppointments(): Promise<void> {
     const key = this.currentAppointmentsKey();
-    const { from, to } = dayRange(this.selectedDate);
+    const { from, to } = dayRange(this.selectedDate, this.timeZone);
     this.appointments = await this.api.appointments(from, to, this.appointmentBranchFilter());
     this.appointmentsKey = key;
   }
@@ -291,7 +307,9 @@ export class WorkspaceStore {
     const hasSavedBranch = activeBranches.some((branch) => branch.id === savedBranchId);
     const branchId = hasSavedBranch ? savedBranchId! : activeBranches[0]?.id ?? '';
     const changed = this.workspaceLoaded && branchId !== this.selectedBranchId;
+    const previousTimeZone = this.workspaceLoaded ? this.timeZone : defaultTimeZone;
     this.selectedBranchId = branchId;
+    this.followBranchToday(previousTimeZone);
     this.pendingBranchId = branchId;
     this.branchSelectionRequired = activeBranches.length > 1 && !hasSavedBranch;
     this.branchDialogOpen = this.branchSelectionRequired;

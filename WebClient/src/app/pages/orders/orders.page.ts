@@ -24,7 +24,7 @@ import { WorkspaceStore } from '../../core/workspace.store';
   templateUrl: './orders.page.html',
 })
 export class OrdersPage implements OnInit {
-  protected readonly timeLabel = timeLabel;
+  protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
   protected readonly paymentMethodLabel = paymentMethodLabel;
   protected orderSales: Sale[] = [];
   protected voidTarget: Sale | null = null;
@@ -85,7 +85,7 @@ export class OrdersPage implements OnInit {
   }
 
   private async loadOrders(alongside?: () => Promise<void>): Promise<void> {
-    const { from, to } = dayRange(this.store.selectedDate);
+    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
     await this.store.run(async () => {
       const [sales] = await Promise.all([this.api.sales(from, to, this.store.selectedBranchId), alongside?.()]);
       this.orderSales = sales;

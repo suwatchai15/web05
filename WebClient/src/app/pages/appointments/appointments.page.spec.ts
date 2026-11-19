@@ -41,7 +41,7 @@ describe('AppointmentsPage', () => {
     vi.spyOn(store, 'loadAppointmentsOnEnter').mockResolvedValue();
     store.activeSection = 'appointments';
     store.selectedBranchId = 'branch-1';
-    store.selectedDate = localDateValue(new Date(appointment.startsAt));
+    store.selectedDate = localDateValue(new Date(appointment.startsAt), store.timeZone);
     store.branches = [{ id: 'branch-1', name: 'สาขาหลัก', address: null, timeZone: 'Asia/Bangkok', isActive: true }];
     store.services = [{ id: 'service-1', name: 'นวดไทย', durationMinutes: 60, price: 500, isActive: true }];
     store.staff = [{ id: 'staff-1', branchId: 'branch-1', name: 'พนักงานหนึ่ง', email: null, isActive: true }];
@@ -68,7 +68,7 @@ describe('AppointmentsPage', () => {
 
     expect(root.querySelector('[role="dialog"] h2')?.textContent).toContain('แก้ไขนัดหมาย');
     expect(root.querySelector<HTMLInputElement>('input[name="appointmentDate"]')?.value)
-      .toBe(appointmentFormFrom(appointment).date);
+      .toBe(appointmentFormFrom(appointment, 'Asia/Bangkok').date);
   });
 
   it('opens the add modal from the page action', () => {

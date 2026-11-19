@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { AppointmentForm, appointmentFormFrom, appointmentRequest, defaultAppointmentForm } from '../../core/appointment-form';
-import { dateLabel, dayRange, localDateValue, statusLabel, timeLabel } from '../../core/format';
+import { addDays, dateLabel, dayRange, localDateValue, minutesOfDay, statusLabel, timeLabel, todayValue, zonedDateTime } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, Room, StaffMember } from '../../core/models';
 import { PosSession } from '../../core/pos-session';
@@ -32,7 +32,7 @@ type RangeSelection = { resourceId: string; anchor: number; start: number; durat
   templateUrl: './booking.page.html',
 })
 export class BookingPage implements OnInit {
-  protected readonly timeLabel = timeLabel;
+  protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
   /** Labels on every half-hour boundary, 09:00 through 22:00. */
   protected readonly bookingTimeSlots = Array.from({ length: slotCount + 1 }, (_, index) => minutesLabel(openingMinutes + index * slotMinutes));
   protected readonly gridSlots = Array.from({ length: slotCount }, (_, index) => index);
@@ -80,7 +80,7 @@ export class BookingPage implements OnInit {
   }
 
   protected get bookingWeekdayLabel(): string {
-    return new Intl.DateTimeFormat('th-TH', { weekday: 'long' }).format(new Date(`${this.store.selectedDate}T12:00:00`));
+    return dateLabel(this.store.selectedDate, { weekday: 'long' });
   }
 
   protected get activeStaff(): StaffMember[] {
@@ -112,8 +112,8 @@ export class BookingPage implements OnInit {
   /** Position of the current time, only when viewing today within opening hours. */
   protected get nowLine(): { left: number; label: string } | null {
     const now = new Date(this.now);
-    if (localDateValue(now) !== this.store.selectedDate) return null;
-    const minutes = now.getHours() * 60 + now.getMinutes();
+    if (localDateValue(now, this.store.timeZone) !== this.store.selectedDate) return null;
+    const minutes = minutesOfDay(now, this.store.timeZone);
     if (minutes < openingMinutes || minutes > closingMinutes) return null;
     return { left: this.minutesPercent(minutes - openingMinutes), label: minutesLabel(minutes) };
   }
@@ -174,13 +174,11 @@ export class BookingPage implements OnInit {
   }
 
   protected goToBookingToday(): void {
-    void this.setBookingDate(localDateValue(new Date()));
+    void this.setBookingDate(todayValue(this.store.timeZone));
   }
 
   protected async moveBookingDay(offset: number): Promise<void> {
-    const date = new Date(`${this.store.selectedDate}T12:00:00`);
-    date.setDate(date.getDate() + offset);
-    await this.setBookingDate(localDateValue(date));
+    await this.setBookingDate(addDays(this.store.selectedDate, offset));
   }
 
   protected newBooking(): void {
@@ -191,7 +189,7 @@ export class BookingPage implements OnInit {
 
   protected editBooking(appointment: Appointment): void {
     this.editingAppointmentId = appointment.id;
-    this.appointmentForm = appointmentFormFrom(appointment);
+    this.appointmentForm = appointmentFormFrom(appointment, this.store.timeZoneOf(appointment.branchId));
     this.bookingDialogOpen = true;
   }
 
@@ -202,7 +200,7 @@ export class BookingPage implements OnInit {
 
   protected async createAppointment(): Promise<void> {
     await this.store.run(async () => {
-      const request = appointmentRequest(this.appointmentForm);
+      const request = appointmentRequest(this.appointmentForm, this.store.timeZoneOf(this.appointmentForm.branchId));
       if (this.editingAppointmentId) await this.api.updateAppointment(this.editingAppointmentId, request);
       else await this.api.createAppointment(request);
       this.editingAppointmentId = '';
@@ -290,8 +288,8 @@ export class BookingPage implements OnInit {
     const durationMinutes = Math.round((new Date(appointment.endsAt).getTime() - originalStart.getTime()) / 60_000);
     const movedSlots = Math.round(((event.clientX - this.bookingDragStartX) / row.getBoundingClientRect().width) * slotCount);
     const startMinutes = Math.max(openingMinutes, Math.min(closingMinutes - durationMinutes,
-      originalStart.getHours() * 60 + originalStart.getMinutes() + movedSlots * slotMinutes));
-    const start = new Date(`${this.store.selectedDate}T${minutesLabel(startMinutes)}:00`);
+      minutesOfDay(originalStart, this.store.timeZone) + movedSlots * slotMinutes));
+    const start = zonedDateTime(this.store.selectedDate, minutesLabel(startMinutes), this.store.timeZone);
     const destinationStaff = this.store.activeStaffIn(this.store.selectedBranchId).find((member) => member.id === resourceId);
     if (!destinationStaff || (destinationStaff.id === appointment.staffId && start.getTime() === originalStart.getTime())) return;
 
@@ -330,7 +328,7 @@ export class BookingPage implements OnInit {
       this.store.errorMessage = 'ไม่พบบริการที่เปิดใช้งานสำหรับนัดหมายนี้';
       return;
     }
-    this.store.selectedDate = localDateValue(new Date(appointment.startsAt));
+    this.store.selectedDate = localDateValue(new Date(appointment.startsAt), this.store.timeZoneOf(appointment.branchId));
     this.pos.startCheckout(appointment, service);
     void this.router.navigateByUrl('/pos');
   }
@@ -342,17 +340,18 @@ export class BookingPage implements OnInit {
   }
 
   private async reloadBookingAppointments(): Promise<void> {
-    const { from, to } = dayRange(this.store.selectedDate);
+    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
     this.bookingAppointments = await this.api.appointments(from, to, this.store.selectedBranchId);
   }
 
   private timeline(): { sorted: Appointment[]; byStaff: Map<string, Appointment[]> } {
     const source = this.bookingAppointments;
-    const date = this.store.selectedDate;
+    // The time zone is part of the date key: the same day covers different instants in another branch's zone.
+    const date = `${this.store.selectedDate}|${this.store.timeZone}`;
     if (this.timelineCache?.source === source && this.timelineCache.date === date) return this.timelineCache;
     const sorted = source
       .map((appointment) => ({ appointment, start: new Date(appointment.startsAt) }))
-      .filter(({ start }) => localDateValue(start) === date)
+      .filter(({ start }) => localDateValue(start, this.store.timeZone) === this.store.selectedDate)
       .sort((first, second) => first.start.getTime() - second.start.getTime())
       .map(({ appointment }) => appointment);
     const byStaff = new Map<string, Appointment[]>();
@@ -373,8 +372,8 @@ export class BookingPage implements OnInit {
     const end = new Date(appointment.endsAt);
     const clip = (minutes: number) => Math.max(openingMinutes, Math.min(closingMinutes, minutes));
     return {
-      start: clip(start.getHours() * 60 + start.getMinutes()),
-      end: clip(end.getHours() * 60 + end.getMinutes()),
+      start: clip(minutesOfDay(start, this.store.timeZone)),
+      end: clip(minutesOfDay(end, this.store.timeZone)),
     };
   }
 

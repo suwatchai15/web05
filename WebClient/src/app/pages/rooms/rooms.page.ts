@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { dayRange, localDateValue, timeLabel } from '../../core/format';
+import { dayRange, timeLabel, todayValue } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, Room } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
@@ -98,14 +98,14 @@ export class RoomsPage implements OnInit {
   protected roomTimeRemaining(appointment: Appointment): string {
     const now = Date.now();
     const startsAt = new Date(appointment.startsAt).getTime();
-    if (startsAt > now) return `${timeLabel(appointment.startsAt)} น.`;
+    if (startsAt > now) return `${timeLabel(appointment.startsAt, this.store.timeZone)} น.`;
     const minutes = Math.max(0, Math.ceil((new Date(appointment.endsAt).getTime() - now) / 60_000));
     if (minutes < 1) return 'ใกล้เสร็จ';
     return `เหลือ ${minutes} นาที`;
   }
 
   protected async loadRoomBoardAppointments(): Promise<void> {
-    const { from, to } = dayRange(localDateValue(new Date()));
+    const { from, to } = dayRange(todayValue(this.store.timeZone), this.store.timeZone);
     await this.store.run(async () => {
       this.roomAppointments = await this.api.appointments(from, to, this.store.selectedBranchId);
     });

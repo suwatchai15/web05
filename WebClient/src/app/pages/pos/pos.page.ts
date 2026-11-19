@@ -1,10 +1,10 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { paymentMethodLabel, timeLabel } from '../../core/format';
+import { dateTimeLabel, paymentMethodLabel, timeLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import {
   CustomerMembership,
@@ -21,14 +21,16 @@ type PosCategory = 'all' | 'thai' | 'aroma' | 'spa' | 'package';
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DatePipe, DecimalPipe, FormsModule, NgSelectModule],
+  imports: [DecimalPipe, FormsModule, NgSelectModule],
   selector: 'app-pos-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
   templateUrl: './pos.page.html',
 })
 export class PosPage implements OnInit {
-  protected readonly timeLabel = timeLabel;
+  protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
+  protected readonly saleDateLabel = (value: string) =>
+    dateTimeLabel(value, this.store.timeZone, { day: '2-digit', month: '2-digit', year: 'numeric', calendar: 'gregory' });
   protected readonly paymentMethodLabel = paymentMethodLabel;
   protected readonly posCategories: { id: PosCategory; label: string }[] = [
     { id: 'all', label: 'ทั้งหมด' },

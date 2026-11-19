@@ -167,7 +167,7 @@
           </div>
           <div class="receipt-meta">
             <span>เลขที่ {{ sale.receipt?.documentNumber ?? sale.saleNumber }}</span>
-            <span>{{ timeLabel(sale.createdAt) }} · {{ sale.createdAt | date:'dd/MM/yyyy' }}</span>
+            <span>{{ timeLabel(sale.createdAt) }} · {{ saleDateLabel(sale.createdAt) }}</span>
           </div>
           @if (sale.customerId) {
             <div class="receipt-buyer"><span>ผู้ซื้อ</span><strong>{{ store.customerName(sale.customerId) }}</strong></div>

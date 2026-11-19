@@ -65,6 +65,7 @@ export class App implements OnInit {
       month: 'long',
       weekday: 'long',
       year: 'numeric',
+      timeZone: this.store.timeZone,
     }).format(new Date());
   }
 
