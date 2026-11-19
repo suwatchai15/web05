@@ -12,7 +12,7 @@ namespace MassagePlatform.WebApi.Controllers;
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Tenancy.TenantScope tenantScope,
-    TokenService tokens) : ControllerBase
+    TokenService tokens, PlatformDbContext platformDb) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -28,13 +28,24 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
 
     [HttpGet("me")]
     [Authorize]
-    public ActionResult<UserResponse> Me() => Ok(new UserResponse(
-        User.FindFirstValue(ClaimTypes.NameIdentifier)!,
-        User.FindFirstValue(ClaimTypes.Email)!,
-        User.FindFirstValue(ClaimTypes.Role)!,
-        User.FindFirstValue("full_name"),
-        User.FindFirstValue("phone_number")));
+    public async Task<ActionResult<UserResponse>> Me(CancellationToken cancellationToken)
+    {
+        // Lets the shop app warn before the trial/plan ends instead of cutting users off mid-sale.
+        var subscription = await platformDb.Subscriptions.AsNoTracking()
+            .Where(x => x.TenantId == tenantScope.TenantId)
+            .Select(x => new { x.EndsAt, x.PlanId })
+            .SingleOrDefaultAsync(cancellationToken);
+        return Ok(new UserResponse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+            User.FindFirstValue(ClaimTypes.Email)!,
+            User.FindFirstValue(ClaimTypes.Role)!,
+            User.FindFirstValue("full_name"),
+            User.FindFirstValue("phone_number"),
+            subscription?.EndsAt,
+            subscription?.PlanId == PlatformDbContext.TrialPlanId));
+    }
 }
 
 public sealed record TenantLoginRequest([Required, EmailAddress] string Email, [Required] string Password);
-public sealed record UserResponse(string Id, string Email, string Role, string? FullName, string? PhoneNumber);
+public sealed record UserResponse(string Id, string Email, string Role, string? FullName, string? PhoneNumber,
+    DateTimeOffset? SubscriptionEndsAt = null, bool IsTrial = false);

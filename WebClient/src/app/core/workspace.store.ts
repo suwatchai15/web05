@@ -9,6 +9,10 @@ import { PosSession } from './pos-session';
 export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'finance' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users' | 'tax-settings';
 
 const branchStorageKey = 'massage.branchId';
+/** Sections whose API is Owner/Manager-only; Staff never see their menu items or pages. */
+export const manageOnlySections: ReadonlySet<Section> = new Set<Section>(['finance', 'users', 'tax-settings']);
+/** Start warning this many days before the trial or plan ends. */
+const subscriptionWarningDays = 3;
 const sessionEndedMessage = 'เซสชันหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่';
 /** Server error codes that mean the current session can no longer be used. */
 const sessionEndingCodes = new Set(['subscription_inactive', 'user_access_changed', 'tenant_unavailable']);
@@ -31,6 +35,8 @@ export class WorkspaceStore {
   phoneNumber = '';
   currentUserId = '';
   currentUserRole = '';
+  subscriptionEndsAt: string | null = null;
+  isTrial = false;
   selectedDate = localDateValue(new Date());
   branches: Branch[] = [];
   services: MassageService[] = [];
@@ -65,6 +71,23 @@ export class WorkspaceStore {
 
   get canManage(): boolean {
     return this.currentUserRole === 'Owner' || this.currentUserRole === 'Manager';
+  }
+
+  canView(section: Section): boolean {
+    return this.canManage || !manageOnlySections.has(section);
+  }
+
+  /** Thai warning shown while the trial/plan is about to end, so the shop isn't cut off mid-sale. */
+  subscriptionWarning(now = new Date()): string {
+    if (!this.subscriptionEndsAt) return '';
+    const endsAt = new Date(this.subscriptionEndsAt);
+    const msLeft = endsAt.getTime() - now.getTime();
+    if (msLeft <= 0 || msLeft > subscriptionWarningDays * 24 * 60 * 60 * 1000) return '';
+    const what = this.isTrial ? 'ช่วงทดลองใช้' : 'แพ็กเกจของร้าน';
+    const when = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(endsAt);
+    const hoursLeft = Math.ceil(msLeft / (60 * 60 * 1000));
+    const remaining = hoursLeft <= 24 ? `อีก ${hoursLeft} ชั่วโมง` : `อีก ${Math.ceil(hoursLeft / 24)} วัน`;
+    return `${what}จะหมดใน${remaining} (${when}) หลังจากนั้นจะใช้งานระบบไม่ได้ กรุณาติดต่อผู้ดูแลแพลตฟอร์มเพื่อต่ออายุ`;
   }
 
   get currentBranchName(): string {
@@ -166,6 +189,8 @@ export class WorkspaceStore {
     this.phoneNumber = '';
     this.currentUserId = '';
     this.currentUserRole = '';
+    this.subscriptionEndsAt = null;
+    this.isTrial = false;
     this.demoDataStatus = null;
     this.branches = [];
     this.services = [];
@@ -321,6 +346,8 @@ export class WorkspaceStore {
     this.phoneNumber = user.phoneNumber ?? '';
     this.currentUserId = user.id;
     this.currentUserRole = user.role;
+    this.subscriptionEndsAt = user.subscriptionEndsAt ?? null;
+    this.isTrial = user.isTrial ?? false;
     this.isAuthenticated = true;
     this.notifyView();
   }

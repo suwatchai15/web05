@@ -44,7 +44,7 @@
       <p class="nav-heading">จัดการร้าน</p>
       <nav class="main-nav" aria-label="เมนูหลัก">
         @for (section of sections; track section.id) {
-        @if ((section.id !== 'users' && section.id !== 'tax-settings' && section.id !== 'finance') || store.canManage) {
+        @if (store.canView(section.id)) {
         <button type="button" class="nav-item" [class.active]="store.activeSection === section.id" [attr.aria-label]="section.label" [title]="section.label" (click)="selectSection(section.id)">
           <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             @for (path of iconPaths[section.icon]; track $index) { <path [attr.d]="path" /> }
@@ -73,8 +73,15 @@
       </header>
 
       <div class="page">
+        @if (store.subscriptionWarning(); as warning) { <div class="subscription-warning" role="status">{{ warning }}</div> }
         @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
-        @if (store.workspaceLoaded) {
+        @if (store.workspaceLoaded && !store.canView(store.activeSection)) {
+          <!-- Not rendering the outlet keeps a Staff user who typed the URL from loading the page and its API calls. -->
+          <div class="workspace-retry">
+            <p>หน้านี้สำหรับเจ้าของร้านและผู้จัดการเท่านั้น</p>
+            <button class="primary-button" type="button" (click)="selectSection('overview')">กลับหน้าภาพรวม</button>
+          </div>
+        } @else if (store.workspaceLoaded) {
           <router-outlet />
         } @else if (!store.busy) {
           <div class="workspace-retry">

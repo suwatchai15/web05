@@ -55,9 +55,9 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
         var appointment = await db.Appointments.FindAsync([id], ct);
         if (appointment is null) return NotFound();
         if (appointment.Status == "Cancelled" || appointment.Status == "Completed")
-            return Conflict(new { error = "Completed or cancelled appointments cannot be rescheduled." });
+            return Conflict(new { error = "คิวนัดที่เสร็จสิ้นหรือยกเลิกแล้วเลื่อนเวลาไม่ได้" });
         if (appointment.PaidSaleId.HasValue)
-            return Conflict(new { error = "Paid appointments cannot be rescheduled." });
+            return Conflict(new { error = "คิวนัดที่ชำระเงินแล้วเลื่อนเวลาไม่ได้" });
         var validation = await ValidateAsync(request, ct);
         if (validation is not null) return BadRequest(new { error = validation });
         var service = await db.Services.SingleAsync(x => x.Id == request.ServiceId, ct);
@@ -72,15 +72,15 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
     public async Task<IActionResult> SetStatus(Guid id, AppointmentStatusRequest request, CancellationToken ct)
     {
         if (request.Status is not ("InProgress" or "Completed" or "Cancelled"))
-            return BadRequest(new { error = "Status must be InProgress, Completed, or Cancelled." });
+            return BadRequest(new { error = "สถานะต้องเป็นกำลังให้บริการ เสร็จสิ้น หรือยกเลิก" });
         var appointment = await db.Appointments.FindAsync([id], ct);
         if (appointment is null) return NotFound();
         if (appointment.Status is "Completed" or "Cancelled")
-            return Conflict(new { error = "Completed or cancelled appointments are final." });
+            return Conflict(new { error = "คิวนัดที่เสร็จสิ้นหรือยกเลิกแล้วเปลี่ยนสถานะไม่ได้" });
         if (appointment.PaidSaleId.HasValue && request.Status != "Completed")
-            return Conflict(new { error = "Paid appointments can only be completed." });
+            return Conflict(new { error = "คิวนัดที่ชำระเงินแล้วเปลี่ยนสถานะได้เป็นเสร็จสิ้นเท่านั้น" });
         if (request.Status == "InProgress" && appointment.Status != "Scheduled")
-            return Conflict(new { error = "Only scheduled appointments can be started." });
+            return Conflict(new { error = "เริ่มให้บริการได้เฉพาะคิวนัดที่ยังไม่เริ่มเท่านั้น" });
         appointment.Status = request.Status;
         await db.SaveChangesAsync(ct);
         return Ok(appointment);
@@ -89,14 +89,14 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
     private async Task<string?> ValidateAsync(AppointmentRequest request, CancellationToken ct)
     {
         if (request.StartsAt.Offset != TimeSpan.Zero)
-            return "StartsAt must be an ISO-8601 UTC timestamp (Z).";
+            return "เวลาเริ่มต้องเป็นเวลา UTC รูปแบบ ISO-8601 (ลงท้ายด้วย Z)";
         var service = await db.Services.SingleOrDefaultAsync(x => x.Id == request.ServiceId && x.IsActive, ct);
-        if (service is null) return "Active service not found.";
-        if (!await db.Staff.AnyAsync(x => x.Id == request.StaffId && x.BranchId == request.BranchId && x.IsActive, ct)) return "Active staff member for the selected branch not found.";
-        if (!await db.Rooms.AnyAsync(x => x.Id == request.RoomId && x.BranchId == request.BranchId && x.IsActive, ct)) return "Active room for the selected branch not found.";
+        if (service is null) return "ไม่พบบริการนี้ หรือบริการถูกปิดใช้งาน";
+        if (!await db.Staff.AnyAsync(x => x.Id == request.StaffId && x.BranchId == request.BranchId && x.IsActive, ct)) return "ไม่พบหมอนวดนี้ในสาขาที่เลือก หรือหมอนวดถูกปิดใช้งาน";
+        if (!await db.Rooms.AnyAsync(x => x.Id == request.RoomId && x.BranchId == request.BranchId && x.IsActive, ct)) return "ไม่พบห้องนี้ในสาขาที่เลือก หรือห้องถูกปิดใช้งาน";
         var branch = await db.Branches.SingleOrDefaultAsync(x => x.Id == request.BranchId && x.IsActive, ct);
-        if (branch is null) return "Active branch not found.";
-        if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId, ct)) return "Customer not found.";
+        if (branch is null) return "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน";
+        if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId, ct)) return "ไม่พบลูกค้า";
 
         TimeZoneInfo timeZone;
         try
@@ -105,11 +105,11 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
         }
         catch (TimeZoneNotFoundException)
         {
-            return $"Branch time zone '{branch.TimeZone}' is invalid or unsupported.";
+            return $"เขตเวลาของสาขา '{branch.TimeZone}' ไม่ถูกต้องหรือระบบไม่รองรับ";
         }
         catch (InvalidTimeZoneException)
         {
-            return $"Branch time zone '{branch.TimeZone}' has invalid time-zone data.";
+            return $"ข้อมูลเขตเวลาของสาขา '{branch.TimeZone}' ไม่ถูกต้อง";
         }
 
         var endsAt = request.StartsAt.AddMinutes(service.DurationMinutes);
@@ -118,7 +118,7 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
         var exception = await db.StaffScheduleExceptions.AsNoTracking().Include(x => x.Shifts)
             .SingleOrDefaultAsync(x => x.StaffId == request.StaffId && x.Date == localDate, ct);
         if (exception?.IsDayOff == true)
-            return "The staff member is not available on this date (day off).";
+            return "หมอนวดหยุดงานในวันนี้";
 
         IReadOnlyList<ScheduleTimeRange> shifts;
         if (exception is not null)
@@ -147,7 +147,7 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation })
         {
-            return Conflict(new { error = "The room or staff member already has an appointment during this time." });
+            return Conflict(new { error = "ห้องหรือหมอนวดมีคิวนัดอื่นในช่วงเวลานี้แล้ว" });
         }
     }
 }

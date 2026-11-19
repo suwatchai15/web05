@@ -30,7 +30,7 @@ public sealed class StaffScheduleRulesTests
     {
         Assert.False(StaffScheduleRules.IsAvailable(
             Utc(9, 0), Utc(10, 0), TimeZoneInfo.Utc, [], out var error));
-        Assert.Contains("working shifts", error);
+        Assert.Contains("กะทำงาน", error);
     }
 
     [Fact]
@@ -57,14 +57,14 @@ public sealed class StaffScheduleRulesTests
             new DateTimeOffset(2026, 1, 2, 0, 30, 0, TimeSpan.Zero),
             TimeZoneInfo.Utc,
             [new ScheduleTimeRange(new TimeOnly(23, 0), new TimeOnly(23, 59))], out var boundaryError));
-        Assert.Contains("same local calendar date", boundaryError);
+        Assert.Contains("ภายในวันเดียวกัน", boundaryError);
 
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
         Assert.False(StaffScheduleRules.IsAvailable(
             new DateTimeOffset(2026, 3, 8, 6, 30, 0, TimeSpan.Zero),
             new DateTimeOffset(2026, 3, 8, 7, 30, 0, TimeSpan.Zero),
             zone, [new ScheduleTimeRange(new TimeOnly(1, 0), new TimeOnly(4, 0))], out var dstError));
-        Assert.Contains("daylight-saving", dstError);
+        Assert.Contains("เวลาออมแสง", dstError);
     }
 
     [Fact]

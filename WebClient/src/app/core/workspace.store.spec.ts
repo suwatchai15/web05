@@ -61,4 +61,30 @@ describe('WorkspaceStore', () => {
     expect(store.isAuthenticated).toBe(false);
     expect(store.errorMessage).toContain('ช่วงทดลองหมดอายุ');
   });
+
+  it('warns only during the last days before the trial ends', () => {
+    const now = new Date('2026-11-19T03:00:00Z');
+    store.isTrial = true;
+    store.subscriptionEndsAt = '2026-11-21T03:00:00Z';
+    expect(store.subscriptionWarning(now)).toContain('ช่วงทดลองใช้จะหมดในอีก 2 วัน');
+
+    store.subscriptionEndsAt = '2026-11-19T08:00:00Z';
+    expect(store.subscriptionWarning(now)).toContain('อีก 5 ชั่วโมง');
+
+    store.subscriptionEndsAt = '2026-12-19T03:00:00Z';
+    expect(store.subscriptionWarning(now)).toBe('');
+
+    store.subscriptionEndsAt = null;
+    expect(store.subscriptionWarning(now)).toBe('');
+  });
+
+  it('keeps Staff out of manager-only sections', () => {
+    store.currentUserRole = 'Staff';
+    expect(store.canView('pos')).toBe(true);
+    expect(store.canView('finance')).toBe(false);
+    expect(store.canView('users')).toBe(false);
+
+    store.currentUserRole = 'Manager';
+    expect(store.canView('finance')).toBe(true);
+  });
 });

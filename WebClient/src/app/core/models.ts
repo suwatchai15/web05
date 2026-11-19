@@ -175,6 +175,9 @@ export interface CurrentUser {
   role: string;
   fullName: string | null;
   phoneNumber: string | null;
+  /** When the shop's trial or plan ends; null when it has no end date or no subscription. */
+  subscriptionEndsAt?: string | null;
+  isTrial?: boolean;
 }
 
 export interface TenantUser {

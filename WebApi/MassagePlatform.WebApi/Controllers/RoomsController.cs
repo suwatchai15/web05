@@ -22,7 +22,7 @@ public sealed class RoomsController(TenantDbContext db) : ControllerBase
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> Create(RoomRequest request, CancellationToken ct)
     {
-        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "Active branch not found." });
+        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
         var room = new Room { BranchId = request.BranchId, Name = request.Name.Trim() };
         db.Rooms.Add(room);
         await db.SaveChangesAsync(ct);
@@ -35,7 +35,7 @@ public sealed class RoomsController(TenantDbContext db) : ControllerBase
     {
         var room = await db.Rooms.FindAsync([id], ct);
         if (room is null) return NotFound();
-        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "Active branch not found." });
+        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
         room.BranchId = request.BranchId; room.Name = request.Name.Trim();
         await db.SaveChangesAsync(ct);
         return Ok(room);

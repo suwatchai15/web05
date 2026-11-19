@@ -23,7 +23,7 @@ public sealed class TenantResolutionMiddleware(
         if (string.IsNullOrWhiteSpace(slug))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { error = "The X-Tenant header is required." });
+            await context.Response.WriteAsJsonAsync(new { error = "กรุณาระบุรหัสร้าน" });
             return;
         }
 
@@ -63,7 +63,7 @@ public sealed class TenantResolutionMiddleware(
             !string.Equals(tokenTenantId, tenant.Id.ToString(), StringComparison.OrdinalIgnoreCase))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { error = "The token does not belong to this tenant." });
+            await context.Response.WriteAsJsonAsync(new { error = "บัญชีนี้ไม่ได้อยู่ในร้านนี้ กรุณาเข้าสู่ระบบใหม่" });
             return;
         }
 

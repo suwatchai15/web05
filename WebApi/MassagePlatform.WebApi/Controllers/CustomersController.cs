@@ -25,7 +25,7 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CustomerRequest request, CancellationToken ct)
     {
-        if (!IsCustomerTypeValid(request.Type)) return BadRequest(new { error = "Invalid customer type." });
+        if (!IsCustomerTypeValid(request.Type)) return BadRequest(new { error = "ประเภทลูกค้าไม่ถูกต้อง" });
         var customer = new Customer { Name = request.Name.Trim(), Email = request.Email?.Trim(), Phone = request.Phone?.Trim(), Notes = request.Notes, Type = request.Type };
         db.Customers.Add(customer);
         await db.SaveChangesAsync(ct);
@@ -37,7 +37,7 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
     {
         var customer = await db.Customers.FindAsync([id], ct);
         if (customer is null) return NotFound();
-        if (!IsCustomerTypeValid(request.Type)) return BadRequest(new { error = "Invalid customer type." });
+        if (!IsCustomerTypeValid(request.Type)) return BadRequest(new { error = "ประเภทลูกค้าไม่ถูกต้อง" });
         customer.Name = request.Name.Trim(); customer.Email = request.Email?.Trim(); customer.Phone = request.Phone?.Trim(); customer.Notes = request.Notes; customer.Type = request.Type;
         await db.SaveChangesAsync(ct);
         return Ok(customer);
@@ -50,7 +50,7 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
         if (customer is null) return NotFound();
         db.Customers.Remove(customer);
         try { await db.SaveChangesAsync(ct); return NoContent(); }
-        catch (DbUpdateException) { return Conflict(new { error = "Customer has appointments or points history." }); }
+        catch (DbUpdateException) { return Conflict(new { error = "ลบลูกค้านี้ไม่ได้ เพราะมีประวัติคิวนัดหรือคะแนนอยู่" }); }
     }
 }
 

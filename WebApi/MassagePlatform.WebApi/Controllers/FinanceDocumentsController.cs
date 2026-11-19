@@ -25,12 +25,12 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         CancellationToken ct)
     {
         if (from.HasValue && to.HasValue && from >= to)
-            return BadRequest(new { error = "'from' must be earlier than 'to'." });
+            return BadRequest(new { error = "วันที่เริ่มต้นต้องอยู่ก่อนวันที่สิ้นสุด" });
         if (!string.IsNullOrWhiteSpace(type) &&
             type is not ("Receipt" or "TaxInvoice" or "ReceiptTaxInvoice"))
-            return BadRequest(new { error = "Document type is not supported." });
+            return BadRequest(new { error = "ไม่รองรับประเภทเอกสารนี้" });
         if (!string.IsNullOrWhiteSpace(status) && status is not ("Issued" or "Cancelled"))
-            return BadRequest(new { error = "Document status is not supported." });
+            return BadRequest(new { error = "ไม่รองรับสถานะเอกสารนี้" });
 
         var query = db.FinancialDocuments.AsNoTracking();
         if (from.HasValue) query = query.Where(x => x.IssuedAt >= from.Value);
@@ -84,7 +84,7 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
             return Conflict(new { error = "บิลนี้ถูกยกเลิกแล้ว ออกเอกสารเพิ่มไม่ได้" });
         if (await db.FinancialDocuments.AnyAsync(x =>
                 x.SaleId == saleId && TaxDocumentTypes.Contains(x.DocumentType) && x.Status == "Issued", ct))
-            return Conflict(new { error = "A tax invoice already exists for this sale. Use the replacement action if needed." });
+            return Conflict(new { error = "บิลนี้มีใบกำกับภาษีแล้ว หากต้องการแก้ไขให้ใช้ “แก้ไข / ออกฉบับแทน”" });
 
         var settings = await db.TaxSettings.AsNoTracking().SingleAsync(x => x.Id == 1, ct);
         var eligibilityError = FinancialDocumentRules.ValidateTaxInvoiceEligibility(sale, settings);
@@ -141,14 +141,14 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         CancellationToken ct)
     {
         if (request.Reason.Trim().Length < 3)
-            return BadRequest(new { error = "Cancellation reason must contain at least three characters." });
+            return BadRequest(new { error = "กรุณาระบุเหตุผลการยกเลิกอย่างน้อย 3 ตัวอักษร" });
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({DocumentLockKey})", ct);
         var document = await db.FinancialDocuments.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (document is null) return NotFound();
         if (document.Status != "Issued")
-            return Conflict(new { error = "Only an issued document can be cancelled." });
+            return Conflict(new { error = "ยกเลิกได้เฉพาะเอกสารที่ยังมีผลอยู่เท่านั้น" });
         if (document.DocumentType is "Receipt" or "ReceiptTaxInvoice")
             return Conflict(new { error = "ยกเลิกใบเสร็จโดยตรงไม่ได้ ให้ยกเลิกบิลที่หน้า Order หรือใช้ “แก้ไข / ออกฉบับแทน”" });
 
@@ -169,7 +169,7 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         CancellationToken ct)
     {
         if (request.Reason.Trim().Length < 3)
-            return BadRequest(new { error = "Reissue reason must contain at least three characters." });
+            return BadRequest(new { error = "กรุณาระบุเหตุผลการออกฉบับแทนอย่างน้อย 3 ตัวอักษร" });
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({DocumentLockKey})", ct);
@@ -177,7 +177,7 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
             .SingleOrDefaultAsync(x => x.Id == id, ct);
         if (source is null) return NotFound();
         if (source.Status != "Issued")
-            return Conflict(new { error = "Only an issued document can be edited or replaced." });
+            return Conflict(new { error = "แก้ไขหรือออกฉบับแทนได้เฉพาะเอกสารที่ยังมีผลอยู่เท่านั้น" });
 
         var sale = await db.Sales.AsNoTracking().Include(x => x.Items)
             .SingleOrDefaultAsync(x => x.Id == source.SaleId, ct);
@@ -205,7 +205,7 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
         }
         else if (buyerType is not ("Individual" or "Juristic") || string.IsNullOrWhiteSpace(buyerName))
         {
-            return BadRequest(new { error = "Buyer name and a valid buyer type are required." });
+            return BadRequest(new { error = "กรุณาระบุชื่อผู้ซื้อและเลือกประเภทผู้ซื้อให้ถูกต้อง" });
         }
 
         var existingDocuments = await db.FinancialDocuments.CountAsync(x =>

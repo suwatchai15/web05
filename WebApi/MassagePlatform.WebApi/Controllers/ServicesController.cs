@@ -42,7 +42,7 @@ public sealed class ServicesController(TenantDbContext db) : ControllerBase
         if (service is null) return NotFound();
         db.Services.Remove(service);
         try { await db.SaveChangesAsync(ct); return NoContent(); }
-        catch (DbUpdateException) { return Conflict(new { error = "Service is in use." }); }
+        catch (DbUpdateException) { return Conflict(new { error = "ลบบริการนี้ไม่ได้ เพราะยังมีข้อมูลที่ใช้บริการนี้อยู่" }); }
     }
 }
 

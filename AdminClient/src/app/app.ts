@@ -134,6 +134,8 @@ export class App implements OnInit {
       view === 'memberships' ||
       view === 'commissionRules';
     if (view === 'servicePricing' || view === 'packages') void this.loadPlans();
+    // Re-read on entry so the list reflects changes made since the view was last open.
+    if (view === 'users') void this.selectUserTenant();
     if (view === 'memberships') void this.selectMembershipTenant();
     if (view === 'commissionRules') void this.selectCommissionTenant();
   }
@@ -408,6 +410,20 @@ export class App implements OnInit {
       this.commissionRules = await this.api.commissionRules(this.selectedCommissionTenantId);
       this.resetCommissionRuleForm();
     });
+  }
+
+  /** A staff filter must belong to the branch filter, so only offer that branch's staff once one is chosen. */
+  protected get commissionStaffOptions(): { id: string; name: string; branchId?: string | null }[] {
+    const branchId = this.commissionRuleForm.branchId;
+    return branchId
+      ? this.commissionOptions.staff.filter((option) => option.branchId === branchId)
+      : this.commissionOptions.staff;
+  }
+
+  protected commissionBranchChanged(): void {
+    if (this.commissionRuleForm.staffId && !this.commissionStaffOptions.some((option) => option.id === this.commissionRuleForm.staffId)) {
+      this.commissionRuleForm.staffId = '';
+    }
   }
 
   protected async deleteCommissionRule(rule: PlatformCommissionRule): Promise<void> {

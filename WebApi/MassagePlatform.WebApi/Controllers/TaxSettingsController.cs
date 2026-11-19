@@ -23,11 +23,11 @@ public sealed class TaxSettingsController(TenantDbContext db) : ControllerBase
     public async Task<ActionResult<TaxSettingsResponse>> Update(TaxSettingsRequest request, CancellationToken ct)
     {
         if (request.VatEnabled && request.VatRate <= 0)
-            return BadRequest(new { error = "VAT rate must be greater than zero when VAT is enabled." });
+            return BadRequest(new { error = "เมื่อเปิดใช้ VAT อัตรา VAT ต้องมากกว่า 0" });
         if (!string.IsNullOrWhiteSpace(request.SellerTaxId) && !Regex.IsMatch(request.SellerTaxId, @"^\d{13}$"))
-            return BadRequest(new { error = "Seller tax ID must contain 13 digits." });
+            return BadRequest(new { error = "เลขประจำตัวผู้เสียภาษีของร้านต้องเป็นตัวเลข 13 หลัก" });
         if (!Regex.IsMatch(request.SellerBranchCode ?? "", @"^\d{5}$"))
-            return BadRequest(new { error = "Seller branch code must contain five digits." });
+            return BadRequest(new { error = "รหัสสาขาของร้านต้องเป็นตัวเลข 5 หลัก" });
 
         var settings = await db.TaxSettings.SingleAsync(x => x.Id == 1, ct);
         settings.VatEnabled = request.VatEnabled;

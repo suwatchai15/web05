@@ -30,11 +30,11 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
     public async Task<IActionResult> Create(CreateTenantUserRequest request, CancellationToken ct)
     {
         if (request.Role is not ("Manager" or "Staff"))
-            return BadRequest(new { error = "Role must be Manager or Staff. Owner accounts are provisioned by the platform." });
+            return BadRequest(new { error = "บทบาทต้องเป็นผู้จัดการหรือพนักงาน (บัญชีเจ้าของร้านสร้างโดยผู้ดูแลแพลตฟอร์ม)" });
         if (request.Role == "Manager" && !User.IsInRole("Owner"))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่เพิ่มผู้จัดการได้" });
         var email = request.Email.Trim().ToLowerInvariant();
-        if (await db.Users.AnyAsync(x => x.Email == email, ct)) return Conflict(new { error = "Email is already in use." });
+        if (await db.Users.AnyAsync(x => x.Email == email, ct)) return Conflict(new { error = "อีเมลนี้ถูกใช้แล้ว" });
         var user = new TenantUser
         {
             Email = email,
@@ -55,18 +55,18 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
         var isOwner = user.Role == "Owner";
         if (isOwner && !User.IsInRole("Owner")) return Forbid();
         if (isOwner && request.Role != "Owner")
-            return BadRequest(new { error = "The owner role cannot be changed here." });
+            return BadRequest(new { error = "เปลี่ยนบทบาทเจ้าของร้านจากหน้านี้ไม่ได้" });
         if (!isOwner && request.Role is not ("Manager" or "Staff"))
-            return BadRequest(new { error = "Role must be Manager or Staff. Owner accounts are provisioned by the platform." });
+            return BadRequest(new { error = "บทบาทต้องเป็นผู้จัดการหรือพนักงาน (บัญชีเจ้าของร้านสร้างโดยผู้ดูแลแพลตฟอร์ม)" });
         var isSelf = IsCurrentUser(id);
         if (isSelf && request.Role != user.Role)
-            return Conflict(new { error = "You cannot change your own role." });
+            return Conflict(new { error = "เปลี่ยนบทบาทของตัวเองไม่ได้" });
         if (!CanManage(user) || (request.Role == "Manager" && !isSelf && !User.IsInRole("Owner")))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
 
         var email = request.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(x => x.Id != id && x.Email == email, ct))
-            return Conflict(new { error = "Email is already in use." });
+            return Conflict(new { error = "อีเมลนี้ถูกใช้แล้ว" });
 
         var credentialsChanged = user.Email != email || user.Role != request.Role ||
                                  !string.IsNullOrWhiteSpace(request.Password);
@@ -90,9 +90,9 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
     {
         var user = await db.Users.FindAsync([id], ct);
         if (user is null) return NotFound();
-        if (user.Role == "Owner") return Conflict(new { error = "Owner accounts cannot be deleted here." });
+        if (user.Role == "Owner") return Conflict(new { error = "ลบบัญชีเจ้าของร้านจากหน้านี้ไม่ได้" });
         if (IsCurrentUser(id))
-            return Conflict(new { error = "You cannot delete your own account." });
+            return Conflict(new { error = "ลบบัญชีของตัวเองไม่ได้" });
         if (!CanManage(user))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
 
@@ -107,9 +107,9 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
         var user = await db.Users.FindAsync([id], ct);
         if (user is null) return NotFound();
         if (!TenantUserManagementPolicy.CanSetActive(user, request.IsActive))
-            return Conflict(new { error = "Owner accounts cannot be deactivated here." });
+            return Conflict(new { error = "ปิดใช้งานบัญชีเจ้าของร้านจากหน้านี้ไม่ได้" });
         if (!request.IsActive && IsCurrentUser(id))
-            return Conflict(new { error = "You cannot deactivate your own account." });
+            return Conflict(new { error = "ปิดใช้งานบัญชีของตัวเองไม่ได้" });
         if (!CanManage(user))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
         if (user.IsActive != request.IsActive)

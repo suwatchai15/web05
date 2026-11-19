@@ -31,7 +31,7 @@ public sealed class PlatformController(
         var hash = configuration["Platform:AdminPasswordHash"];
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(hash))
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { error = "Platform admin credentials are not configured." });
+                new { error = "ยังไม่ได้ตั้งค่าบัญชีผู้ดูแลแพลตฟอร์ม" });
         if (!string.Equals(username, request.Username, StringComparison.Ordinal) ||
             passwordHasher.VerifyHashedPassword(new PlatformCredential(), hash, request.Password) == PasswordVerificationResult.Failed)
             return Unauthorized();
@@ -47,7 +47,7 @@ public sealed class PlatformController(
             .SingleOrDefaultAsync(x => x.Id == request.PlanId && x.IsActive, cancellationToken);
         if (plan is null) return BadRequest(new { error = "กรุณาเลือกแพ็กเกจที่เปิดใช้งานอยู่" });
         if (request.EndsAt.HasValue && request.EndsAt.Value <= request.StartsAt)
-            return BadRequest(new { error = "EndsAt must be later than StartsAt." });
+            return BadRequest(new { error = "วันสิ้นสุดต้องอยู่หลังวันเริ่มต้น" });
         try
         {
             var tenant = await provisioner.ProvisionAsync(request.Name, request.Slug, request.OwnerEmail,
@@ -67,7 +67,7 @@ public sealed class PlatformController(
                    { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             // Two creates with the same slug raced past the provisioner's pre-check.
-            return Conflict(new { error = "A tenant with this slug already exists." });
+            return Conflict(new { error = "รหัสร้านนี้ถูกใช้แล้ว" });
         }
     }
 
@@ -77,7 +77,7 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         var tenant = await platformDb.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken);
-        if (tenant is null) return NotFound(new { error = "Tenant not found." });
+        if (tenant is null) return NotFound(new { error = "ไม่พบร้าน" });
         if (request.IsActive && !tenant.IsActive)
         {
             // Startup migrates only active tenants, so a reactivated shop may have missed migrations.
@@ -131,10 +131,10 @@ public sealed class PlatformController(
     public async Task<IActionResult> CreatePlan(PlatformPlanRequest request, CancellationToken cancellationToken)
     {
         if (!IsValidPlanCode(request.Code))
-            return BadRequest(new { error = "Code must contain 1-32 uppercase letters, digits, or hyphens." });
+            return BadRequest(new { error = "รหัสแพ็กเกจต้องเป็นตัวอักษรภาษาอังกฤษพิมพ์ใหญ่ ตัวเลข หรือขีดกลาง ยาว 1-32 ตัว" });
         var code = request.Code.Trim();
         if (await platformDb.Plans.AnyAsync(x => x.Code == code, cancellationToken))
-            return Conflict(new { error = "A plan with this code already exists." });
+            return Conflict(new { error = "รหัสแพ็กเกจนี้ถูกใช้แล้ว" });
 
         var plan = new PlatformPlan
         {
@@ -154,14 +154,14 @@ public sealed class PlatformController(
     public async Task<IActionResult> UpdatePlan(Guid id, PlatformPlanRequest request, CancellationToken cancellationToken)
     {
         if (!IsValidPlanCode(request.Code))
-            return BadRequest(new { error = "Code must contain 1-32 uppercase letters, digits, or hyphens." });
+            return BadRequest(new { error = "รหัสแพ็กเกจต้องเป็นตัวอักษรภาษาอังกฤษพิมพ์ใหญ่ ตัวเลข หรือขีดกลาง ยาว 1-32 ตัว" });
         var plan = await platformDb.Plans.FindAsync([id], cancellationToken);
         if (plan is null) return NotFound();
         if (id == PlatformDbContext.TrialPlanId)
-            return Conflict(new { error = "The built-in trial plan cannot be changed." });
+            return Conflict(new { error = "แก้ไขแพ็กเกจทดลองใช้ของระบบไม่ได้" });
         var code = request.Code.Trim();
         if (await platformDb.Plans.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
-            return Conflict(new { error = "A plan with this code already exists." });
+            return Conflict(new { error = "รหัสแพ็กเกจนี้ถูกใช้แล้ว" });
 
         plan.Code = code;
         plan.Name = request.Name.Trim();
@@ -191,15 +191,15 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         if (request.EndsAt.HasValue && request.EndsAt.Value <= request.StartsAt)
-            return BadRequest(new { error = "EndsAt must be later than StartsAt." });
+            return BadRequest(new { error = "วันสิ้นสุดต้องอยู่หลังวันเริ่มต้น" });
         if (request.Status is not ("Active" or "Cancelled"))
-            return BadRequest(new { error = "Status must be Active or Cancelled." });
+            return BadRequest(new { error = "สถานะต้องเป็นใช้งานอยู่หรือยกเลิก" });
         if (!await platformDb.Tenants.AnyAsync(x => x.Id == tenantId, cancellationToken))
-            return NotFound(new { error = "Tenant not found." });
+            return NotFound(new { error = "ไม่พบร้าน" });
         var plan = await platformDb.Plans.SingleOrDefaultAsync(
             x => x.Id == request.PlanId && x.IsActive, cancellationToken);
         if (plan is null)
-            return BadRequest(new { error = "Active plan not found." });
+            return BadRequest(new { error = "ไม่พบแพ็กเกจนี้ หรือแพ็กเกจถูกปิดใช้งาน" });
 
         var subscription = await platformDb.Subscriptions.FindAsync([tenantId], cancellationToken);
         if (subscription is null)
@@ -222,7 +222,7 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var users = await tenantDb.Users.AsNoTracking().OrderBy(x => x.Email)
             .Select(x => new TenantUserResponse(x.Id, x.Email, x.Role, x.IsActive, x.FullName, x.PhoneNumber))
             .ToListAsync(cancellationToken);
@@ -235,12 +235,12 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         if (request.Role is not ("Manager" or "Staff"))
-            return BadRequest(new { error = "Role must be Manager or Staff. Owner accounts are created with the tenant." });
+            return BadRequest(new { error = "บทบาทต้องเป็นผู้จัดการหรือพนักงาน (บัญชีเจ้าของร้านสร้างพร้อมกับร้าน)" });
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var email = request.Email.Trim().ToLowerInvariant();
         if (await tenantDb.Users.AnyAsync(x => x.Email == email, cancellationToken))
-            return Conflict(new { error = "Email is already in use for this tenant." });
+            return Conflict(new { error = "อีเมลนี้ถูกใช้ในร้านนี้แล้ว" });
         var user = new TenantUser
         {
             Email = email,
@@ -259,16 +259,16 @@ public sealed class PlatformController(
         UpdateTenantUserRequest request, CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var user = await tenantDb.Users.FindAsync([userId], cancellationToken);
-        if (user is null) return NotFound(new { error = "User not found." });
+        if (user is null) return NotFound(new { error = "ไม่พบผู้ใช้" });
         if ((user.Role == "Owner" && request.Role != "Owner") ||
             (user.Role != "Owner" && request.Role is not ("Manager" or "Staff")))
-            return BadRequest(new { error = "Owner roles are fixed; other users can only be Managers or Staff." });
+            return BadRequest(new { error = "เปลี่ยนบทบาทเจ้าของร้านไม่ได้ และผู้ใช้อื่นเป็นได้เฉพาะผู้จัดการหรือพนักงาน" });
 
         var email = request.Email.Trim().ToLowerInvariant();
         if (await tenantDb.Users.AnyAsync(x => x.Id != userId && x.Email == email, cancellationToken))
-            return Conflict(new { error = "Email is already in use for this tenant." });
+            return Conflict(new { error = "อีเมลนี้ถูกใช้ในร้านนี้แล้ว" });
         var credentialsChanged = user.Email != email || user.Role != request.Role ||
                                  !string.IsNullOrWhiteSpace(request.Password);
         user.Email = email;
@@ -286,11 +286,11 @@ public sealed class PlatformController(
         SetTenantUserActiveRequest request, CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var user = await tenantDb.Users.FindAsync([userId], cancellationToken);
-        if (user is null) return NotFound(new { error = "User not found." });
+        if (user is null) return NotFound(new { error = "ไม่พบผู้ใช้" });
         if (user.Role == "Owner" && !request.IsActive)
-            return Conflict(new { error = "Owner accounts cannot be deactivated here." });
+            return Conflict(new { error = "ปิดใช้งานบัญชีเจ้าของร้านจากหน้านี้ไม่ได้" });
         if (user.IsActive != request.IsActive)
         {
             user.IsActive = request.IsActive;
@@ -306,7 +306,7 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var tiers = await tenantDb.MembershipTiers.AsNoTracking().OrderBy(x => x.Name)
             .Select(x => new MembershipTierResponse(x.Id, x.Name, x.PointsPer100Baht, x.BahtPerPoint, x.IsActive))
             .ToListAsync(cancellationToken);
@@ -319,7 +319,7 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var tier = new MembershipTier
         {
             Name = request.Name.Trim(), PointsPer100Baht = request.PointsPer100Baht,
@@ -337,9 +337,9 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var tier = await tenantDb.MembershipTiers.FindAsync([tierId], cancellationToken);
-        if (tier is null) return NotFound(new { error = "Membership tier not found." });
+        if (tier is null) return NotFound(new { error = "ไม่พบระดับสมาชิก" });
         tier.Name = request.Name.Trim();
         tier.PointsPer100Baht = request.PointsPer100Baht;
         tier.BahtPerPoint = request.BahtPerPoint;
@@ -355,13 +355,13 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var branches = await tenantDb.Branches.AsNoTracking().Where(x => x.IsActive)
             .OrderBy(x => x.Name).Select(x => new CommissionOption(x.Id, x.Name)).ToListAsync(cancellationToken);
         var services = await tenantDb.Services.AsNoTracking().Where(x => x.IsActive)
             .OrderBy(x => x.Name).Select(x => new CommissionOption(x.Id, x.Name)).ToListAsync(cancellationToken);
         var staff = await tenantDb.Staff.AsNoTracking().Where(x => x.IsActive)
-            .OrderBy(x => x.Name).Select(x => new CommissionOption(x.Id, x.Name)).ToListAsync(cancellationToken);
+            .OrderBy(x => x.Name).Select(x => new CommissionOption(x.Id, x.Name, x.BranchId)).ToListAsync(cancellationToken);
         return Ok(new PlatformCommissionOptionsResponse(branches, services, staff));
     }
 
@@ -371,7 +371,7 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var rules = await tenantDb.CommissionRules.AsNoTracking().OrderByDescending(x => x.Priority).ThenBy(x => x.Name)
             .Select(x => new CommissionRuleResponse(x.Id, x.Name, x.BranchId, x.ServiceId, x.StaffId,
                 x.CalculationType, x.Value, x.Priority, x.IsActive))
@@ -385,7 +385,7 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var validation = await CommissionRuleManagement.ValidateAsync(tenantDb, request, cancellationToken);
         if (validation is not null) return BadRequest(new { error = validation });
         var rule = new CommissionRule();
@@ -402,9 +402,9 @@ public sealed class PlatformController(
         CommissionRuleRequest request, CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var rule = await tenantDb.CommissionRules.FindAsync([ruleId], cancellationToken);
-        if (rule is null) return NotFound(new { error = "Commission rule not found." });
+        if (rule is null) return NotFound(new { error = "ไม่พบกฎค่าคอมมิชชัน" });
         var validation = await CommissionRuleManagement.ValidateAsync(tenantDb, request, cancellationToken, rule);
         if (validation is not null) return BadRequest(new { error = validation });
         CommissionRuleManagement.Apply(rule, request);
@@ -418,9 +418,9 @@ public sealed class PlatformController(
         CancellationToken cancellationToken)
     {
         await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
-        if (tenantDb is null) return NotFound(new { error = "Active tenant not found." });
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
         var rule = await tenantDb.CommissionRules.FindAsync([ruleId], cancellationToken);
-        if (rule is null) return NotFound(new { error = "Commission rule not found." });
+        if (rule is null) return NotFound(new { error = "ไม่พบกฎค่าคอมมิชชัน" });
         tenantDb.CommissionRules.Remove(rule);
         await tenantDb.SaveChangesAsync(cancellationToken);
         return NoContent();
@@ -467,6 +467,7 @@ public sealed record AssignSubscriptionRequest(Guid PlanId, DateTimeOffset Start
 public sealed record TenantSubscriptionResponse(Guid TenantId, Guid PlanId, string PlanCode, string PlanName,
     decimal MonthlyPrice, DateTimeOffset StartsAt, DateTimeOffset? EndsAt, string Status);
 public sealed record SetTenantUserActiveRequest(bool IsActive);
-public sealed record CommissionOption(Guid Id, string Name);
+/// <summary>BranchId is set for staff options so the admin form can offer only the chosen branch's staff.</summary>
+public sealed record CommissionOption(Guid Id, string Name, Guid? BranchId = null);
 public sealed record PlatformCommissionOptionsResponse(IReadOnlyList<CommissionOption> Branches,
     IReadOnlyList<CommissionOption> Services, IReadOnlyList<CommissionOption> Staff);

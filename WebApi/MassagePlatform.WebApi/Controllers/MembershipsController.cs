@@ -64,9 +64,9 @@ public sealed class MembershipsController(TenantDbContext db) : ControllerBase
         Guid customerId, AssignMembershipTierRequest request, CancellationToken ct)
     {
         if (!await db.Customers.AnyAsync(x => x.Id == customerId, ct))
-            return NotFound(new { error = "Customer not found." });
+            return NotFound(new { error = "ไม่พบลูกค้า" });
         if (!await db.MembershipTiers.AnyAsync(x => x.Id == request.TierId && x.IsActive, ct))
-            return BadRequest(new { error = "Active membership tier not found." });
+            return BadRequest(new { error = "ไม่พบระดับสมาชิกนี้ หรือระดับสมาชิกถูกปิดใช้งาน" });
         var membership = await db.CustomerMemberships.FindAsync([customerId], ct);
         if (membership is null)
         {

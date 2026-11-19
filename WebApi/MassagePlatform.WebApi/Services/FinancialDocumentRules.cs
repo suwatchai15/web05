@@ -14,35 +14,35 @@ public static partial class FinancialDocumentRules
         string? buyerBranchCode)
     {
         if (documentType is not ("TaxInvoice" or "ReceiptTaxInvoice"))
-            return "Only tax invoices can be issued from this form.";
+            return "แบบฟอร์มนี้ใช้ออกใบกำกับภาษีเท่านั้น";
         if (buyerType is not ("Individual" or "Juristic"))
-            return "Buyer type must be Individual or Juristic.";
+            return "ประเภทผู้ซื้อต้องเป็นบุคคลธรรมดาหรือนิติบุคคล";
 
         var taxId = buyerTaxId?.Trim() ?? "";
         var branchCode = buyerBranchCode?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(buyerName) || string.IsNullOrWhiteSpace(buyerAddress))
-            return "Buyer name and address are required for a tax invoice.";
+            return "ใบกำกับภาษีต้องระบุชื่อและที่อยู่ของผู้ซื้อ";
         if (taxId.Length > 0 && !TaxIdPattern().IsMatch(taxId))
-            return "Buyer tax ID must contain 13 digits.";
+            return "เลขประจำตัวผู้เสียภาษีของผู้ซื้อต้องเป็นตัวเลข 13 หลัก";
         if (buyerType == "Juristic" &&
             (taxId.Length == 0 || !BranchCodePattern().IsMatch(branchCode)))
-            return "A juristic buyer needs a 13-digit tax ID and five-digit branch code.";
+            return "ผู้ซื้อนิติบุคคลต้องระบุเลขประจำตัวผู้เสียภาษี 13 หลักและรหัสสาขา 5 หลัก";
         if (branchCode.Length > 0 && !BranchCodePattern().IsMatch(branchCode))
-            return "Buyer branch code must contain five digits.";
+            return "รหัสสาขาของผู้ซื้อต้องเป็นตัวเลข 5 หลัก";
         return null;
     }
 
     public static string? ValidateTaxInvoiceEligibility(PosSale sale, TenantTaxSettings settings)
     {
         if (sale.TaxRate <= 0)
-            return "This sale was not charged VAT and cannot receive a tax invoice.";
+            return "บิลนี้ไม่ได้คิด VAT จึงออกใบกำกับภาษีไม่ได้";
         if (!settings.VatEnabled)
-            return "Enable VAT registration in tax settings before issuing a tax invoice.";
+            return "กรุณาเปิดใช้การจดทะเบียน VAT ในหน้าตั้งค่าภาษีก่อนออกใบกำกับภาษี";
         if (string.IsNullOrWhiteSpace(settings.SellerName) ||
             string.IsNullOrWhiteSpace(settings.SellerAddress) ||
             !TaxIdPattern().IsMatch(settings.SellerTaxId) ||
             !BranchCodePattern().IsMatch(settings.SellerBranchCode))
-            return "Complete the seller's legal name, 13-digit tax ID, address, and branch code in tax settings.";
+            return "กรุณากรอกชื่อผู้ขายตามทะเบียน เลขประจำตัวผู้เสียภาษี 13 หลัก ที่อยู่ และรหัสสาขาในหน้าตั้งค่าภาษีให้ครบ";
         return null;
     }
 

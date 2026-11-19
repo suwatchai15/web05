@@ -42,7 +42,7 @@ public sealed class BranchesController(TenantDbContext db) : ControllerBase
         if (branch is null) return NotFound();
         db.Branches.Remove(branch);
         try { await db.SaveChangesAsync(ct); return NoContent(); }
-        catch (DbUpdateException) { return Conflict(new { error = "Branch is in use." }); }
+        catch (DbUpdateException) { return Conflict(new { error = "ลบสาขานี้ไม่ได้ เพราะยังมีข้อมูลที่ใช้สาขานี้อยู่" }); }
     }
 }
 

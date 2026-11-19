@@ -54,6 +54,8 @@ export interface PlatformMembershipTier {
 export interface CommissionOption {
   id: string;
   name: string;
+  /** Set on staff options: the branch the staff member works at. */
+  branchId?: string | null;
 }
 
 export interface PlatformCommissionOptions {

@@ -24,7 +24,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         CancellationToken ct)
     {
         if (from.HasValue && to.HasValue && from >= to)
-            return BadRequest(new { error = "'from' must be earlier than 'to'." });
+            return BadRequest(new { error = "วันที่เริ่มต้นต้องอยู่ก่อนวันที่สิ้นสุด" });
 
         var query = db.Sales.AsNoTracking().Include(x => x.Items).AsQueryable();
         if (from.HasValue) query = query.Where(x => x.CreatedAt >= from.Value);
@@ -50,16 +50,16 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
     public async Task<IActionResult> Create(CreateSaleRequest request, CancellationToken ct)
     {
         if (request.Items.Select(x => x.ServiceId).Distinct().Count() != request.Items.Count)
-            return BadRequest(new { error = "Each service may only appear once in a sale. Set its quantity instead." });
+            return BadRequest(new { error = "บริการเดียวกันใส่ในบิลได้ครั้งเดียว กรุณาปรับจำนวนแทน" });
         if (!PaymentMethods.Contains(request.PaymentMethod))
-            return BadRequest(new { error = "PaymentMethod must be Cash, BankTransfer, or Card." });
+            return BadRequest(new { error = "วิธีชำระเงินต้องเป็นเงินสด โอนเงิน หรือบัตร" });
 
         var branch = await db.Branches.AsNoTracking()
             .Where(x => x.Id == request.BranchId && x.IsActive)
             .Select(x => new { x.TimeZone, x.Name, x.Address })
             .SingleOrDefaultAsync(ct);
         if (branch is null)
-            return BadRequest(new { error = "Active branch not found." });
+            return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
         var buyerName = "ลูกค้าทั่วไป";
         if (request.CustomerId.HasValue)
         {
@@ -68,39 +68,39 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
                 .Select(x => x.Name)
                 .SingleOrDefaultAsync(ct);
             if (customerName is null)
-                return BadRequest(new { error = "Customer not found." });
+                return BadRequest(new { error = "ไม่พบลูกค้า" });
             buyerName = customerName;
         }
         if (request.StaffId.HasValue &&
             !await db.Staff.AnyAsync(x => x.Id == request.StaffId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
-            return BadRequest(new { error = "Active staff member for the selected branch not found." });
+            return BadRequest(new { error = "ไม่พบหมอนวดนี้ในสาขาที่เลือก หรือหมอนวดถูกปิดใช้งาน" });
         if (request.RoomId.HasValue &&
             !await db.Rooms.AnyAsync(x => x.Id == request.RoomId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
-            return BadRequest(new { error = "Active room for the selected branch not found." });
+            return BadRequest(new { error = "ไม่พบห้องนี้ในสาขาที่เลือก หรือห้องถูกปิดใช้งาน" });
 
         var serviceIds = request.Items.Select(x => x.ServiceId).ToArray();
         var services = await db.Services.AsNoTracking()
             .Where(x => serviceIds.Contains(x.Id) && x.IsActive)
             .ToDictionaryAsync(x => x.Id, ct);
         if (services.Count != serviceIds.Length)
-            return BadRequest(new { error = "One or more active services were not found." });
+            return BadRequest(new { error = "ไม่พบบริการบางรายการ หรือบริการถูกปิดใช้งาน" });
 
         Appointment? appointment = null;
         if (request.AppointmentId.HasValue)
         {
             appointment = await db.Appointments.SingleOrDefaultAsync(x => x.Id == request.AppointmentId.Value, ct);
             if (appointment is null)
-                return BadRequest(new { error = "Appointment not found." });
+                return BadRequest(new { error = "ไม่พบคิวนัด" });
             if (appointment.Status is "Cancelled" || appointment.PaidSaleId.HasValue)
-                return Conflict(new { error = "This appointment cannot be paid again." });
+                return Conflict(new { error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
             if (appointment.Status is not ("InProgress" or "Completed"))
-                return Conflict(new { error = "Start the appointment before taking payment." });
+                return Conflict(new { error = "กรุณาเริ่มให้บริการคิวนัดนี้ก่อนรับชำระเงิน" });
             if (appointment.BranchId != request.BranchId
                 || appointment.CustomerId != request.CustomerId
                 || appointment.StaffId != request.StaffId
                 || appointment.RoomId != request.RoomId
                 || !serviceIds.Contains(appointment.ServiceId))
-                return BadRequest(new { error = "The sale details must match the linked appointment." });
+                return BadRequest(new { error = "รายละเอียดบิลต้องตรงกับคิวนัดที่เชื่อมไว้" });
         }
 
         var items = request.Items.Select(item =>
@@ -117,7 +117,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         }).ToList();
         var subtotal = items.Sum(x => x.LineTotal);
         if (subtotal > 99_999_999.99m)
-            return BadRequest(new { error = "Sale total exceeds the supported amount." });
+            return BadRequest(new { error = "ยอดรวมของบิลเกินจำนวนที่ระบบรองรับ" });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
 
@@ -127,21 +127,21 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         if (request.RedeemPoints > 0)
         {
             if (!request.CustomerId.HasValue)
-                return BadRequest(new { error = "A customer is required to redeem membership points." });
+                return BadRequest(new { error = "กรุณาเลือกลูกค้าก่อนใช้คะแนนสมาชิก" });
             membership = await db.CustomerMemberships.SingleOrDefaultAsync(
                 x => x.CustomerId == request.CustomerId.Value, ct);
             if (membership is null)
-                return BadRequest(new { error = "The selected customer does not have a membership." });
+                return BadRequest(new { error = "ลูกค้าที่เลือกยังไม่ได้เป็นสมาชิก" });
             if (membership.PointsBalance < request.RedeemPoints)
-                return Conflict(new { error = "The customer does not have enough points." });
+                return Conflict(new { error = "คะแนนของลูกค้าไม่พอ" });
             membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId && x.IsActive, ct);
             if (membershipTier is null)
-                return Conflict(new { error = "The customer's membership tier is unavailable." });
+                return Conflict(new { error = "ระดับสมาชิกของลูกค้าไม่พร้อมใช้งาน" });
             discount = MembershipPointsCalculator.DiscountAmount(request.RedeemPoints, membershipTier);
             if (discount <= 0)
-                return BadRequest(new { error = "The selected points are worth less than one cent." });
+                return BadRequest(new { error = "คะแนนที่เลือกมีมูลค่าต่ำกว่า 1 สตางค์" });
             if (discount > subtotal)
-                return BadRequest(new { error = "The points discount cannot exceed the sale subtotal." });
+                return BadRequest(new { error = "ส่วนลดจากคะแนนต้องไม่เกินยอดรวมก่อนหักส่วนลด" });
         }
         else if (request.CustomerId.HasValue)
         {
@@ -154,13 +154,13 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         var taxSettings = await db.TaxSettings.AsNoTracking().SingleAsync(x => x.Id == 1, ct);
         var amounts = VatCalculator.Calculate(subtotal, discount, taxSettings.VatEnabled, taxSettings.VatRate);
         if (amounts.Total > 99_999_999.99m)
-            return BadRequest(new { error = "Sale total exceeds the supported amount." });
+            return BadRequest(new { error = "ยอดรวมของบิลเกินจำนวนที่ระบบรองรับ" });
         var total = amounts.Total;
         var earnedPoints = membershipTier is null
             ? 0
             : MembershipPointsCalculator.EarnedPoints(amounts.TaxableAmount, membershipTier);
         if (membership is not null && (long)membership.PointsBalance - request.RedeemPoints + earnedPoints > int.MaxValue)
-            return BadRequest(new { error = "The customer's points balance exceeds the supported limit." });
+            return BadRequest(new { error = "คะแนนสะสมของลูกค้าเกินจำนวนที่ระบบรองรับ" });
 
         var commissionRules = await db.CommissionRules.AsNoTracking()
             .Where(x => x.IsActive &&
@@ -258,7 +258,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Sales_AppointmentId" })
         {
-            return Conflict(new { error = "This appointment has already been paid." });
+            return Conflict(new { error = "คิวนัดนี้ชำระเงินแล้ว" });
         }
         return CreatedAtAction(nameof(Get), new { id = sale.Id }, ToResponse(sale, receipt));
     }
@@ -318,7 +318,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
                         Points = -clawback, Reason = "Sale void reversal"
                     });
                 if (newBalance > int.MaxValue)
-                    return BadRequest(new { error = "The customer's points balance exceeds the supported limit." });
+                    return BadRequest(new { error = "คะแนนสะสมของลูกค้าเกินจำนวนที่ระบบรองรับ" });
                 membership.PointsBalance = (int)newBalance;
             }
         }

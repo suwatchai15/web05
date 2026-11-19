@@ -32,7 +32,7 @@ public sealed class TrialSignupController(
             .SingleOrDefaultAsync(x => x.Id == PlatformDbContext.TrialPlanId && x.IsActive, cancellationToken);
         if (plan is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { error = "Trial signup is temporarily unavailable. Please contact support." });
+                new { error = "ขณะนี้ยังสมัครทดลองใช้ไม่ได้ กรุณาติดต่อฝ่ายสนับสนุน" });
 
         PlatformTenant? tenant = null;
         for (var attempt = 0; attempt < 5 && tenant is null; attempt++)
@@ -53,7 +53,7 @@ public sealed class TrialSignupController(
         }
 
         if (tenant is null)
-            return Conflict(new { error = "Could not create a unique shop code. Please try again." });
+            return Conflict(new { error = "สร้างรหัสร้านไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" });
 
         var options = new DbContextOptionsBuilder<TenantDbContext>()
             .UseNpgsql(tenantDatabase.ConnectionString(tenant.DatabaseName)).Options;
@@ -75,7 +75,7 @@ public sealed class TrialSignupController(
     // unique-index violation on save, while the provisioner's own pre-check throws InvalidOperationException.
     private static bool IsSlugCollision(Exception exception) => exception switch
     {
-        InvalidOperationException { Message: "A tenant with this slug already exists." } => true,
+        InvalidOperationException { Message: TenantProvisioner.SlugAlreadyExistsMessage } => true,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } => true,
         _ => false
     };

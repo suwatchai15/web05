@@ -17,7 +17,7 @@ public sealed class StaffController(TenantDbContext db) : ControllerBase
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> Create(StaffRequest request, CancellationToken ct)
     {
-        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "Active branch not found." });
+        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
         var staff = new StaffMember { BranchId = request.BranchId, Name = request.Name.Trim(), Email = request.Email?.Trim() };
         db.Staff.Add(staff);
         await db.SaveChangesAsync(ct);
@@ -30,7 +30,7 @@ public sealed class StaffController(TenantDbContext db) : ControllerBase
     {
         var staff = await db.Staff.FindAsync([id], ct);
         if (staff is null) return NotFound();
-        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "Active branch not found." });
+        if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
         staff.BranchId = request.BranchId; staff.Name = request.Name.Trim(); staff.Email = request.Email?.Trim();
         await db.SaveChangesAsync(ct);
         return Ok(staff);

@@ -18,13 +18,13 @@ public sealed class FinancialDocumentRulesTests
             SellerBranchCode = "00000"
         };
 
-        Assert.Contains("Enable VAT registration",
+        Assert.Contains("การจดทะเบียน VAT",
             FinancialDocumentRules.ValidateTaxInvoiceEligibility(sale, settings) ?? "");
         settings.VatEnabled = true;
         Assert.Null(FinancialDocumentRules.ValidateTaxInvoiceEligibility(sale, settings));
 
         settings.SellerTaxId = "123";
-        Assert.Contains("Complete the seller's legal name",
+        Assert.Contains("กรุณากรอกชื่อผู้ขายตามทะเบียน",
             FinancialDocumentRules.ValidateTaxInvoiceEligibility(sale, settings) ?? "");
     }
 
@@ -34,7 +34,7 @@ public sealed class FinancialDocumentRulesTests
         var error = FinancialDocumentRules.ValidateRequest(
             "TaxInvoice", "Juristic", "บริษัท ตัวอย่าง จำกัด", "", "กรุงเทพฯ", "00000");
 
-        Assert.Contains("13-digit tax ID", error ?? "");
+        Assert.Contains("เลขประจำตัวผู้เสียภาษี 13 หลัก", error ?? "");
         Assert.Null(FinancialDocumentRules.ValidateRequest(
             "TaxInvoice", "Juristic", "บริษัท ตัวอย่าง จำกัด", "1234567890123", "กรุงเทพฯ", "00000"));
     }

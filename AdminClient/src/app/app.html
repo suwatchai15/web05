@@ -586,12 +586,12 @@
                   <h2>{{ editingCommissionRuleId ? 'แก้ไขกฎ' : 'สร้างกฎ' }}</h2><p>เว้นตัวกรองว่างเพื่อใช้ได้กับทุกรายการ</p></div></div>
                 <form class="form-stack" (ngSubmit)="saveCommissionRule()">
                   <label>ชื่อกฎ<input name="commissionRuleName" [(ngModel)]="commissionRuleForm.name" required maxlength="120" /></label>
-                  <label>สาขา<select name="commissionBranch" [(ngModel)]="commissionRuleForm.branchId"><option value="">ทุกสาขา</option>
+                  <label>สาขา<select name="commissionBranch" [(ngModel)]="commissionRuleForm.branchId" (ngModelChange)="commissionBranchChanged()"><option value="">ทุกสาขา</option>
                     @for (option of commissionOptions.branches; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
                   <label>บริการ<select name="commissionService" [(ngModel)]="commissionRuleForm.serviceId"><option value="">ทุกบริการ</option>
                     @for (option of commissionOptions.services; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
                   <label>พนักงาน<select name="commissionStaff" [(ngModel)]="commissionRuleForm.staffId"><option value="">ทุกคน</option>
-                    @for (option of commissionOptions.staff; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
+                    @for (option of commissionStaffOptions; track option.id) { <option [value]="option.id">{{ option.name }}</option> }</select></label>
                   <label>รูปแบบ<select name="commissionType" [(ngModel)]="commissionRuleForm.calculationType"><option value="Percent">เปอร์เซ็นต์</option><option value="Fixed">จำนวนคงที่ต่อหน่วย</option></select></label>
                   <label>ค่า<input name="commissionValue" type="number" [(ngModel)]="commissionRuleForm.value" required min="0" [max]="commissionRuleForm.calculationType === 'Percent' ? 100 : 99999999.99" step="0.01" /></label>
                   <label>Priority (เลขมากกว่าชนะเมื่อความเจาะจงเท่ากัน)<input name="commissionPriority" type="number" [(ngModel)]="commissionRuleForm.priority" min="-10000" max="10000" /></label>

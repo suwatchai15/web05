@@ -11,6 +11,9 @@ public sealed class TenantProvisioner(
     TenantDatabase tenantDatabase,
     ILogger<TenantProvisioner> logger)
 {
+    // Shown to users and matched by TrialSignupController.IsSlugCollision; keep both on this constant.
+    public const string SlugAlreadyExistsMessage = "รหัสร้านนี้ถูกใช้แล้ว";
+
     private static readonly Regex SlugPattern = new("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", RegexOptions.Compiled);
 
     public static bool IsValidSlug(string slug) => SlugPattern.IsMatch(slug);
@@ -42,10 +45,10 @@ public sealed class TenantProvisioner(
         string ownerPassword, string? ownerName, string? ownerPhone, string? initialBranchName,
         TenantSubscription? subscription, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Tenant name is required.");
-        if (!IsValidSlug(slug)) throw new ArgumentException("Slug must be 1-63 lowercase letters, digits, or hyphens and may not start or end with a hyphen.");
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("กรุณาระบุชื่อร้าน");
+        if (!IsValidSlug(slug)) throw new ArgumentException("รหัสร้านต้องเป็นตัวอักษรภาษาอังกฤษพิมพ์เล็ก ตัวเลข หรือขีดกลาง ยาว 1-63 ตัว และห้ามขึ้นต้นหรือลงท้ายด้วยขีดกลาง");
         if (await platformDb.Tenants.AnyAsync(t => t.Slug == slug, cancellationToken))
-            throw new InvalidOperationException("A tenant with this slug already exists.");
+            throw new InvalidOperationException(SlugAlreadyExistsMessage);
 
         var databaseSuffix = Guid.NewGuid().ToString("N")[..16];
         var databaseSlug = slug.Replace('-', '_');

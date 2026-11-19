@@ -12,25 +12,25 @@ public static class CommissionRuleManagement
         CancellationToken ct, CommissionRule? existing = null)
     {
         if (request.CalculationType is not ("Percent" or "Fixed"))
-            return "CalculationType must be Percent or Fixed.";
+            return "รูปแบบการคำนวณต้องเป็นเปอร์เซ็นต์หรือจำนวนเงินคงที่";
         if (request.Value < 0 || (request.CalculationType == "Percent" && request.Value > 100))
-            return "Value must be non-negative and a percentage cannot exceed 100.";
+            return "ค่าคอมมิชชันต้องไม่ติดลบ และเปอร์เซ็นต์ต้องไม่เกิน 100";
         var keepBranch = existing is not null && request.BranchId == existing.BranchId;
         var keepService = existing is not null && request.ServiceId == existing.ServiceId;
         var keepStaff = existing is not null && request.StaffId == existing.StaffId;
         if (request.BranchId.HasValue &&
             !await db.Branches.AnyAsync(x => x.Id == request.BranchId && (keepBranch || x.IsActive), ct))
-            return "Active branch not found.";
+            return "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน";
         if (request.ServiceId.HasValue &&
             !await db.Services.AnyAsync(x => x.Id == request.ServiceId && (keepService || x.IsActive), ct))
-            return "Active service not found.";
+            return "ไม่พบบริการนี้ หรือบริการถูกปิดใช้งาน";
         if (request.StaffId.HasValue)
         {
             var staff = await db.Staff.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Id == request.StaffId && (keepStaff || x.IsActive), ct);
-            if (staff is null) return "Active staff member not found.";
+            if (staff is null) return "ไม่พบหมอนวดนี้ หรือหมอนวดถูกปิดใช้งาน";
             if (request.BranchId.HasValue && staff.BranchId != request.BranchId)
-                return "Staff member must belong to the selected branch.";
+                return "หมอนวดต้องอยู่ในสาขาที่เลือก";
         }
         return null;
     }

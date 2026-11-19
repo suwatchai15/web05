@@ -42,13 +42,13 @@ public static class StaffScheduleRules
         if (timeZone.IsAmbiguousTime(startWallTime) || timeZone.IsAmbiguousTime(endWallTime) ||
             localStart.Offset != localEnd.Offset)
         {
-            error = "Appointments during a daylight-saving time transition are not supported.";
+            error = "ไม่รองรับคิวนัดในช่วงเปลี่ยนเวลาออมแสง (DST)";
             return false;
         }
 
         if (DateOnly.FromDateTime(startWallTime) != DateOnly.FromDateTime(endWallTime))
         {
-            error = "Appointments must start and end on the same local calendar date.";
+            error = "คิวนัดต้องเริ่มและสิ้นสุดภายในวันเดียวกัน";
             return false;
         }
 
@@ -57,7 +57,7 @@ public static class StaffScheduleRules
         if (shifts.Any(shift => start >= shift.Start && end <= shift.End))
             return true;
 
-        error = "Appointment must fit wholly within one of the staff member's working shifts.";
+        error = "ช่วงเวลาคิวนัดต้องอยู่ภายในกะทำงานกะเดียวของหมอนวด";
         return false;
     }
 }

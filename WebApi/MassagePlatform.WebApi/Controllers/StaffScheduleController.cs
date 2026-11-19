@@ -28,19 +28,19 @@ public sealed class StaffScheduleController(TenantDbContext db) : ControllerBase
     public async Task<IActionResult> PutWeekly(Guid id, WeeklyScheduleRequest request, CancellationToken ct)
     {
         if (!await db.Staff.AnyAsync(x => x.Id == id, ct)) return NotFound();
-        if (request.Days is null) return BadRequest(new { error = "Days is required." });
+        if (request.Days is null) return BadRequest(new { error = "กรุณาระบุตารางงานรายวัน" });
         if (request.Days.Any(x => x.DayOfWeek is < 1 or > 7) ||
             request.Days.Select(x => x.DayOfWeek).Distinct().Count() != request.Days.Count)
-            return BadRequest(new { error = "Days must contain unique dayOfWeek values from 1 (Monday) through 7 (Sunday)." });
+            return BadRequest(new { error = "วันในตารางงานต้องเป็น 1 (จันทร์) ถึง 7 (อาทิตย์) และห้ามซ้ำกัน" });
 
         var parsed = new List<(int Day, List<ScheduleTimeRange> Shifts)>();
         foreach (var day in request.Days)
         {
             if (day.Shifts is null)
-                return BadRequest(new { error = $"Shifts are required for day {day.DayOfWeek}." });
+                return BadRequest(new { error = $"กรุณาระบุกะทำงานของวันลำดับที่ {day.DayOfWeek} (1 = จันทร์)" });
             var ranges = ParseShifts(day.Shifts);
             if (ranges is null || !StaffScheduleRules.AreValidShifts(ranges))
-                return BadRequest(new { error = $"Day {day.DayOfWeek} shifts must use valid HH:mm times, end after start, and not overlap." });
+                return BadRequest(new { error = $"กะทำงานของวันลำดับที่ {day.DayOfWeek} ต้องใช้เวลารูปแบบ HH:mm เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม และห้ามซ้อนกัน" });
             parsed.Add((day.DayOfWeek, ranges));
         }
 
@@ -75,18 +75,18 @@ public sealed class StaffScheduleController(TenantDbContext db) : ControllerBase
         if (!await db.Staff.AnyAsync(x => x.Id == id, ct)) return NotFound();
         if (!DateOnly.TryParseExact(request.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var date))
-            return BadRequest(new { error = "Date must use YYYY-MM-DD format." });
+            return BadRequest(new { error = "วันที่ต้องอยู่ในรูปแบบ YYYY-MM-DD" });
 
         var ranges = request.Shifts is null ? null : ParseShifts(request.Shifts);
         if (request.IsDayOff)
         {
             if (request.Shifts is { Count: > 0 })
-                return BadRequest(new { error = "A day-off exception cannot include shifts." });
+                return BadRequest(new { error = "วันหยุดพิเศษต้องไม่มีกะทำงาน" });
             ranges = [];
         }
         else if (ranges is null || ranges.Count == 0 || !StaffScheduleRules.AreValidShifts(ranges))
         {
-            return BadRequest(new { error = "A working-hours exception requires valid, non-overlapping HH:mm shifts." });
+            return BadRequest(new { error = "เวลาทำงานพิเศษต้องมีกะทำงานรูปแบบ HH:mm ที่ถูกต้องและไม่ซ้อนกัน" });
         }
 
         var exception = new StaffScheduleException
@@ -101,7 +101,7 @@ public sealed class StaffScheduleController(TenantDbContext db) : ControllerBase
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return Conflict(new { error = "An exception already exists for this date." });
+            return Conflict(new { error = "วันที่นี้มีตารางงานพิเศษอยู่แล้ว" });
         }
         var response = ToResponse(exception);
         return Created($"/api/staff/{id}/schedule/exceptions/{exception.Id}", response);
