@@ -8,7 +8,7 @@
 </section>
 <section class="panel tenant-panel">
   <div class="panel-heading">
-    <div><h2>แพ็กเกจ</h2><p>ราคา subscription รายเดือน ยังไม่มีการตัดชำระเงินจริง</p></div>
+    <div><h2>แพ็กเกจ</h2><p>ราคาต่อรอบบิลและเพดานที่ระบบบังคับใช้ ร้านต่ออายุได้เองจากหน้าตั้งค่า แล้วรอผู้ดูแลยืนยันที่เมนู Renewals</p></div>
     <span class="tenant-count">{{ store.plans.length }}</span>
   </div>
   @if (!store.plans.length) {
@@ -22,7 +22,7 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>แพ็กเกจ</th><th>รหัส</th><th class="num">ราคา/เดือน</th><th class="num">ร้านที่ใช้</th><th>สถานะ</th>
+            <th>แพ็กเกจ</th><th>รหัส</th><th class="num">ราคา/รอบ</th><th>เพดาน</th><th class="num">ร้านที่ใช้</th><th>สถานะ</th>
             <th class="actions"><span class="sr-only">จัดการ</span></th>
           </tr>
         </thead>
@@ -31,7 +31,8 @@
             <tr>
               <td><span class="cell-title">{{ plan.name }}</span><span class="cell-sub">{{ plan.description || 'ไม่มีรายละเอียด' }}</span></td>
               <td>{{ plan.code }}</td>
-              <td class="num">฿{{ plan.monthlyPrice | number: '1.2-2' }}</td>
+              <td class="num">฿{{ plan.price | number: '1.2-2' }}<span class="cell-sub">ต่อ {{ cycleLabel(plan.billingCycleMonths) }}</span></td>
+              <td><span class="cell-sub">สาขา {{ limitLabel(plan.maxBranches) }} · ผู้ใช้ {{ limitLabel(plan.maxUsers) }}</span><span class="cell-sub">บิล/วัน {{ limitLabel(plan.maxBillsPerDay) }}</span></td>
               <td class="num" [class.cell-muted]="!shopCount(plan)">{{ shopCount(plan) }}</td>
               <td>
                 <span class="status" [class.confirmed]="plan.isActive" [class.suspended]="!plan.isActive">
@@ -65,7 +66,16 @@
       <label>รหัสแพ็กเกจ<input name="planCode" [(ngModel)]="planForm.code" required maxlength="32" pattern="[A-Za-z0-9-]+" placeholder="STARTER" /></label>
       <label>ชื่อแพ็กเกจ<input name="planName" [(ngModel)]="planForm.name" required maxlength="120" /></label>
       <label>รายละเอียด<input name="planDescription" [(ngModel)]="planForm.description" maxlength="1000" /></label>
-      <label>ราคารายเดือน (บาท)<input name="monthlyPrice" type="number" [(ngModel)]="planForm.monthlyPrice" required min="0" max="99999999.99" step="0.01" /></label>
+      <div class="form-grid">
+        <label>ราคาต่อรอบ (บาท)<input name="planPrice" type="number" [(ngModel)]="planForm.price" required min="0" max="99999999.99" step="0.01" /></label>
+        <label>รอบบิล (เดือน)<input name="planCycle" type="number" [(ngModel)]="planForm.billingCycleMonths" required min="1" max="36" step="1" /></label>
+      </div>
+      <p class="form-hint">เพดานที่ระบบบังคับใช้ เว้นว่าง = ไม่จำกัด</p>
+      <div class="form-grid">
+        <label>สาขาสูงสุด<input name="planMaxBranches" type="number" [(ngModel)]="planForm.maxBranches" min="1" step="1" placeholder="ไม่จำกัด" /></label>
+        <label>ผู้ใช้สูงสุด<input name="planMaxUsers" type="number" [(ngModel)]="planForm.maxUsers" min="1" step="1" placeholder="ไม่จำกัด" /></label>
+        <label>บิลต่อวันสูงสุด<input name="planMaxBills" type="number" [(ngModel)]="planForm.maxBillsPerDay" min="1" step="1" placeholder="ไม่จำกัด" /></label>
+      </div>
       <label>สถานะแพ็กเกจ
         <ng-select name="planActive" appendTo="body" [(ngModel)]="planForm.isActive" [clearable]="false" [searchable]="false">
           <ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option>

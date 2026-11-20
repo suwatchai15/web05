@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import {
   Tenant,
   PlatformPlan,
+  PlatformRenewal,
+  RenewalRequestInfo,
   TenantSubscription,
   PlatformTenantUser,
   PlatformMembershipTier,
@@ -74,6 +76,21 @@ export class PlatformApi {
   /** Refused with 409 for the system trial plan and for any plan a shop's subscription still points at. */
   async deletePlan(id: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/platform/plans/${id}`, this.options()));
+  }
+
+  /** Shops' renewal requests, pending first; `status` narrows the list. */
+  renewals(status?: RenewalRequestInfo['status']): Promise<PlatformRenewal[]> {
+    const query = status ? `?status=${status}` : '';
+    return firstValueFrom(this.http.get<PlatformRenewal[]>(`/api/platform/renewals${query}`, this.options()));
+  }
+
+  /** Confirms the payment: switches the shop to the requested plan and extends its subscription. */
+  confirmRenewal(id: string): Promise<RenewalRequestInfo> {
+    return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/platform/renewals/${id}/confirm`, {}, this.options()));
+  }
+
+  rejectRenewal(id: string, reason: string | null): Promise<RenewalRequestInfo> {
+    return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/platform/renewals/${id}/reject`, { reason }, this.options()));
   }
 
   subscription(tenantId: string): Promise<TenantSubscription> {

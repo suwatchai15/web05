@@ -2,7 +2,7 @@
   <div>
     <p class="eyebrow">ตั้งค่าร้าน</p>
     <h1>การตั้งค่า</h1>
-    <p class="subtitle">ภาษีและเอกสาร สมาชิกและแต้ม ค่าคอมมิชชัน และแพ็กเกจของร้าน</p>
+    <p class="subtitle">ภาษีและเอกสาร สมาชิกและแต้ม ค่าคอมมิชชัน แพ็กเกจและการต่ออายุ</p>
   </div>
 </section>
 
@@ -178,17 +178,181 @@
         </div>
       }
 
-      @case ('subscription') {
-        <h2 class="settings-title">แพ็กเกจและการใช้งาน</h2>
-        <div class="settings-card">
-          <dl class="settings-facts">
-            <div><dt>แพ็กเกจ</dt><dd>{{ store.isTrial ? 'ทดลองใช้ฟรี 14 วัน' : 'แพ็กเกจแบบชำระเงิน' }}</dd></div>
-            <div><dt>ใช้งานได้ถึง</dt><dd>{{ subscriptionEnd || 'ไม่มีวันหมดอายุ' }}</dd></div>
-            @if (shopAddress) { <div><dt>ที่อยู่ร้าน</dt><dd><a [href]="shopAddress">{{ shopAddress }}</a></dd></div> }
-          </dl>
-          @if (store.subscriptionWarning()) { <div class="settings-warning" role="status">{{ store.subscriptionWarning() }}</div> }
-          <p class="settings-hint">ต่ออายุหรือเปลี่ยนแพ็กเกจ กรุณาติดต่อผู้ดูแลแพลตฟอร์ม</p>
-        </div>
+      @case ('plan') {
+        <h2 class="settings-title">แพ็กเกจปัจจุบัน</h2>
+        @if (subscription; as sub) {
+          <div class="settings-card plan-current">
+            <div class="plan-current-head">
+              <div>
+                <p class="plan-caption">แพ็กเกจ</p>
+                <p class="plan-current-name">{{ sub.plan?.name ?? 'ยังไม่มีแพ็กเกจ' }}</p>
+                @if (shopHost) { <p class="plan-host">{{ store.tenantSlug }} · {{ shopHost }}</p> }
+              </div>
+              @if (sub.plan) {
+                <div class="plan-current-price">
+                  <strong>฿{{ sub.plan.price | number:'1.0-2' }}</strong>
+                  <span>ต่อ {{ cycleLabel(sub.plan.billingCycleMonths) }}</span>
+                </div>
+              }
+            </div>
+            <dl class="plan-facts">
+              <div>
+                <dt>วันหมดอายุ</dt>
+                <dd>{{ subscriptionEnd || 'ไม่มีวันหมดอายุ' }}</dd>
+                @if (daysRemaining !== null) {
+                  <dd class="plan-days" [class.urgent]="expiringSoon">{{ daysRemaining > 0 ? 'เหลืออีก ' + daysRemaining + ' วัน' : 'หมดอายุแล้ว' }}</dd>
+                }
+              </div>
+              <div><dt>จำนวนสาขา</dt><dd>{{ limitLabel(sub.plan?.maxBranches ?? null) }}</dd><dd class="plan-usage">ใช้อยู่ {{ sub.usage.branches }}</dd></div>
+              <div><dt>จำนวนผู้ใช้</dt><dd>{{ limitLabel(sub.plan?.maxUsers ?? null) }}</dd><dd class="plan-usage">ใช้อยู่ {{ sub.usage.users }}</dd></div>
+              <div><dt>บิลต่อวัน</dt><dd>{{ limitLabel(sub.plan?.maxBillsPerDay ?? null) }}</dd><dd class="plan-usage">วันนี้ {{ sub.usage.billsToday }}</dd></div>
+            </dl>
+            @if (pendingRenewal; as pending) {
+              <div class="settings-notice" role="status">มีคำขอต่ออายุแพ็กเกจ {{ pending.planName }} รอผู้ดูแลยืนยัน — ดูได้ที่หัวข้อ "จ่ายเพื่อต่ออายุ"</div>
+            } @else if (expiringSoon) {
+              <div class="settings-warning" role="status">⚠ ใกล้หมดอายุ — ต่ออายุได้ที่หัวข้อ <button type="button" class="link-button" (click)="select('renew')">"จ่ายเพื่อต่ออายุ"</button></div>
+            }
+          </div>
+
+          <h3 class="settings-subtitle">แพ็กเกจที่เปิดให้ใช้งาน</h3>
+          @if (sub.plans.length) {
+            <div class="plan-grid">
+              @for (plan of sub.plans; track plan.id) {
+                <article class="plan-card" [class.current]="plan.isCurrent">
+                  <header><strong>{{ plan.name }}</strong>@if (plan.isCurrent) { <span class="plan-badge">ใช้อยู่</span> }</header>
+                  <p class="plan-card-price"><strong>฿{{ plan.price | number:'1.0-2' }}</strong> / {{ cycleLabel(plan.billingCycleMonths) }}</p>
+                  @if (plan.description) { <p class="plan-card-description">{{ plan.description }}</p> }
+                  <ul>
+                    <li>สาขา {{ limitLabel(plan.maxBranches) }}</li>
+                    <li>ผู้ใช้ {{ limitLabel(plan.maxUsers) }}</li>
+                    <li>บิล/วัน {{ limitLabel(plan.maxBillsPerDay) }}</li>
+                  </ul>
+                </article>
+              }
+            </div>
+          } @else {
+            <div class="settings-card settings-hint">ยังไม่มีแพ็กเกจให้เลือก กรุณาติดต่อผู้ดูแลแพลตฟอร์ม</div>
+          }
+          <p class="settings-hint">หมายเหตุ: ระบบบังคับใช้เพดานเหล่านี้จริง — เปิดสาขา เพิ่มหรือเปิดใช้งานบัญชี หรือเปิดบิลเกินที่แพ็กเกจกำหนดจะถูกปฏิเสธ (จำนวนบิลนับรวมทั้งร้าน และเริ่มนับใหม่ทุกวันตามเวลาประเทศไทย)</p>
+        }
+      }
+
+      @case ('renew') {
+        <h2 class="settings-title">จ่ายเพื่อต่ออายุ</h2>
+        @if (subscription; as sub) {
+          @if (pendingRenewal; as pending) {
+            <div class="settings-card renew-pending">
+              <div class="renew-pending-head"><span class="status-pill">รอผู้ดูแลยืนยัน</span><span class="settings-hint">ส่งเมื่อ {{ dateLabel(pending.createdAt) }}</span></div>
+              <p>แพ็กเกจ <strong>{{ pending.planName }}</strong> · {{ cycleLabel(pending.months) }}</p>
+              <p>ยอดชำระ <strong>฿{{ pending.amount | number:'1.0-2' }}</strong> ({{ methodLabel(pending.paymentMethod) }})</p>
+              @if (pending.paymentReference) { <p class="settings-hint">เลขอ้างอิง {{ pending.paymentReference }}</p> }
+              <p class="settings-hint">วันหมดอายุจะขยายหลังผู้ดูแลตรวจสอบการชำระเงินแล้ว</p>
+              <div class="form-actions"><button class="customer-cancel-button" type="button" (click)="cancelRenewal(pending)" [disabled]="store.busy">ยกเลิกคำขอ</button></div>
+            </div>
+          } @else if (!sub.plans.length) {
+            <div class="settings-card settings-hint">ยังไม่มีแพ็กเกจให้เลือก กรุณาติดต่อผู้ดูแลแพลตฟอร์ม</div>
+          } @else {
+            <form class="renew-form form-stack" (ngSubmit)="requestRenewal()">
+              <section class="settings-card">
+                <h3 class="renew-step">1. เลือกแพ็กเกจ</h3>
+                <div class="plan-grid" role="radiogroup" aria-label="เลือกแพ็กเกจ">
+                  @for (plan of sub.plans; track plan.id) {
+                    <button type="button" class="choice-card" role="radio" [attr.aria-checked]="renewPlanId === plan.id"
+                            [class.selected]="renewPlanId === plan.id" (click)="renewPlanId = plan.id">
+                      <strong>{{ plan.name }}</strong>
+                      <span class="choice-price">฿{{ plan.price | number:'1.0-2' }}</span>
+                      <span class="choice-hint">ต่อ {{ cycleLabel(plan.billingCycleMonths) }}</span>
+                      @if (plan.isCurrent) { <span class="choice-current">แพ็กเกจปัจจุบัน</span> }
+                    </button>
+                  }
+                </div>
+                @if (renewChangesPlan) {
+                  <div class="settings-warning">การต่ออายุครั้งนี้จะเปลี่ยนแพ็กเกจของร้านเป็น "{{ renewPlan?.name }}" เมื่อผู้ดูแลยืนยัน</div>
+                }
+              </section>
+
+              <section class="settings-card">
+                <h3 class="renew-step">2. จำนวนรอบที่ต่อ</h3>
+                <div class="cycle-stepper">
+                  <button type="button" class="stepper-button" aria-label="ลดจำนวนรอบ" (click)="setCycles(renewCycles - 1)" [disabled]="renewCycles <= 1">−</button>
+                  <input name="renewCycles" type="number" min="1" [max]="maxCycles" aria-label="จำนวนรอบ" [ngModel]="renewCycles" (ngModelChange)="setCycles($event)">
+                  <button type="button" class="stepper-button" aria-label="เพิ่มจำนวนรอบ" (click)="setCycles(renewCycles + 1)" [disabled]="renewCycles >= maxCycles">+</button>
+                  <span class="settings-hint">รวม {{ cycleLabel(renewMonths) }}</span>
+                </div>
+              </section>
+
+              <section class="settings-card">
+                <h3 class="renew-step">3. วิธีชำระเงิน</h3>
+                <div class="method-grid" role="radiogroup" aria-label="วิธีชำระเงิน">
+                  @for (method of paymentMethods; track method.id) {
+                    <button type="button" class="choice-card method-card" role="radio" [attr.aria-checked]="renewMethod === method.id"
+                            [class.selected]="renewMethod === method.id" (click)="renewMethod = method.id">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        @if (method.id === 'QrPromptPay') {
+                          <path d="M3 3h7v7H3z" /><path d="M14 3h7v7h-7z" /><path d="M3 14h7v7H3z" /><path d="M14 14h3v3h-3z" /><path d="M20 14v7" /><path d="M14 20h3" />
+                        } @else {
+                          <path d="M2 6h20v12H2z" /><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /><path d="M6 12h.01" /><path d="M18 12h.01" />
+                        }
+                      </svg>
+                      <span><strong>{{ method.label }}</strong><span class="choice-hint">{{ method.hint }}</span></span>
+                    </button>
+                  }
+                </div>
+                <label>เลขอ้างอิงการชำระเงิน (ถ้ามี)
+                  <input name="renewReference" [(ngModel)]="renewReference" maxlength="120" placeholder="เช่น เลขที่รายการจากสลิป">
+                </label>
+              </section>
+
+              <section class="settings-card renew-summary">
+                <div><span>{{ renewPlan?.name }} × {{ renewCycles }} รอบ</span><strong>฿{{ renewTotal | number:'1.0-2' }}</strong></div>
+                @if (renewNewEnd) { <div><span>วันหมดอายุใหม่ (โดยประมาณ)</span><strong>{{ renewNewEnd }}</strong></div> }
+                <p class="settings-hint">วันหมดอายุจะขยายหลังผู้ดูแลตรวจสอบการชำระเงินแล้ว</p>
+                <div class="form-actions">
+                  <button class="primary-button" type="submit" [disabled]="store.busy || !renewPlan">{{ store.busy ? 'กำลังส่งคำขอ…' : 'ส่งคำขอต่ออายุ' }}</button>
+                </div>
+              </section>
+            </form>
+          }
+
+          <h3 class="settings-subtitle">ประวัติการต่ออายุ</h3>
+          <div class="data-table-card">
+            <div class="data-table-scroll">
+              <table class="data-table" aria-label="ประวัติการต่ออายุ">
+                <thead>
+                  <tr>
+                    <th appSortHeader="createdAt" [view]="renewalView">วันที่ยื่น</th>
+                    <th appSortHeader="plan" [view]="renewalView">แพ็กเกจ</th>
+                    <th>ระยะเวลา</th>
+                    <th appSortHeader="amount" [view]="renewalView">ยอดชำระ</th>
+                    <th>วิธีชำระ</th>
+                    <th appSortHeader="status" [view]="renewalView">สถานะ</th>
+                    <th>วันหมดอายุใหม่</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (renewal of renewalView.rows(sub.renewals); track renewal.id) {
+                    <tr>
+                      <td>{{ dateLabel(renewal.createdAt) }}</td>
+                      <td><strong>{{ renewal.planName }}</strong></td>
+                      <td>{{ cycleLabel(renewal.months) }}</td>
+                      <td>฿{{ renewal.amount | number:'1.0-2' }}</td>
+                      <td>{{ methodLabel(renewal.paymentMethod) }}</td>
+                      <td>
+                        <span class="status" [class.confirmed]="renewal.status === 'Confirmed'" [class.waiting]="renewal.status === 'Rejected'">{{ renewalStatusLabel(renewal.status) }}</span>
+                        @if (renewal.rejectionReason) { <small class="renew-reason">{{ renewal.rejectionReason }}</small> }
+                      </td>
+                      <td>{{ endLabel(renewal.newEndsAt) || '—' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr class="data-table-empty-row"><td colspan="7"><app-empty-data message="ยังไม่เคยต่ออายุ" /></td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <app-pager [page]="renewalView.pageFor(sub.renewals.length)" [pageSize]="renewalView.pageSize" [totalCount]="sub.renewals.length"
+                       (pageChange)="renewalView.goPage($event)" (pageSizeChange)="renewalView.setPageSize($event)" />
+          </div>
+        }
       }
     }
   </div>

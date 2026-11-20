@@ -60,6 +60,61 @@ export interface CommissionRule {
 
 export type CommissionRuleRequest = Omit<CommissionRule, 'id'>;
 
+/** A plan as the shop sees it. Limits are null when unlimited. */
+export interface SubscriptionPlan {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  /** Price of one billing cycle. */
+  price: number;
+  billingCycleMonths: number;
+  maxBranches: number | null;
+  maxUsers: number | null;
+  maxBillsPerDay: number | null;
+  isCurrent: boolean;
+}
+
+export type RenewalPaymentMethod = 'QrPromptPay' | 'BankTransfer';
+export type RenewalStatus = 'Pending' | 'Confirmed' | 'Rejected';
+
+export interface RenewalRequestInfo {
+  id: string;
+  planId: string | null;
+  planName: string;
+  unitPrice: number;
+  cycles: number;
+  months: number;
+  amount: number;
+  paymentMethod: RenewalPaymentMethod;
+  paymentReference: string | null;
+  status: RenewalStatus;
+  rejectionReason: string | null;
+  requestedBy: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+  newEndsAt: string | null;
+}
+
+/** GET /api/subscription: the shop's plan, usage against its limits, plans it may renew to, and requests. */
+export interface SubscriptionOverview {
+  plan: SubscriptionPlan | null;
+  isTrial: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  status: string | null;
+  usage: { branches: number; users: number; billsToday: number };
+  plans: SubscriptionPlan[];
+  renewals: RenewalRequestInfo[];
+}
+
+export interface CreateRenewalRequest {
+  planId: string;
+  cycles: number;
+  paymentMethod: RenewalPaymentMethod;
+  paymentReference: string | null;
+}
+
 export interface CustomerMembership {
   customerId: string;
   customerName: string;

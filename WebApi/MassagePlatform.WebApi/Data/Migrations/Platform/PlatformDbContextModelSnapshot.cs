@@ -28,6 +28,11 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("BillingCycleMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -40,14 +45,23 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<decimal>("MonthlyPrice")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                    b.Property<int?>("MaxBillsPerDay")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxBranches")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxUsers")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.HasKey("Id");
 
@@ -56,18 +70,23 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
 
                     b.ToTable("Plans", t =>
                         {
-                            t.HasCheckConstraint("ck_platform_plans_monthly_price", "\"MonthlyPrice\" >= 0");
+                            t.HasCheckConstraint("ck_platform_plans_billing_cycle", "\"BillingCycleMonths\" BETWEEN 1 AND 36");
+
+                            t.HasCheckConstraint("ck_platform_plans_limits", "(\"MaxBranches\" IS NULL OR \"MaxBranches\" >= 1) AND (\"MaxUsers\" IS NULL OR \"MaxUsers\" >= 1) AND (\"MaxBillsPerDay\" IS NULL OR \"MaxBillsPerDay\" >= 1)");
+
+                            t.HasCheckConstraint("ck_platform_plans_price", "\"Price\" >= 0");
                         });
 
                     b.HasData(
                         new
                         {
                             Id = new Guid("b322eacf-d202-4d86-b0de-bce777f86ec9"),
+                            BillingCycleMonths = 1,
                             Code = "TRIAL",
                             Description = "ทดลองใช้ฟีเจอร์ทั้งหมด ไม่มีค่าใช้จ่าย",
                             IsActive = true,
-                            MonthlyPrice = 0m,
-                            Name = "ทดลองใช้ฟรี 14 วัน"
+                            Name = "ทดลองใช้ฟรี 14 วัน",
+                            Price = 0m
                         });
                 });
 
@@ -107,6 +126,91 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                         .IsUnique();
 
                     b.ToTable("Tenants");
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.RenewalRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Cycles")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Months")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("NewEndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PlanName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_renewal_requests_one_pending_per_tenant")
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.ToTable("RenewalRequests", t =>
+                        {
+                            t.HasCheckConstraint("ck_renewal_requests_amount", "\"Amount\" >= 0 AND \"UnitPrice\" >= 0");
+
+                            t.HasCheckConstraint("ck_renewal_requests_cycles", "\"Cycles\" BETWEEN 1 AND 24");
+
+                            t.HasCheckConstraint("ck_renewal_requests_status", "\"Status\" IN ('Pending', 'Confirmed', 'Rejected')");
+                        });
                 });
 
             modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantHandoffCode", b =>
@@ -160,6 +264,20 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                         {
                             t.HasCheckConstraint("ck_tenant_subscriptions_dates", "\"EndsAt\" IS NULL OR \"EndsAt\" > \"StartsAt\"");
                         });
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.RenewalRequest", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.PlatformPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MassagePlatform.WebApi.Data.PlatformTenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantHandoffCode", b =>

@@ -8,6 +8,7 @@ import { PlatformPlan, TenantSubscription } from '../../models/platform.models';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { ModalComponent } from '../../shared/modal/modal.component';
+import { cycleLabel } from '../packages/packages.page';
 import { routeTenantId } from '../organization-detail/route-tenant-id';
 
 /** Organization tab: the shop's current subscription, changed manually in a modal (no billing yet). */
@@ -21,6 +22,7 @@ import { routeTenantId } from '../organization-detail/route-tenant-id';
   styleUrl: '../../admin.scss',
 })
 export class SubscriptionPage implements OnInit {
+  protected readonly cycleLabel = cycleLabel;
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
 

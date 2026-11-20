@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace MassagePlatform.WebApi.Controllers;
 
 [ApiController, Authorize]
 [Route("api/branches")]
-public sealed class BranchesController(TenantDbContext db) : ControllerBase
+public sealed class BranchesController(TenantDbContext db, PlanLimits planLimits) : ControllerBase
 {
     [HttpGet]
     public Task<List<Branch>> List(CancellationToken ct) => db.Branches.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct);
@@ -17,6 +18,7 @@ public sealed class BranchesController(TenantDbContext db) : ControllerBase
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> Create(BranchRequest request, CancellationToken ct)
     {
+        if (await planLimits.BranchLimitErrorAsync(ct) is { } limitError) return BadRequest(new { error = limitError });
         var branch = new Branch { Name = request.Name.Trim(), Address = request.Address, TimeZone = request.TimeZone };
         db.Branches.Add(branch);
         await db.SaveChangesAsync(ct);

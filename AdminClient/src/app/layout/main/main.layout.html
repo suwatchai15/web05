@@ -36,6 +36,14 @@
         <span>฿</span><span>Packages</span
         ><span class="nav-count">{{ store.plans.length }}</span>
       </button>
+      <button
+        type="button"
+        class="nav-item"
+        [class.active]="activeView === 'renewals'"
+        (click)="selectView('renewals')"
+      >
+        <span>↻</span><span>Renewals</span>
+      </button>
     </nav>
     <div class="sidebar-bottom">
       <span class="avatar">ผ</span>

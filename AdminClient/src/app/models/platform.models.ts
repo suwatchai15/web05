@@ -16,7 +16,13 @@ export interface PlatformPlan {
   code: string;
   name: string;
   description: string | null;
-  monthlyPrice: number;
+  /** Price of one billing cycle of `billingCycleMonths` months. */
+  price: number;
+  billingCycleMonths: number;
+  /** Limits the API enforces on the shop; null = unlimited. */
+  maxBranches: number | null;
+  maxUsers: number | null;
+  maxBillsPerDay: number | null;
   isActive: boolean;
 }
 
@@ -25,7 +31,7 @@ export interface TenantSubscription {
   planId: string;
   planCode: string;
   planName: string;
-  monthlyPrice: number;
+  price: number;
   startsAt: string;
   endsAt: string | null;
   status: 'Active' | 'Cancelled';
@@ -71,4 +77,34 @@ export interface PlatformCommissionRule {
   value: number;
   priority: number;
   isActive: boolean;
+}
+
+export type RenewalStatus = 'Pending' | 'Confirmed' | 'Rejected';
+export type RenewalPaymentMethod = 'QrPromptPay' | 'BankTransfer';
+
+export interface RenewalRequestInfo {
+  id: string;
+  planId: string | null;
+  planName: string;
+  unitPrice: number;
+  cycles: number;
+  months: number;
+  amount: number;
+  paymentMethod: RenewalPaymentMethod;
+  paymentReference: string | null;
+  status: RenewalStatus;
+  rejectionReason: string | null;
+  requestedBy: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+  newEndsAt: string | null;
+}
+
+/** A shop's renewal request with the shop and its current end date, for the admin's review queue. */
+export interface PlatformRenewal {
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  currentEndsAt: string | null;
+  renewal: RenewalRequestInfo;
 }

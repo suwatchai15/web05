@@ -1,0 +1,93 @@
+<section class="welcome">
+  <div>
+    <p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p>
+    <h1>Renewals</h1>
+    <p class="subtitle">คำขอต่ออายุที่ร้านส่งจากหน้าตั้งค่า ตรวจการชำระเงินแล้วกดยืนยันเพื่อขยายวันหมดอายุและเปลี่ยนแพ็กเกจ</p>
+  </div>
+</section>
+<section class="panel tenant-panel">
+  <div class="panel-heading">
+    <div><h2>คำขอต่ออายุ</h2><p>ยังไม่มีการตัดเงินอัตโนมัติ ให้ตรวจเลขอ้างอิงกับยอดเงินเข้าก่อนยืนยัน</p></div>
+    <div class="panel-heading-actions">
+      @if (pendingCount) { <span class="tenant-count">{{ pendingCount }}</span> }
+    </div>
+  </div>
+  <label class="filter-field">สถานะ
+    <ng-select name="renewalStatus" [(ngModel)]="statusFilter" (ngModelChange)="load()" [clearable]="false" [searchable]="false">
+      @for (option of statusOptions; track option.value) { <ng-option [value]="option.value">{{ option.label }}</ng-option> }
+    </ng-select>
+  </label>
+  @if (!renewals.length) {
+    <div class="empty-state">
+      <span class="empty-icon">✓</span><strong>{{ statusFilter === 'Pending' ? 'ไม่มีคำขอที่รอยืนยัน' : 'ไม่พบคำขอ' }}</strong>
+      <p>คำขอใหม่จะปรากฏที่นี่เมื่อร้านกดส่งคำขอต่ออายุ</p>
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ร้าน</th><th>แพ็กเกจ</th><th class="num">ยอดชำระ</th><th>การชำระเงิน</th><th>ยื่นเมื่อ</th><th>หมดอายุ</th><th>สถานะ</th>
+            <th class="actions"><span class="sr-only">จัดการ</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of renewals; track item.renewal.id) {
+            <tr>
+              <td><span class="cell-title">{{ item.tenantName }}</span><span class="cell-sub">{{ item.tenantSlug }}</span></td>
+              <td><span class="cell-title">{{ item.renewal.planName }}</span><span class="cell-sub">{{ item.renewal.cycles }} รอบ · {{ cycleLabel(item.renewal.months) }}</span></td>
+              <td class="num">฿{{ item.renewal.amount | number: '1.2-2' }}</td>
+              <td><span>{{ methodLabel(item.renewal.paymentMethod) }}</span><span class="cell-sub">{{ item.renewal.paymentReference || 'ไม่มีเลขอ้างอิง' }}</span></td>
+              <td><span>{{ dateTimeLabel(item.renewal.createdAt) }}</span><span class="cell-sub">{{ item.renewal.requestedBy || '—' }}</span></td>
+              <td>
+                @if (item.renewal.status === 'Confirmed') {
+                  <span>{{ endLabel(item.renewal.newEndsAt) }}</span><span class="cell-sub">หลังยืนยัน</span>
+                } @else {
+                  <span>{{ endLabel(item.currentEndsAt) }}</span><span class="cell-sub">ปัจจุบัน</span>
+                }
+              </td>
+              <td>
+                <span class="status" [class.confirmed]="item.renewal.status === 'Confirmed'" [class.suspended]="item.renewal.status === 'Rejected'"><i></i>{{ statusLabel(item.renewal.status) }}</span>
+                @if (item.renewal.rejectionReason) { <span class="cell-sub">{{ item.renewal.rejectionReason }}</span> }
+              </td>
+              <td class="actions">
+                @if (item.renewal.status === 'Pending') {
+                  <button type="button" class="table-button" [disabled]="store.busy" (click)="confirmTarget = item">ยืนยัน</button>
+                  <button type="button" class="table-button" [disabled]="store.busy" (click)="openReject(item)">ปฏิเสธ</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (confirmTarget; as target) {
+  <app-modal kicker="CONFIRM RENEWAL" [title]="'ยืนยันการต่ออายุ · ' + target.tenantName" description="ยืนยันเมื่อตรวจพบยอดเงินเข้าแล้วเท่านั้น" (closed)="confirmTarget = null">
+    <dl class="renewal-facts">
+      <div><dt>แพ็กเกจ</dt><dd>{{ target.renewal.planName }} · {{ cycleLabel(target.renewal.months) }}</dd></div>
+      <div><dt>ยอดชำระ</dt><dd>฿{{ target.renewal.amount | number: '1.2-2' }}</dd></div>
+      <div><dt>การชำระเงิน</dt><dd>{{ methodLabel(target.renewal.paymentMethod) }} · {{ target.renewal.paymentReference || 'ไม่มีเลขอ้างอิง' }}</dd></div>
+      <div><dt>หมดอายุปัจจุบัน</dt><dd>{{ endLabel(target.currentEndsAt) }}</dd></div>
+    </dl>
+    <p class="cell-sub">วันหมดอายุใหม่ = วันหมดอายุเดิม + {{ cycleLabel(target.renewal.months) }} (ถ้าหมดอายุไปแล้ว นับจากวันนี้) และร้านจะถูกเปลี่ยนเป็นแพ็กเกจนี้</p>
+    <div class="form-actions">
+      <button class="secondary-button" type="button" (click)="confirmTarget = null">ยกเลิก</button>
+      <button class="primary-button" type="button" [disabled]="store.busy" (click)="confirm()">ยืนยันการชำระเงิน</button>
+    </div>
+  </app-modal>
+}
+
+@if (rejectTarget; as target) {
+  <app-modal kicker="REJECT RENEWAL" [title]="'ปฏิเสธคำขอ · ' + target.tenantName" description="ร้านจะเห็นเหตุผลในประวัติการต่ออายุ และยื่นคำขอใหม่ได้" (closed)="rejectTarget = null">
+    <form class="form-stack" (ngSubmit)="reject()">
+      <label>เหตุผล (ไม่บังคับ)<input name="rejectReason" [(ngModel)]="rejectReason" maxlength="500" placeholder="เช่น ไม่พบยอดเงินเข้าตามเลขอ้างอิง" /></label>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" (click)="rejectTarget = null">ยกเลิก</button>
+        <button class="primary-button" type="submit" [disabled]="store.busy">ปฏิเสธคำขอ</button>
+      </div>
+    </form>
+  </app-modal>
+}

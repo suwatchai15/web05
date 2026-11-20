@@ -124,9 +124,9 @@ describe('App', () => {
           { id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Starter' },
           { id: 't2', name: 'สปาร่มเย็น', slug: 'spa-romyen', isActive: false },
         ],
-        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', monthlyPrice: 990, isActive: true }],
+        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true }],
         tenantUsers,
-        subscription: async () => ({ planId: 'p1', planCode: 'STARTER', planName: 'Starter', monthlyPrice: 990, startsAt: '2026-11-19T17:00:00Z', endsAt: null, status: 'Active' }),
+        subscription: async () => ({ planId: 'p1', planCode: 'STARTER', planName: 'Starter', price: 990, startsAt: '2026-11-19T17:00:00Z', endsAt: null, status: 'Active' }),
         membershipTiers: async () => [{ id: 'm1', name: 'Gold', pointsPer100Baht: 2, bahtPerPoint: 1, isActive: true }],
         commissionOptions: async () => ({ branches: [], services: [], staff: [] }),
         commissionRules: async () => [],
@@ -137,9 +137,9 @@ describe('App', () => {
     const router = TestBed.inject(Router);
     const go = async (url: string) => { await router.navigateByUrl(url); await settle(fixture); await settle(fixture); };
 
-    // The sidebar has three menus; shop-level work moved into Organizations.
+    // Platform-wide menus only; shop-level work moved into Organizations.
     expect(Array.from(root.querySelectorAll('.nav-item')).map((item) => item.querySelectorAll('span')[1]?.textContent?.trim()))
-      .toEqual(['Dashboard', 'Organizations', 'Packages']);
+      .toEqual(['Dashboard', 'Organizations', 'Packages', 'Renewals']);
 
     await go('/organizations');
     root.querySelector<HTMLAnchorElement>('tbody a.table-button')!.click();
@@ -180,8 +180,8 @@ describe('App', () => {
 
   it('creates, edits and deletes plans on the Packages page', async () => {
     let plans = [
-      { id: 'p0', code: 'TRIAL', name: 'Trial', monthlyPrice: 0, isActive: true },
-      { id: 'p1', code: 'STARTER', name: 'Starter', monthlyPrice: 990, isActive: true },
+      { id: 'p0', code: 'TRIAL', name: 'Trial', price: 0, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
+      { id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
     ];
     const createPlan = vi.fn().mockResolvedValue(undefined);
     const updatePlan = vi.fn().mockResolvedValue(undefined);
@@ -218,7 +218,7 @@ describe('App', () => {
     await settle(fixture);
     expect(root.querySelector<HTMLInputElement>('app-modal input[name="planCode"]')?.value).toBe('STARTER');
     await submit();
-    expect(updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ code: 'STARTER', monthlyPrice: 990 }));
+    expect(updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ code: 'STARTER', price: 990 }));
 
     button('ลบ', root.querySelectorAll('tbody tr')[1]).click();
     await settle(fixture);
@@ -231,7 +231,7 @@ describe('App', () => {
       useValue: {
         hasSession: true,
         tenants: async () => [],
-        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', monthlyPrice: 990, isActive: true }],
+        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true }],
         deletePlan: async () => {
           throw new HttpErrorResponse({ status: 409, error: { error: 'มีร้านใช้แพ็กเกจนี้อยู่ 2 ร้าน ลบไม่ได้ — ปิดใช้งานแพ็กเกจแทน' } });
         },

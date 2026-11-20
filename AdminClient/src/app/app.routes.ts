@@ -2,12 +2,13 @@ import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './guards/auth.guard';
 
 /** Sidebar menus. Shop-level work (users, subscription, memberships, commission) lives inside an organization. */
-export type AdminView = 'dashboard' | 'organizations' | 'packages';
+export type AdminView = 'dashboard' | 'organizations' | 'packages' | 'renewals';
 
 export const viewPaths: Record<AdminView, string> = {
   dashboard: 'dashboard',
   organizations: 'organizations',
   packages: 'packages',
+  renewals: 'renewals',
 };
 
 /** The sidebar menu a URL belongs to, from its first path segment (`/organizations/<id>/users` → organizations). */
@@ -75,6 +76,10 @@ export const routes: Routes = [
       {
         path: viewPaths.packages,
         loadComponent: () => import('./page/packages/packages.page').then((m) => m.PackagesPage),
+      },
+      {
+        path: viewPaths.renewals,
+        loadComponent: () => import('./page/renewals/renewals.page').then((m) => m.RenewalsPage),
       },
       // Old menu URLs: shop-level pages now live inside an organization, plan pricing under Packages.
       { path: 'service-pricing', redirectTo: viewPaths.packages },

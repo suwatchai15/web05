@@ -16,7 +16,7 @@
         <tbody>
           <tr>
             <td><span class="cell-title">{{ subscription.planName }}</span><span class="cell-sub">{{ subscription.planCode }}</span></td>
-            <td class="num">฿{{ subscription.monthlyPrice | number: '1.2-2' }}</td>
+            <td class="num">฿{{ subscription.price | number: '1.2-2' }}</td>
             <td>{{ startDate(subscription) }}</td>
             <td [class.cell-muted]="!subscription.endsAt">{{ endDate(subscription) }}</td>
             <td>
@@ -46,7 +46,7 @@
       <label>แพ็กเกจ
         <ng-select name="subscriptionPlan" appendTo="body" [(ngModel)]="subscriptionForm.planId" required placeholder="เลือกแพ็กเกจ" [clearable]="false">
           @for (plan of planOptions; track plan.id) {
-            <ng-option [value]="plan.id">{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน{{ plan.isActive ? '' : ' (ปิดใช้งาน)' }}</ng-option>
+            <ng-option [value]="plan.id">{{ plan.name }} · {{ plan.price | number: '1.2-2' }} ฿/{{ cycleLabel(plan.billingCycleMonths) }}{{ plan.isActive ? '' : ' (ปิดใช้งาน)' }}</ng-option>
           }
         </ng-select>
         @if (!planOptions.length) { <small>ยังไม่มีแพ็กเกจที่เปิดใช้งาน สร้างได้ที่เมนู Packages</small> }
