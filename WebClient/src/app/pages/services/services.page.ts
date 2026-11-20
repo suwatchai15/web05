@@ -4,17 +4,25 @@ import { FormsModule } from '@angular/forms';
 import { MassageApi } from '../../core/massage-api';
 import { MassageService } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DecimalPipe, FormsModule],
+  imports: [DecimalPipe, FormsModule, ...DATA_TABLE],
   selector: 'app-services-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
   templateUrl: './services.page.html',
 })
 export class ServicesPage {
+  /** Sort + paging for the service table. */
+  protected readonly serviceView = new TableView<MassageService>({
+    name: (service) => service.name,
+    duration: (service) => service.durationMinutes,
+    price: (service) => service.price,
+    status: (service) => service.isActive ? 0 : 1,
+  });
   protected serviceForm = { name: '', durationMinutes: 60, price: 0 };
   protected editingServiceId = '';
   protected serviceFormDialogOpen = false;

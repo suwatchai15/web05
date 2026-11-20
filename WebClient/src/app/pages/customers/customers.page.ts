@@ -6,6 +6,7 @@ import { dateLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Customer, CustomerMembership, CustomerType, MembershipTier } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 type CustomerFilter = 'all' | CustomerType | 'phone' | 'email' | 'today';
 
@@ -15,13 +16,20 @@ const emptyCustomerForm = (): { name: string; email: string; phone: string; note
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DecimalPipe, FormsModule, NgSelectModule],
+  imports: [DecimalPipe, FormsModule, NgSelectModule, ...DATA_TABLE],
   selector: 'app-customers-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
   templateUrl: './customers.page.html',
 })
 export class CustomersPage implements OnInit {
+  /** Sort + paging for the customer table. */
+  protected readonly customerView = new TableView<Customer>({
+    name: (customer) => customer.name,
+    contact: (customer) => customer.phone || customer.email,
+    membership: (customer) => this.membershipFor(customer.id)?.pointsBalance ?? null,
+    visits: (customer) => this.customerAppointmentCount(customer.id),
+  });
   protected customerSearch = '';
   protected customerFilter: CustomerFilter = 'all';
   protected customerForm = emptyCustomerForm();
@@ -102,6 +110,7 @@ export class CustomersPage implements OnInit {
 
   protected async searchCustomers(query: string): Promise<void> {
     this.customerSearch = query;
+    this.customerView.firstPage();
     await this.store.run(() => this.refreshSearchResults());
   }
 

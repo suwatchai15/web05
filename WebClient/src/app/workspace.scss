@@ -891,3 +891,59 @@ button:disabled { cursor: wait; opacity: .65; }
   }
 }
 
+
+// ─── Data tables ─────────────────────────────────────────────────────────────
+// Card + sortable headers + footer pager (shared/data-table). Selectors are prefixed with
+// .data-table-card so they outrank each table's own older rules (.orders-table th, .team-table td…).
+.data-table-card {
+  overflow: hidden;
+  border: 1px solid #e2e7e1;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.data-table-scroll {
+  overflow-x: auto;
+}
+
+.data-table-card .data-table {
+  width: 100%;
+  border: 0;
+  border-collapse: collapse;
+  color: #475e51;
+  font-size: 14px;
+  text-align: left;
+}
+
+.data-table-card .data-table th {
+  height: auto;
+  padding: 13px 20px;
+  border: 0;
+  background: #eef1ec;
+  color: #243d32;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.data-table-card .data-table td {
+  height: auto;
+  padding: 12px 20px;
+  border: 0;
+  border-top: 1px solid #edf0ed;
+  vertical-align: middle;
+}
+
+.data-table-card .data-table tbody tr:hover {
+  background: #f7faf7;
+}
+
+.data-table-card .data-table tr.data-table-empty-row td {
+  padding: 0;
+  border-top: 0;
+}
+
+.data-table-card .data-table tr.data-table-empty-row:hover {
+  background: transparent;
+}

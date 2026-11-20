@@ -4,12 +4,13 @@
     <div><strong>สาขาทั้งหมด</strong><span>{{ store.branches.length }} สาขา</span></div>
     @if (store.canManage) { <button class="primary-button" type="button" (click)="openBranchCreate()">＋ เพิ่มสาขา</button> }
   </header>
-  <div class="branches-table-wrap">
-    <table class="branches-table" aria-label="รายการสาขา">
-      <thead><tr><th>ชื่อสาขา</th><th>ที่อยู่</th><th>เขตเวลา</th>@if (store.canManage) { <th class="branches-actions-heading">จัดการ</th> }</tr></thead>
+  <div class="data-table-card">
+    <div class="data-table-scroll">
+    <table class="data-table branches-table" aria-label="รายการสาขา">
+      <thead><tr><th appSortHeader="name" [view]="branchView">ชื่อสาขา</th><th appSortHeader="address" [view]="branchView">ที่อยู่</th><th appSortHeader="timeZone" [view]="branchView">เขตเวลา</th>@if (store.canManage) { <th class="branches-actions-heading">จัดการ</th> }</tr></thead>
       <tbody>
         @if (store.branches.length) {
-          @for (branch of store.branches; track branch.id) {
+          @for (branch of branchView.rows(store.branches); track branch.id) {
             <tr>
               <td class="branch-name-cell">{{ branch.name }}</td>
               <td>{{ branch.address || 'ไม่ระบุที่อยู่' }}</td>
@@ -23,10 +24,13 @@
             </tr>
           }
         } @else {
-          <tr><td class="branches-empty" [attr.colspan]="store.canManage ? 4 : 3">ยังไม่มีสาขา เพิ่มสาขาแรกเพื่อเริ่มต้นใช้งาน</td></tr>
+          <tr class="data-table-empty-row"><td [attr.colspan]="store.canManage ? 4 : 3"><app-empty-data message="ยังไม่มีสาขา" hint="เพิ่มสาขาแรกเพื่อเริ่มต้นใช้งาน" /></td></tr>
         }
       </tbody>
     </table>
+    </div>
+    <app-pager [page]="branchView.pageFor(store.branches.length)" [pageSize]="branchView.pageSize" [totalCount]="store.branches.length"
+               (pageChange)="branchView.goPage($event)" (pageSizeChange)="branchView.setPageSize($event)" />
   </div>
 </section>
 @if (store.canManage && branchFormDialogOpen) {

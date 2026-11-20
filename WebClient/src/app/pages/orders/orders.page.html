@@ -10,12 +10,20 @@
     <div><span>VAT รวม</span><strong>฿{{ orderVatTotal | number:'1.0-2' }}</strong></div>
     <div><span>ยอดขายรวม</span><strong>฿{{ orderSalesTotal | number:'1.0-2' }}</strong></div>
   </div>
-  <div class="orders-table-wrap">
-    <table class="orders-table" aria-label="รายการ Order">
-      <thead><tr><th>เลขที่ Order</th><th>เวลา</th><th>สาขา</th><th>รายการ</th><th>ลูกค้า</th><th>การชำระเงิน</th><th class="orders-amount">VAT</th><th class="orders-amount">ยอดรวม</th><th></th></tr></thead>
+  <div class="data-table-card">
+    <div class="data-table-scroll">
+    <table class="data-table orders-table" aria-label="รายการ Order">
+      <thead>
+        <tr>
+          <th appSortHeader="number" [view]="orderView">เลขที่ Order</th><th appSortHeader="time" [view]="orderView">เวลา</th>
+          <th appSortHeader="branch" [view]="orderView">สาขา</th><th>รายการ</th><th appSortHeader="customer" [view]="orderView">ลูกค้า</th>
+          <th appSortHeader="payment" [view]="orderView">การชำระเงิน</th><th class="orders-amount" appSortHeader="vat" [view]="orderView">VAT</th>
+          <th class="orders-amount" appSortHeader="total" [view]="orderView">ยอดรวม</th><th></th>
+        </tr>
+      </thead>
       <tbody>
         @if (orderSales.length) {
-          @for (sale of orderSales; track sale.id) {
+          @for (sale of orderView.rows(orderSales); track sale.id) {
             <tr [class.voided]="sale.status === 'Voided'">
               <td class="order-number">{{ sale.saleNumber }}</td>
               <td>{{ timeLabel(sale.createdAt) }}</td>
@@ -35,10 +43,13 @@
             </tr>
           }
         } @else {
-          <tr><td class="orders-empty" colspan="9"><strong>ยังไม่มีรายการ Order ในวันที่เลือก</strong><span>เมื่อบันทึกการขายจากหน้า POS รายการจะแสดงที่นี่</span></td></tr>
+          <tr class="data-table-empty-row"><td colspan="9"><app-empty-data message="ยังไม่มีรายการ Order ในวันที่เลือก" hint="เมื่อบันทึกการขายจากหน้า POS รายการจะแสดงที่นี่" /></td></tr>
         }
       </tbody>
     </table>
+    </div>
+    <app-pager [page]="orderView.pageFor(orderSales.length)" [pageSize]="orderView.pageSize" [totalCount]="orderSales.length"
+               (pageChange)="orderView.goPage($event)" (pageSizeChange)="orderView.setPageSize($event)" />
   </div>
 </section>
 @if (voidTarget; as sale) {

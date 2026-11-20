@@ -15,21 +15,83 @@
       @if(store.canManage){<button class="primary-button" type="button" (click)="openStaffCreate()">＋ เพิ่มหมอนวด</button>}
     </div>
     <div class="team-tools">
-      <label class="team-search"><span aria-hidden="true">⌕</span><input name="staffSearch" [(ngModel)]="staffSearch" placeholder="ค้นหาชื่อหรืออีเมล..." aria-label="ค้นหาหมอนวด"></label>
+      <label class="team-search"><span aria-hidden="true">⌕</span><input name="staffSearch" [(ngModel)]="staffSearch" (ngModelChange)="staffView.firstPage()" placeholder="ค้นหาชื่อหรืออีเมล..." aria-label="ค้นหาหมอนวด"></label>
       <span>{{ filteredStaff.length }} รายการ</span>
     </div>
-    @if (!filteredStaff.length) { <div class="empty-state">{{ staffInSelectedBranch.length ? 'ไม่พบหมอนวดที่ตรงกับคำค้นหา' : 'ยังไม่มีข้อมูลทีมหมอนวดในสาขานี้' }}</div> } @else {
-      <div class="team-table-wrap"><table class="team-table"><thead><tr><th>ชื่อหมอนวด</th><th>อีเมล</th><th>สถานะ</th>@if(store.canManage){<th>จัดการ</th>}</tr></thead><tbody>
-        @for (member of filteredStaff; track member.id) {
-          <tr><td><div class="team-person"><span class="team-person-avatar">{{ member.name.slice(0, 1) }}</span><div><strong>{{ member.name }}</strong><small>{{ store.branchName(member.branchId) }}</small></div></div></td><td>{{ member.email || '—' }}</td><td><span class="status" [class.confirmed]="member.isActive">{{ member.isActive ? 'พร้อมให้บริการ' : 'ปิดใช้งาน' }}</span></td>@if(store.canManage){<td class="users-row-actions"><button class="users-manage-button" type="button" (click)="editStaff(member)" [disabled]="store.busy">แก้ไข</button>@if(member.isActive){<button class="users-delete-button" type="button" (click)="staffDeleteTarget = member" [disabled]="store.busy">ปิดใช้งาน</button>}@else{<button class="users-manage-button" type="button" (click)="reactivateStaff(member)" [disabled]="store.busy">เปิดใช้งาน</button>}</td>}</tr>
-        }
-      </tbody></table></div>
-    }
+    <div class="data-table-card">
+      <div class="data-table-scroll">
+      <table class="data-table team-table" aria-label="ทีมหมอนวด">
+        <thead>
+          <tr>
+            <th appSortHeader="name" [view]="staffView">ชื่อหมอนวด</th><th appSortHeader="email" [view]="staffView">อีเมล</th>
+            <th appSortHeader="status" [view]="staffView">สถานะ</th>@if (store.canManage) { <th>จัดการ</th> }
+          </tr>
+        </thead>
+        <tbody>
+          @for (member of staffView.rows(filteredStaff); track member.id) {
+            <tr>
+              <td><div class="team-person"><span class="team-person-avatar">{{ member.name.slice(0, 1) }}</span><div><strong>{{ member.name }}</strong><small>{{ store.branchName(member.branchId) }}</small></div></div></td>
+              <td>{{ member.email || '—' }}</td>
+              <td><span class="status" [class.confirmed]="member.isActive">{{ member.isActive ? 'พร้อมให้บริการ' : 'ปิดใช้งาน' }}</span></td>
+              @if (store.canManage) {
+                <td class="users-row-actions">
+                  <button class="users-manage-button" type="button" (click)="editStaff(member)" [disabled]="store.busy">แก้ไข</button>
+                  @if (member.isActive) {
+                    <button class="users-delete-button" type="button" (click)="staffDeleteTarget = member" [disabled]="store.busy">ปิดใช้งาน</button>
+                  } @else {
+                    <button class="users-manage-button" type="button" (click)="reactivateStaff(member)" [disabled]="store.busy">เปิดใช้งาน</button>
+                  }
+                </td>
+              }
+            </tr>
+          } @empty {
+            <tr class="data-table-empty-row"><td [attr.colspan]="store.canManage ? 4 : 3">
+              <app-empty-data [message]="staffInSelectedBranch.length ? 'ไม่พบหมอนวดที่ตรงกับคำค้นหา' : 'ยังไม่มีข้อมูลทีมหมอนวดในสาขานี้'" />
+            </td></tr>
+          }
+        </tbody>
+      </table>
+      </div>
+      <app-pager [page]="staffView.pageFor(filteredStaff.length)" [pageSize]="staffView.pageSize" [totalCount]="filteredStaff.length"
+                 (pageChange)="staffView.goPage($event)" (pageSizeChange)="staffView.setPageSize($event)" />
+    </div>
   } @else if (teamTab === 'rooms') {
     <div class="panel-heading"><div><h2>ห้องบริการ</h2><p>{{ roomsInSelectedBranch.length }} ห้อง</p></div>@if(store.canManage){<button class="primary-button" type="button" (click)="openRoomCreate()">＋ เพิ่มห้อง</button>}</div>
-    @if (!roomsInSelectedBranch.length) { <div class="empty-state">ยังไม่มีห้องบริการในสาขานี้</div> } @else {
-      <div class="team-table-wrap"><table class="team-table"><thead><tr><th>ชื่อห้อง</th><th>สาขา</th><th>สถานะ</th>@if(store.canManage){<th>จัดการ</th>}</tr></thead><tbody>@for (room of roomsInSelectedBranch; track room.id) { <tr><td><strong>{{ room.name }}</strong></td><td>{{ store.branchName(room.branchId) }}</td><td><span class="status" [class.confirmed]="room.isActive">{{ room.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>@if(store.canManage){<td class="users-row-actions"><button class="users-manage-button" type="button" (click)="editRoom(room)" [disabled]="store.busy">แก้ไข</button>@if(room.isActive){<button class="users-delete-button" type="button" (click)="roomDeleteTarget = room" [disabled]="store.busy">ลบ</button>}</td>}</tr> }</tbody></table></div>
-    }
+    <div class="data-table-card">
+      <div class="data-table-scroll">
+      <table class="data-table team-table" aria-label="ห้องบริการ">
+        <thead>
+          <tr>
+            <th appSortHeader="name" [view]="roomView">ชื่อห้อง</th><th appSortHeader="branch" [view]="roomView">สาขา</th>
+            <th appSortHeader="status" [view]="roomView">สถานะ</th>@if (store.canManage) { <th>จัดการ</th> }
+          </tr>
+        </thead>
+        <tbody>
+          @for (room of roomView.rows(roomsInSelectedBranch); track room.id) {
+            <tr>
+              <td><strong>{{ room.name }}</strong></td>
+              <td>{{ store.branchName(room.branchId) }}</td>
+              <td><span class="status" [class.confirmed]="room.isActive">{{ room.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
+              @if (store.canManage) {
+                <td class="users-row-actions">
+                  <button class="users-manage-button" type="button" (click)="editRoom(room)" [disabled]="store.busy">แก้ไข</button>
+                  @if (room.isActive) {
+                    <button class="users-delete-button" type="button" (click)="roomDeleteTarget = room" [disabled]="store.busy">ลบ</button>
+                  }
+                </td>
+              }
+            </tr>
+          } @empty {
+            <tr class="data-table-empty-row"><td [attr.colspan]="store.canManage ? 4 : 3">
+              <app-empty-data message="ยังไม่มีห้องบริการในสาขานี้" />
+            </td></tr>
+          }
+        </tbody>
+      </table>
+      </div>
+      <app-pager [page]="roomView.pageFor(roomsInSelectedBranch.length)" [pageSize]="roomView.pageSize" [totalCount]="roomsInSelectedBranch.length"
+                 (pageChange)="roomView.goPage($event)" (pageSizeChange)="roomView.setPageSize($event)" />
+    </div>
   }
 </section>
 @if (staffFormDialogOpen) {

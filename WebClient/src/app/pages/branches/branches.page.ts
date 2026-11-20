@@ -4,19 +4,26 @@ import { NgSelectModule } from '@ng-select/ng-select';
 import { MassageApi } from '../../core/massage-api';
 import { Branch } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 const emptyBranchForm = () => ({ name: '', address: '', timeZone: 'Asia/Bangkok' });
 
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [FormsModule, NgSelectModule],
+  imports: [FormsModule, NgSelectModule, ...DATA_TABLE],
   selector: 'app-branches-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
   templateUrl: './branches.page.html',
 })
 export class BranchesPage {
+  /** Sort + paging for the branch table. */
+  protected readonly branchView = new TableView<Branch>({
+    name: (branch) => branch.name,
+    address: (branch) => branch.address,
+    timeZone: (branch) => branch.timeZone,
+  });
   protected branchForm = emptyBranchForm();
   protected editingBranchId = '';
   protected branchFormDialogOpen = false;

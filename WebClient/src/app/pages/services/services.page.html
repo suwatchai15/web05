@@ -1,11 +1,41 @@
 <section class="welcome"><div><p class="eyebrow">จัดการบริการ</p><h1>บริการและราคา</h1><p class="subtitle">กำหนดรายการนวด ระยะเวลา และราคาต่อครั้ง</p></div></section>
 <section class="panel">
   <div class="panel-heading"><div><h2>รายการบริการ</h2><p>{{ store.services.length }} รายการ</p></div>@if (store.canManage) { <button class="primary-button" type="button" (click)="openServiceCreate()">＋ เพิ่มบริการ</button> }</div>
-  @if (!store.services.length) { <div class="empty-state">ยังไม่มีบริการ เพิ่มรายการแรกของร้านได้เลย</div> } @else {
-    <div class="team-table-wrap"><table class="team-table"><thead><tr><th>ชื่อบริการ</th><th>ระยะเวลา</th><th>ราคา</th><th>สถานะ</th>@if(store.canManage){<th>จัดการ</th>}</tr></thead><tbody>
-      @for (service of store.services; track service.id) { <tr><td><strong>{{ service.name }}</strong></td><td>{{ service.durationMinutes }} นาที</td><td>฿{{ service.price | number:'1.2-2' }}</td><td><span class="status" [class.confirmed]="service.isActive">{{ service.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>@if(store.canManage){<td class="users-row-actions"><button class="users-manage-button" type="button" (click)="editService(service)" [disabled]="store.busy">แก้ไข</button><button class="users-delete-button" type="button" (click)="serviceDeleteTarget = service" [disabled]="store.busy">ลบ</button></td>}</tr> }
-    </tbody></table></div>
-  }
+  <div class="data-table-card">
+    <div class="data-table-scroll">
+    <table class="data-table team-table" aria-label="รายการบริการ">
+      <thead>
+        <tr>
+          <th appSortHeader="name" [view]="serviceView">ชื่อบริการ</th><th appSortHeader="duration" [view]="serviceView">ระยะเวลา</th>
+          <th appSortHeader="price" [view]="serviceView">ราคา</th><th appSortHeader="status" [view]="serviceView">สถานะ</th>
+          @if (store.canManage) { <th>จัดการ</th> }
+        </tr>
+      </thead>
+      <tbody>
+        @for (service of serviceView.rows(store.services); track service.id) {
+          <tr>
+            <td><strong>{{ service.name }}</strong></td>
+            <td>{{ service.durationMinutes }} นาที</td>
+            <td>฿{{ service.price | number:'1.2-2' }}</td>
+            <td><span class="status" [class.confirmed]="service.isActive">{{ service.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
+            @if (store.canManage) {
+              <td class="users-row-actions">
+                <button class="users-manage-button" type="button" (click)="editService(service)" [disabled]="store.busy">แก้ไข</button>
+                <button class="users-delete-button" type="button" (click)="serviceDeleteTarget = service" [disabled]="store.busy">ลบ</button>
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr class="data-table-empty-row"><td [attr.colspan]="store.canManage ? 5 : 4">
+            <app-empty-data message="ยังไม่มีบริการ" hint="เพิ่มรายการแรกของร้านได้เลย" />
+          </td></tr>
+        }
+      </tbody>
+    </table>
+    </div>
+    <app-pager [page]="serviceView.pageFor(store.services.length)" [pageSize]="serviceView.pageSize" [totalCount]="store.services.length"
+               (pageChange)="serviceView.goPage($event)" (pageSizeChange)="serviceView.setPageSize($event)" />
+  </div>
 </section>
 @if (serviceFormDialogOpen) {
   <div class="user-dialog-backdrop" (click)="closeServiceForm()"><section class="user-dialog" role="dialog" aria-modal="true" aria-labelledby="service-dialog-title" (click)="$event.stopPropagation()">

@@ -6,11 +6,12 @@ import { dayRange, paymentMethodLabel, timeLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Sale } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DecimalPipe, FormsModule],
+  imports: [DecimalPipe, FormsModule, ...DATA_TABLE],
   selector: 'app-orders-page',
   styles: `
     :host { display: contents; }
@@ -24,6 +25,16 @@ import { WorkspaceStore } from '../../core/workspace.store';
   templateUrl: './orders.page.html',
 })
 export class OrdersPage implements OnInit {
+  /** Sort + paging for the order table. */
+  protected readonly orderView = new TableView<Sale>({
+    number: (sale) => sale.saleNumber,
+    time: (sale) => sale.createdAt,
+    branch: (sale) => this.store.branchName(sale.branchId),
+    customer: (sale) => sale.customerId ? this.store.customerName(sale.customerId) : 'ลูกค้าทั่วไป',
+    payment: (sale) => paymentMethodLabel(sale.paymentMethod),
+    vat: (sale) => sale.taxAmount,
+    total: (sale) => sale.total,
+  });
   protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
   protected readonly paymentMethodLabel = paymentMethodLabel;
   protected orderSales: Sale[] = [];

@@ -13,17 +13,29 @@ import {
   TenantTaxSettings,
 } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 type FinanceDialog = 'preview' | 'issue' | 'cancel' | 'reissue' | null;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DecimalPipe, FormsModule, NgSelectModule, RouterLink],
+  imports: [DecimalPipe, FormsModule, NgSelectModule, RouterLink, ...DATA_TABLE],
   selector: 'app-finance-page',
   styleUrls: ['./finance.page.scss', '../../workspace.scss'],
   templateUrl: './finance.page.html',
 })
 export class FinancePage implements OnInit {
+  /** Sort + paging for the document table. */
+  protected readonly documentView = new TableView<FinancialDocument>({
+    number: (document) => document.documentNumber,
+    type: (document) => this.typeLabel(document.documentType),
+    issuedAt: (document) => document.issuedAt,
+    branch: (document) => this.branchName(document.sale.branchId),
+    buyer: (document) => document.buyerName,
+    order: (document) => document.sale.saleNumber,
+    total: (document) => document.sale.total,
+    status: (document) => document.status,
+  });
   protected documents: FinancialDocument[] = [];
   protected settings: TenantTaxSettings | null = null;
   protected fromDate = '';
@@ -115,6 +127,7 @@ export class FinancePage implements OnInit {
       this.store.errorMessage = 'วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด';
       return;
     }
+    this.documentView.firstPage();
     await this.loadDocuments();
   }
 

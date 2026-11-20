@@ -15,14 +15,19 @@
   @if (!hasAppointmentResources) {
     <div class="empty-state">ต้องตั้งค่าสาขา บริการ หมอนวด ห้อง และลูกค้าก่อนสร้างนัดหมาย</div>
   }
-  <div class="appointment-table-wrap">
-    <table class="appointment-table" aria-label="รายการนัดหมาย">
+  <div class="data-table-card">
+    <div class="data-table-scroll">
+    <table class="data-table appointment-table" aria-label="รายการนัดหมาย">
       <thead>
-        <tr><th>เวลา</th><th>ลูกค้า</th><th>บริการ</th><th>หมอนวด</th><th>ห้อง</th><th>สถานะ</th><th>จัดการ</th></tr>
+        <tr>
+          <th appSortHeader="time" [view]="appointmentView">เวลา</th><th appSortHeader="customer" [view]="appointmentView">ลูกค้า</th>
+          <th appSortHeader="service" [view]="appointmentView">บริการ</th><th appSortHeader="staff" [view]="appointmentView">หมอนวด</th>
+          <th appSortHeader="room" [view]="appointmentView">ห้อง</th><th appSortHeader="status" [view]="appointmentView">สถานะ</th><th>จัดการ</th>
+        </tr>
       </thead>
       <tbody>
         @if (store.selectedAppointments.length) {
-          @for (appointment of store.selectedAppointments; track appointment.id) {
+          @for (appointment of appointmentView.rows(store.selectedAppointments); track appointment.id) {
             <tr>
               <td><strong>{{ timeLabel(appointment.startsAt) }}</strong><small>{{ timeLabel(appointment.endsAt) }}</small></td>
               <td>{{ store.customerName(appointment.customerId) }}</td>
@@ -45,10 +50,13 @@
             </tr>
           }
         } @else {
-          <tr><td class="appointment-empty" colspan="7">ไม่พบนัดหมายในวันที่เลือก</td></tr>
+          <tr class="data-table-empty-row"><td colspan="7"><app-empty-data message="ไม่พบนัดหมายในวันที่เลือก" /></td></tr>
         }
       </tbody>
     </table>
+    </div>
+    <app-pager [page]="appointmentView.pageFor(store.selectedAppointments.length)" [pageSize]="appointmentView.pageSize" [totalCount]="store.selectedAppointments.length"
+               (pageChange)="appointmentView.goPage($event)" (pageSizeChange)="appointmentView.setPageSize($event)" />
   </div>
 </section>
 

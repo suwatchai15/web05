@@ -4,6 +4,7 @@ import { NgSelectModule } from '@ng-select/ng-select';
 import { MassageApi } from '../../core/massage-api';
 import { TenantUser } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 type UserForm = { email: string; password: string; role: TenantUser['role'] };
 
@@ -12,13 +13,19 @@ const emptyUserForm = (): UserForm => ({ email: '', password: '', role: 'Staff' 
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [FormsModule, NgSelectModule],
+  imports: [FormsModule, NgSelectModule, ...DATA_TABLE],
   selector: 'app-users-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
   templateUrl: './users.page.html',
 })
 export class UsersPage implements OnInit {
+  /** Sort + paging for the user table. */
+  protected readonly userView = new TableView<TenantUser>({
+    name: (user) => user.fullName || user.email,
+    role: (user) => ({ Owner: 0, Manager: 1, Staff: 2 } as Record<string, number>)[user.role] ?? 3,
+    status: (user) => user.isActive ? 0 : 1,
+  });
   protected users: TenantUser[] = [];
   protected userForm = emptyUserForm();
   protected editingUserId = '';

@@ -42,17 +42,20 @@
       <button class="primary-button finance-search-button" type="submit" [disabled]="store.busy">ค้นหา</button>
     </form>
 
-    <div class="finance-table-wrap">
-      <table class="finance-table" aria-label="รายการเอกสารการเงิน">
+    <div class="data-table-card">
+      <div class="data-table-scroll">
+      <table class="data-table finance-table" aria-label="รายการเอกสารการเงิน">
         <thead>
           <tr>
-            <th>เลขที่เอกสาร</th><th>ประเภท</th><th>วันที่ออก</th><th>สาขา</th>
-            <th>ลูกค้า</th><th>เลขที่ Order</th><th class="finance-amount">ยอดรวม</th>
-            <th>สถานะ</th><th>จัดการ</th>
+            <th appSortHeader="number" [view]="documentView">เลขที่เอกสาร</th><th appSortHeader="type" [view]="documentView">ประเภท</th>
+            <th appSortHeader="issuedAt" [view]="documentView">วันที่ออก</th><th appSortHeader="branch" [view]="documentView">สาขา</th>
+            <th appSortHeader="buyer" [view]="documentView">ลูกค้า</th><th appSortHeader="order" [view]="documentView">เลขที่ Order</th>
+            <th class="finance-amount" appSortHeader="total" [view]="documentView">ยอดรวม</th>
+            <th appSortHeader="status" [view]="documentView">สถานะ</th><th>จัดการ</th>
           </tr>
         </thead>
         <tbody>
-          @for (document of documents; track document.id) {
+          @for (document of documentView.rows(documents); track document.id) {
             <tr>
               <td class="finance-number">{{ document.documentNumber }}</td>
               <td>{{ typeLabel(document.documentType) }}</td>
@@ -81,13 +84,15 @@
               </td>
             </tr>
           } @empty {
-            <tr><td class="finance-empty" colspan="9">
-              <strong>ไม่พบเอกสารในช่วงวันที่เลือก</strong>
-              <span>เอกสารใบเสร็จจะปรากฏที่นี่หลังจากบันทึกการขายใน POS</span>
+            <tr class="data-table-empty-row"><td colspan="9">
+              <app-empty-data message="ไม่พบเอกสารในช่วงวันที่เลือก" hint="เอกสารใบเสร็จจะปรากฏที่นี่หลังจากบันทึกการขายใน POS" />
             </td></tr>
           }
         </tbody>
       </table>
+      </div>
+      <app-pager [page]="documentView.pageFor(documents.length)" [pageSize]="documentView.pageSize" [totalCount]="documents.length"
+                 (pageChange)="documentView.goPage($event)" (pageSizeChange)="documentView.setPageSize($event)" />
     </div>
     <p class="finance-footnote">เลขที่และข้อมูลบนเอกสารถูกบันทึกถาวร การยกเลิกจะเก็บเหตุผลไว้ในประวัติ</p>
   </section>

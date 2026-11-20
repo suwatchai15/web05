@@ -8,18 +8,31 @@ import { ICON_PATHS } from '../../core/icons';
 import { MassageApi } from '../../core/massage-api';
 import { Room, StaffMember, StaffScheduleDay, StaffScheduleException, WorkShift } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 import { RoomFormDialog } from '../../shared/room-form-dialog';
 
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DatePipe, FormsModule, NgSelectModule, RoomFormDialog],
+  imports: [DatePipe, FormsModule, NgSelectModule, RoomFormDialog, ...DATA_TABLE],
   selector: 'app-team-page',
   styles: ':host { display: contents; }',
   styleUrl: '../../workspace.scss',
   templateUrl: './team.page.html',
 })
 export class TeamPage implements OnInit {
+  /** Sort + paging for the therapist table. */
+  protected readonly staffView = new TableView<StaffMember>({
+    name: (member) => member.name,
+    email: (member) => member.email,
+    status: (member) => member.isActive ? 0 : 1,
+  });
+  /** Sort + paging for the room table. */
+  protected readonly roomView = new TableView<Room>({
+    name: (room) => room.name,
+    branch: (room) => this.store.branchName(room.branchId),
+    status: (room) => room.isActive ? 0 : 1,
+  });
   protected readonly iconPaths = ICON_PATHS;
   protected teamTab: 'staff' | 'rooms' | 'schedule' = 'staff';
   protected staffSearch = '';

@@ -7,16 +7,26 @@ import { statusLabel, timeLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, Room, StaffMember } from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
+import { DATA_TABLE, TableView } from '../../shared/data-table';
 
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [FormsModule, NgSelectModule],
+  imports: [FormsModule, NgSelectModule, ...DATA_TABLE],
   selector: 'app-appointments-page',
   styleUrls: ['../../workspace.scss', './appointments.page.scss'],
   templateUrl: './appointments.page.html',
 })
 export class AppointmentsPage implements OnInit {
+  /** Sort + paging for the appointment table. */
+  protected readonly appointmentView = new TableView<Appointment>({
+    time: (appointment) => appointment.startsAt,
+    customer: (appointment) => this.store.customerName(appointment.customerId),
+    service: (appointment) => this.store.serviceName(appointment.serviceId),
+    staff: (appointment) => this.store.staffName(appointment.staffId),
+    room: (appointment) => this.store.roomName(appointment.roomId),
+    status: (appointment) => appointment.paidSaleId ? 'ชำระแล้ว' : statusLabel(appointment.status),
+  });
   protected readonly timeLabel = (value: string) => timeLabel(value, this.store.timeZone);
   protected readonly statusLabel = statusLabel;
   protected editingAppointmentId = '';

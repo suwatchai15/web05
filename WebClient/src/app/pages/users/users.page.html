@@ -5,12 +5,13 @@
       <div><strong>บัญชีในร้าน</strong><span>{{ users.length }} บัญชี</span></div>
       <button class="primary-button" type="button" (click)="openUserCreate()">＋ เพิ่มผู้ใช้</button>
     </header>
-    <div class="users-table-wrap">
-      <table class="users-table" aria-label="บัญชีผู้ใช้ในร้าน">
-        <thead><tr><th>ชื่อ / อีเมล / เบอร์โทร</th><th>บทบาท</th><th>สถานะ</th><th class="users-actions-heading">จัดการ</th></tr></thead>
+    <div class="data-table-card">
+      <div class="data-table-scroll">
+      <table class="data-table users-table" aria-label="บัญชีผู้ใช้ในร้าน">
+        <thead><tr><th appSortHeader="name" [view]="userView">ชื่อ / อีเมล / เบอร์โทร</th><th appSortHeader="role" [view]="userView">บทบาท</th><th appSortHeader="status" [view]="userView">สถานะ</th><th class="users-actions-heading">จัดการ</th></tr></thead>
         <tbody>
           @if (users.length) {
-            @for (user of users; track user.id) {
+            @for (user of userView.rows(users); track user.id) {
               <tr>
                 <td class="users-email">{{ user.fullName || user.email }}<small>{{ user.email }} · {{ user.phoneNumber || 'ไม่ระบุเบอร์โทร' }}</small></td>
                 <td>{{ user.role === 'Owner' ? 'เจ้าของร้าน' : user.role === 'Manager' ? 'ผู้จัดการ' : 'พนักงาน' }}</td>
@@ -25,10 +26,13 @@
               </tr>
             }
           } @else {
-            <tr><td class="users-empty" colspan="4">ยังไม่มีบัญชีผู้ใช้อื่นในร้าน</td></tr>
+            <tr class="data-table-empty-row"><td colspan="4"><app-empty-data message="ยังไม่มีบัญชีผู้ใช้อื่นในร้าน" /></td></tr>
           }
         </tbody>
       </table>
+      </div>
+      <app-pager [page]="userView.pageFor(users.length)" [pageSize]="userView.pageSize" [totalCount]="users.length"
+                 (pageChange)="userView.goPage($event)" (pageSizeChange)="userView.setPageSize($event)" />
     </div>
   </section>
   @if (userDialogOpen) {

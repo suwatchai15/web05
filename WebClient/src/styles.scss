@@ -1810,6 +1810,15 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     background: #fbfcfa;
   }
 
+  .customer-contact-cell strong,
+  .customer-contact-cell span {
+    display: block;
+  }
+
+  .customer-contact-cell strong {
+    white-space: nowrap;
+  }
+
   .customer-name-cell {
     display: flex;
     min-width: 120px;

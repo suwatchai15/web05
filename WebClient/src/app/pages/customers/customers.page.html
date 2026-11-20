@@ -26,21 +26,25 @@
     <div class="customer-tools">
       <label class="customer-search"><span aria-hidden="true">⌕</span><input name="customerSearch" [ngModel]="customerSearch" (ngModelChange)="searchCustomers($event)" placeholder="ค้นหาชื่อ เบอร์โทร หรืออีเมล..." aria-label="ค้นหาลูกค้า"></label>
       <div class="customer-filters" role="group" aria-label="กรองรายชื่อลูกค้า">
-        <button type="button" [class.active]="customerFilter === 'all'" (click)="customerFilter = 'all'">ทั้งหมด</button>
-        <button type="button" [class.active]="customerFilter === 'phone'" (click)="customerFilter = 'phone'">มีเบอร์โทร</button>
-        <button type="button" [class.active]="customerFilter === 'email'" (click)="customerFilter = 'email'">มีอีเมล</button>
-        <button type="button" [class.active]="customerFilter === 'today'" (click)="customerFilter = 'today'">มีนัดวันที่เลือก</button>
+        <button type="button" [class.active]="customerFilter === 'all'" (click)="customerFilter = 'all'; customerView.firstPage()">ทั้งหมด</button>
+        <button type="button" [class.active]="customerFilter === 'phone'" (click)="customerFilter = 'phone'; customerView.firstPage()">มีเบอร์โทร</button>
+        <button type="button" [class.active]="customerFilter === 'email'" (click)="customerFilter = 'email'; customerView.firstPage()">มีอีเมล</button>
+        <button type="button" [class.active]="customerFilter === 'today'" (click)="customerFilter = 'today'; customerView.firstPage()">มีนัดวันที่เลือก</button>
       </div>
       <span>{{ filteredCustomers.length }} รายการ</span>
     </div>
-    @if (!filteredCustomers.length) {
-      <div class="empty-state">{{ store.customers.length ? 'ไม่พบลูกค้าที่ตรงกับคำค้นหา' : 'ยังไม่มีข้อมูลลูกค้า เพิ่มรายชื่อแรกของร้านได้เลย' }}</div>
-    } @else {
-      <div class="customer-table-wrap">
-        <table class="customer-table">
-          <thead><tr><th>ลูกค้า</th><th>ติดต่อ</th><th>สมาชิก / คะแนน</th><th>นัดหมายวันที่เลือก</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead>
+      <div class="data-table-card">
+        <div class="data-table-scroll">
+        <table class="data-table customer-table" aria-label="รายชื่อลูกค้า">
+          <thead>
+            <tr>
+              <th appSortHeader="name" [view]="customerView">ลูกค้า</th><th appSortHeader="contact" [view]="customerView">ติดต่อ</th>
+              <th appSortHeader="membership" [view]="customerView">สมาชิก / คะแนน</th><th appSortHeader="visits" [view]="customerView">นัดหมายวันที่เลือก</th>
+              <th>หมายเหตุ</th><th>จัดการ</th>
+            </tr>
+          </thead>
           <tbody>
-            @for (customer of filteredCustomers; track customer.id) {
+            @for (customer of customerView.rows(filteredCustomers); track customer.id) {
               <tr>
                 <td><span class="customer-name-cell"><i>{{ customerInitial(customer.name) }}</i><strong>{{ customer.name }}</strong></span></td>
                 <td class="customer-contact-cell"><strong>{{ customer.phone || '—' }}</strong><span>{{ customer.email || '—' }}</span></td>
@@ -67,11 +71,18 @@
                 <td class="customer-note">{{ customer.notes || '—' }}</td>
                 <td><div class="resource-actions"><button type="button" (click)="editCustomer(customer)">แก้ไข</button><button type="button" (click)="openCustomerDeleteConfirm(customer)" [disabled]="store.busy">ลบ</button></div></td>
               </tr>
+            } @empty {
+              <tr class="data-table-empty-row"><td colspan="6">
+                <app-empty-data [message]="store.customers.length ? 'ไม่พบลูกค้าที่ตรงกับคำค้นหา' : 'ยังไม่มีข้อมูลลูกค้า'"
+                                [hint]="store.customers.length ? '' : 'เพิ่มรายชื่อแรกของร้านได้เลย'" />
+              </td></tr>
             }
           </tbody>
         </table>
+        </div>
+        <app-pager [page]="customerView.pageFor(filteredCustomers.length)" [pageSize]="customerView.pageSize" [totalCount]="filteredCustomers.length"
+                   (pageChange)="customerView.goPage($event)" (pageSizeChange)="customerView.setPageSize($event)" />
       </div>
-    }
   </section>
 </section>
 @if (customerDeleteTarget; as deleteTarget) {
