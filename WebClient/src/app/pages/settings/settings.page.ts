@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
@@ -59,6 +59,8 @@ const TABS: readonly SettingsTab[] = ['vat', 'seller', 'membership', 'commission
 /** Warn on the plan tab when this few days are left. */
 const EXPIRY_WARNING_DAYS = 30;
 const MAX_RENEWAL_CYCLES = 24;
+const MAX_SLIP_BYTES = 5 * 1024 * 1024;
+const SLIP_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 const PAYMENT_METHODS: { id: RenewalPaymentMethod; label: string; hint: string }[] = [
   { id: 'QrPromptPay', label: 'QR พร้อมเพย์', hint: 'สแกนจ่ายแล้วกรอกเลขอ้างอิงจากสลิป' },
@@ -81,7 +83,7 @@ const emptyRuleForm = (): CommissionRuleRequest => ({
   styleUrls: ['../../workspace.scss', './settings.page.scss'],
   templateUrl: './settings.page.html',
 })
-export class SettingsPage implements OnInit {
+export class SettingsPage implements OnInit, OnDestroy {
   protected readonly nav = NAV;
   protected readonly iconPaths = ICON_PATHS;
   /** Narrow screens: every tab in one dropdown, children prefixed with their group. */
@@ -296,6 +298,12 @@ export class SettingsPage implements OnInit {
   protected renewCycles = 1;
   protected renewMethod: RenewalPaymentMethod = 'QrPromptPay';
   protected renewReference = '';
+  /** Slip chosen in the form; uploaded right after the request is created. */
+  protected slipFile: File | null = null;
+  /** Object URL for the chosen image, to preview it before sending. */
+  protected slipPreview = '';
+  protected slipError = '';
+  protected readonly slipAccept = SLIP_TYPES.join(',');
   protected readonly renewalView = new TableView<RenewalRequestInfo>({
     createdAt: (renewal) => renewal.createdAt,
     plan: (renewal) => renewal.planName,
@@ -355,16 +363,77 @@ export class SettingsPage implements OnInit {
   protected async requestRenewal(): Promise<void> {
     const plan = this.renewPlan;
     if (!plan) return;
+    const slip = this.slipFile;
     await this.store.run(async () => {
-      await this.api.requestRenewal({
+      const renewal = await this.api.requestRenewal({
         planId: plan.id,
         cycles: this.renewCycles,
         paymentMethod: this.renewMethod,
         paymentReference: this.renewReference.trim() || null,
       });
-      this.subscription = await this.api.subscription();
-      this.resetRenewalForm();
+      try {
+        // The request stands even if the slip upload fails; it can be attached again from the pending card.
+        if (slip) await this.api.uploadRenewalSlip(renewal.id, slip);
+      } finally {
+        this.subscription = await this.api.subscription();
+        this.resetRenewalForm();
+      }
     });
+  }
+
+  /** Keeps a chosen slip for the form after checking its type and size in the browser (the API checks again). */
+  protected chooseSlip(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    this.clearSlip();
+    if (!file) return;
+    const error = slipError(file);
+    if (error) {
+      this.slipError = error;
+      return;
+    }
+    this.slipFile = file;
+    if (file.type.startsWith('image/')) this.slipPreview = URL.createObjectURL(file);
+  }
+
+  protected clearSlip(): void {
+    if (this.slipPreview) URL.revokeObjectURL(this.slipPreview);
+    this.slipFile = null;
+    this.slipPreview = '';
+    this.slipError = '';
+  }
+
+  /** Attaches or replaces the slip of the pending request. */
+  protected async uploadPendingSlip(renewal: RenewalRequestInfo, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    const error = slipError(file);
+    this.slipError = error;
+    if (error) return;
+    await this.store.run(async () => {
+      await this.api.uploadRenewalSlip(renewal.id, file);
+      this.subscription = await this.api.subscription();
+    });
+  }
+
+  /** Opens the attached slip in a new tab (fetched with the session token, so a plain link can't be used). */
+  protected async openSlip(renewal: RenewalRequestInfo): Promise<void> {
+    // Open the tab before awaiting, or the browser treats it as an unrequested popup.
+    const tab = window.open('', '_blank');
+    await this.store.run(async () => {
+      const blob = await this.api.renewalSlip(renewal.id);
+      const url = URL.createObjectURL(blob);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.clearSlip();
   }
 
   protected async cancelRenewal(renewal: RenewalRequestInfo): Promise<void> {
@@ -381,6 +450,7 @@ export class SettingsPage implements OnInit {
     this.renewCycles = 1;
     this.renewMethod = 'QrPromptPay';
     this.renewReference = '';
+    this.clearSlip();
   }
 
   protected limitLabel(limit: number | null): string {
@@ -413,4 +483,10 @@ export class SettingsPage implements OnInit {
     const site = this.store.site;
     return site?.tenantSlug ? `${site.tenantSlug}.${site.baseDomain}` : '';
   }
+}
+
+function slipError(file: File): string {
+  if (!SLIP_TYPES.includes(file.type)) return 'รองรับเฉพาะไฟล์รูป JPG, PNG, WebP หรือ PDF';
+  if (file.size > MAX_SLIP_BYTES) return 'ไฟล์สลิปต้องมีขนาดไม่เกิน 5 MB';
+  return '';
 }

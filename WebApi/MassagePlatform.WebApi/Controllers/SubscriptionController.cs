@@ -21,7 +21,8 @@ public sealed class SubscriptionController(
     PlatformDbContext platformDb,
     TenantDbContext db,
     TenantScope tenantScope,
-    PlanLimits planLimits) : ControllerBase
+    PlanLimits planLimits,
+    RenewalSlipStore slips) : ControllerBase
 {
     public static readonly string[] PaymentMethods = ["QrPromptPay", "BankTransfer"];
 
@@ -58,7 +59,7 @@ public sealed class SubscriptionController(
             subscription?.Status,
             usage,
             plans.Select(x => ToPlan(x, currentPlanId)).ToList(),
-            renewals.Select(ToResponse).ToList()));
+            renewals.Select(x => ToResponse(x, slips.Exists(x.Id))).ToList()));
     }
 
     /// <summary>Asks to renew; the subscription is extended only when the platform admin confirms the payment.</summary>
@@ -102,7 +103,31 @@ public sealed class SubscriptionController(
             // Two submissions at once: the one-pending-per-shop index let only the first through.
             return Conflict(new { error = "มีคำขอต่ออายุที่รอผู้ดูแลยืนยันอยู่แล้ว" });
         }
-        return Created($"/api/subscription/renewals/{renewal.Id}", ToResponse(renewal));
+        return Created($"/api/subscription/renewals/{renewal.Id}", ToResponse(renewal, false));
+    }
+
+    /// <summary>Attaches (or replaces) the payment slip of the shop's own request while it awaits review.</summary>
+    [HttpPost("renewals/{id:guid}/slip")]
+    [RequestSizeLimit(RenewalSlipStore.MaxBytes + 1024 * 1024)]
+    public async Task<IActionResult> UploadSlip(Guid id, IFormFile? file, CancellationToken ct)
+    {
+        var tenantId = tenantScope.TenantId!.Value;
+        var renewal = await platformDb.RenewalRequests.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, ct);
+        if (renewal is null) return NotFound(new { error = "ไม่พบคำขอนี้" });
+        if (renewal.Status != "Pending") return Conflict(new { error = "คำขอนี้ถูกตรวจสอบแล้ว เปลี่ยนสลิปไม่ได้" });
+        if (file is null) return BadRequest(new { error = "กรุณาเลือกไฟล์สลิป" });
+        if (await slips.SaveAsync(id, file, ct) is { } error) return BadRequest(new { error });
+        return Ok(ToResponse(renewal, true));
+    }
+
+    [HttpGet("renewals/{id:guid}/slip")]
+    public async Task<IActionResult> GetSlip(Guid id, CancellationToken ct)
+    {
+        var tenantId = tenantScope.TenantId!.Value;
+        if (!await platformDb.RenewalRequests.AnyAsync(x => x.Id == id && x.TenantId == tenantId, ct))
+            return NotFound(new { error = "ไม่พบคำขอนี้" });
+        return slips.Find(id) is { } slip ? PhysicalFile(slip.Path, slip.ContentType) : NotFound(new { error = "คำขอนี้ยังไม่ได้แนบสลิป" });
     }
 
     /// <summary>Withdraws the shop's own request while the admin hasn't reviewed it.</summary>
@@ -114,16 +139,18 @@ public sealed class SubscriptionController(
         if (renewal is null) return NotFound(new { error = "ไม่พบคำขอนี้" });
         var deleted = await platformDb.RenewalRequests
             .Where(x => x.Id == id && x.Status == "Pending").ExecuteDeleteAsync(ct);
-        return deleted == 1 ? NoContent() : Conflict(new { error = "คำขอนี้ถูกตรวจสอบแล้ว ยกเลิกไม่ได้" });
+        if (deleted != 1) return Conflict(new { error = "คำขอนี้ถูกตรวจสอบแล้ว ยกเลิกไม่ได้" });
+        slips.Delete(id);
+        return NoContent();
     }
 
     private static SubscriptionPlan ToPlan(PlatformPlan plan, Guid? currentPlanId) => new(
         plan.Id, plan.Code, plan.Name, plan.Description, plan.Price, plan.BillingCycleMonths,
         plan.MaxBranches, plan.MaxUsers, plan.MaxBillsPerDay, plan.Id == currentPlanId);
 
-    public static RenewalResponse ToResponse(RenewalRequest x) => new(
+    public static RenewalResponse ToResponse(RenewalRequest x, bool hasSlip) => new(
         x.Id, x.PlanId, x.PlanName, x.UnitPrice, x.Cycles, x.Months, x.Amount, x.PaymentMethod,
-        x.PaymentReference, x.Status, x.RejectionReason, x.RequestedBy, x.CreatedAt, x.ReviewedAt, x.NewEndsAt);
+        x.PaymentReference, x.Status, x.RejectionReason, x.RequestedBy, x.CreatedAt, x.ReviewedAt, x.NewEndsAt, hasSlip);
 }
 
 public sealed record CreateRenewalRequest(Guid PlanId, [Range(1, 24)] int Cycles,
@@ -144,4 +171,4 @@ public sealed record SubscriptionUsage(int Branches, int Users, int BillsToday);
 
 public sealed record RenewalResponse(Guid Id, Guid? PlanId, string PlanName, decimal UnitPrice, int Cycles, int Months,
     decimal Amount, string PaymentMethod, string? PaymentReference, string Status, string? RejectionReason,
-    string? RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? ReviewedAt, DateTimeOffset? NewEndsAt);
+    string? RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? ReviewedAt, DateTimeOffset? NewEndsAt, bool HasSlip);

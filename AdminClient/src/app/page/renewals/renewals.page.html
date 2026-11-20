@@ -37,7 +37,14 @@
               <td><span class="cell-title">{{ item.tenantName }}</span><span class="cell-sub">{{ item.tenantSlug }}</span></td>
               <td><span class="cell-title">{{ item.renewal.planName }}</span><span class="cell-sub">{{ item.renewal.cycles }} รอบ · {{ cycleLabel(item.renewal.months) }}</span></td>
               <td class="num">฿{{ item.renewal.amount | number: '1.2-2' }}</td>
-              <td><span>{{ methodLabel(item.renewal.paymentMethod) }}</span><span class="cell-sub">{{ item.renewal.paymentReference || 'ไม่มีเลขอ้างอิง' }}</span></td>
+              <td>
+                <span>{{ methodLabel(item.renewal.paymentMethod) }}</span><span class="cell-sub">{{ item.renewal.paymentReference || 'ไม่มีเลขอ้างอิง' }}</span>
+                @if (item.renewal.hasSlip) {
+                  <button type="button" class="slip-link" [disabled]="store.busy" (click)="openSlip(item)">ดูสลิป</button>
+                } @else {
+                  <span class="cell-sub">ไม่ได้แนบสลิป</span>
+                }
+              </td>
               <td><span>{{ dateTimeLabel(item.renewal.createdAt) }}</span><span class="cell-sub">{{ item.renewal.requestedBy || '—' }}</span></td>
               <td>
                 @if (item.renewal.status === 'Confirmed') {
@@ -71,6 +78,10 @@
       <div><dt>ยอดชำระ</dt><dd>฿{{ target.renewal.amount | number: '1.2-2' }}</dd></div>
       <div><dt>การชำระเงิน</dt><dd>{{ methodLabel(target.renewal.paymentMethod) }} · {{ target.renewal.paymentReference || 'ไม่มีเลขอ้างอิง' }}</dd></div>
       <div><dt>หมดอายุปัจจุบัน</dt><dd>{{ endLabel(target.currentEndsAt) }}</dd></div>
+      <div><dt>สลิป</dt><dd>
+        @if (target.renewal.hasSlip) { <button type="button" class="slip-link" [disabled]="store.busy" (click)="openSlip(target)">ดูสลิป</button> }
+        @else { ไม่ได้แนบ }
+      </dd></div>
     </dl>
     <p class="cell-sub">วันหมดอายุใหม่ = วันหมดอายุเดิม + {{ cycleLabel(target.renewal.months) }} (ถ้าหมดอายุไปแล้ว นับจากวันนี้) และร้านจะถูกเปลี่ยนเป็นแพ็กเกจนี้</p>
     <div class="form-actions">
@@ -89,5 +100,18 @@
         <button class="primary-button" type="submit" [disabled]="store.busy">ปฏิเสธคำขอ</button>
       </div>
     </form>
+  </app-modal>
+}
+
+@if (slip; as view) {
+  <app-modal kicker="PAYMENT SLIP" [title]="view.title" description="ตรวจยอดเงินและเลขอ้างอิงกับบัญชีที่รับเงินก่อนยืนยัน" (closed)="closeSlip()">
+    <div class="slip-view">
+      @if (view.isPdf) {
+        <iframe [src]="view.safeUrl" title="สลิป PDF"></iframe>
+      } @else {
+        <img [src]="view.safeUrl" alt="สลิปการชำระเงิน" />
+      }
+      <a [href]="view.safeUrl" target="_blank" rel="noopener">เปิดในแท็บใหม่</a>
+    </div>
   </app-modal>
 }

@@ -246,6 +246,18 @@
               <p>แพ็กเกจ <strong>{{ pending.planName }}</strong> · {{ cycleLabel(pending.months) }}</p>
               <p>ยอดชำระ <strong>฿{{ pending.amount | number:'1.0-2' }}</strong> ({{ methodLabel(pending.paymentMethod) }})</p>
               @if (pending.paymentReference) { <p class="settings-hint">เลขอ้างอิง {{ pending.paymentReference }}</p> }
+              <div class="slip-row">
+                @if (pending.hasSlip) {
+                  <span class="slip-status attached">✓ แนบสลิปแล้ว</span>
+                  <button type="button" class="link-button" (click)="openSlip(pending)" [disabled]="store.busy">ดูสลิป</button>
+                } @else {
+                  <span class="slip-status">ยังไม่ได้แนบสลิป</span>
+                }
+                <label class="slip-upload">{{ pending.hasSlip ? 'เปลี่ยนสลิป' : 'แนบสลิป' }}
+                  <input type="file" [accept]="slipAccept" (change)="uploadPendingSlip(pending, $event)" [disabled]="store.busy">
+                </label>
+              </div>
+              @if (slipError) { <p class="slip-error" role="alert">{{ slipError }}</p> }
               <p class="settings-hint">วันหมดอายุจะขยายหลังผู้ดูแลตรวจสอบการชำระเงินแล้ว</p>
               <div class="form-actions"><button class="customer-cancel-button" type="button" (click)="cancelRenewal(pending)" [disabled]="store.busy">ยกเลิกคำขอ</button></div>
             </div>
@@ -301,6 +313,23 @@
                 <label>เลขอ้างอิงการชำระเงิน (ถ้ามี)
                   <input name="renewReference" [(ngModel)]="renewReference" maxlength="120" placeholder="เช่น เลขที่รายการจากสลิป">
                 </label>
+                <div class="slip-field">
+                  <span class="slip-label">สลิปการชำระเงิน (แนะนำ)</span>
+                  @if (slipFile) {
+                    <div class="slip-chosen">
+                      @if (slipPreview) { <img [src]="slipPreview" alt="ตัวอย่างสลิป"> } @else { <span class="slip-file-icon" aria-hidden="true">PDF</span> }
+                      <span class="slip-name">{{ slipFile.name }}</span>
+                      <button type="button" class="link-button" (click)="clearSlip()">นำออก</button>
+                    </div>
+                  } @else {
+                    <label class="slip-drop">
+                      <input type="file" [accept]="slipAccept" (change)="chooseSlip($event)">
+                      <strong>เลือกไฟล์สลิป</strong>
+                      <span>JPG, PNG, WebP หรือ PDF ขนาดไม่เกิน 5 MB ช่วยให้ผู้ดูแลยืนยันได้เร็วขึ้น</span>
+                    </label>
+                  }
+                  @if (slipError) { <p class="slip-error" role="alert">{{ slipError }}</p> }
+                </div>
               </section>
 
               <section class="settings-card renew-summary">
@@ -340,6 +369,7 @@
                       <td>
                         <span class="status" [class.confirmed]="renewal.status === 'Confirmed'" [class.waiting]="renewal.status === 'Rejected'">{{ renewalStatusLabel(renewal.status) }}</span>
                         @if (renewal.rejectionReason) { <small class="renew-reason">{{ renewal.rejectionReason }}</small> }
+                        @if (renewal.hasSlip) { <button type="button" class="link-button slip-link" (click)="openSlip(renewal)">ดูสลิป</button> }
                       </td>
                       <td>{{ endLabel(renewal.newEndsAt) || '—' }}</td>
                     </tr>

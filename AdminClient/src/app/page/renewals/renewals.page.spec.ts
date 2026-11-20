@@ -13,7 +13,7 @@ describe('RenewalsPage', () => {
     renewal: {
       id: 'r1', planId: 'pro', planName: 'โปร', unitPrice: 9900, cycles: 1, months: 12, amount: 9900,
       paymentMethod: 'BankTransfer', paymentReference: 'TX-1', status: 'Pending', rejectionReason: null,
-      requestedBy: 'owner@example.com', createdAt: '2026-11-21T03:00:00Z', reviewedAt: null, newEndsAt: null,
+      requestedBy: 'owner@example.com', createdAt: '2026-11-21T03:00:00Z', reviewedAt: null, newEndsAt: null, hasSlip: true,
     },
   };
 
@@ -25,6 +25,7 @@ describe('RenewalsPage', () => {
       renewals: vi.fn().mockResolvedValue([pending]),
       confirmRenewal: vi.fn().mockResolvedValue({ ...pending.renewal, status: 'Confirmed' }),
       rejectRenewal: vi.fn().mockResolvedValue({ ...pending.renewal, status: 'Rejected' }),
+      renewalSlip: vi.fn().mockResolvedValue(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })),
     };
     store = {
       busy: false,
@@ -84,5 +85,18 @@ describe('RenewalsPage', () => {
     page.statusFilter = 'all';
     await page.load();
     expect(api['renewals']).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('downloads the slip and shows it in the viewer', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+    await page.openSlip(pending);
+    fixture.detectChanges();
+    expect(api['renewalSlip']).toHaveBeenCalledWith('r1');
+    expect(page.slip.isPdf).toBe(false);
+    expect(document.querySelector('.slip-view img')).not.toBeNull();
+    page.closeSlip();
+    expect(page.slip).toBeNull();
   });
 });

@@ -98,6 +98,8 @@ export interface RenewalRequestInfo {
   createdAt: string;
   reviewedAt: string | null;
   newEndsAt: string | null;
+  /** True once the shop attached a payment slip. */
+  hasSlip: boolean;
 }
 
 /** A shop's renewal request with the shop and its current end date, for the admin's review queue. */

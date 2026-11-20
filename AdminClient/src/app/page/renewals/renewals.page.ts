@@ -1,5 +1,6 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { bangkokEndDate } from '../../bangkok-date';
@@ -26,11 +27,15 @@ type StatusFilter = RenewalStatus | 'all';
     .renewal-facts div { display: flex; justify-content: space-between; gap: 12px; }
     .renewal-facts dt { color: #7c8982; }
     .renewal-facts dd { margin: 0; font-weight: 700; text-align: right; }
+    .slip-view { display: grid; gap: 12px; justify-items: center; }
+    .slip-view img { max-width: 100%; max-height: 70vh; border-radius: 10px; border: 1px solid #e2e7e1; }
+    .slip-view iframe { width: 100%; height: 70vh; border: 1px solid #e2e7e1; border-radius: 10px; }
+    .slip-link { margin-top: 4px; padding: 0; border: 0; background: none; color: #23513f; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
     .filter-field { display: grid; gap: 6px; width: min(100%, 260px); margin-bottom: 8px; }
   `,
   styleUrl: '../../admin.scss',
 })
-export class RenewalsPage implements OnInit {
+export class RenewalsPage implements OnInit, OnDestroy {
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
 
@@ -45,6 +50,9 @@ export class RenewalsPage implements OnInit {
   protected confirmTarget: PlatformRenewal | null = null;
   protected rejectTarget: PlatformRenewal | null = null;
   protected rejectReason = '';
+  /** Slip shown in the viewer: an object URL of the downloaded file. */
+  protected slip: { title: string; url: string; safeUrl: SafeResourceUrl; isPdf: boolean } | null = null;
+  private readonly sanitizer = inject(DomSanitizer);
 
   ngOnInit(): void {
     void this.load();
@@ -82,6 +90,31 @@ export class RenewalsPage implements OnInit {
       await this.reloadList();
     });
     if (done) this.rejectTarget = null;
+  }
+
+  /** Downloads the slip with the admin token (a plain link can't carry it) and shows it in a dialog. */
+  protected async openSlip(item: PlatformRenewal): Promise<void> {
+    await this.store.run(async () => {
+      const blob = await this.api.renewalSlip(item.renewal.id);
+      this.closeSlip();
+      const url = URL.createObjectURL(blob);
+      this.slip = {
+        title: `สลิป · ${item.tenantName}`,
+        url,
+        // Object URLs of our own download; bypassing is needed for the PDF frame.
+        safeUrl: this.sanitizer.bypassSecurityTrustResourceUrl(url),
+        isPdf: blob.type === 'application/pdf',
+      };
+    });
+  }
+
+  protected closeSlip(): void {
+    if (this.slip) URL.revokeObjectURL(this.slip.url);
+    this.slip = null;
+  }
+
+  ngOnDestroy(): void {
+    this.closeSlip();
   }
 
   protected get pendingCount(): number {

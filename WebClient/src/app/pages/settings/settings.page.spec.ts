@@ -46,6 +46,7 @@ describe('SettingsPage', () => {
       subscription: vi.fn().mockResolvedValue(subscription),
       requestRenewal: vi.fn().mockResolvedValue({ id: 'renewal' }),
       cancelRenewal: vi.fn().mockResolvedValue(undefined),
+      uploadRenewalSlip: vi.fn().mockResolvedValue({ id: 'renewal', hasSlip: true }),
     };
     navigate = vi.fn().mockResolvedValue(true);
     const store = {
@@ -192,5 +193,25 @@ describe('SettingsPage', () => {
     expect(page.renewCycles).toBe(1);
     page.setCycles(99);
     expect(page.renewCycles).toBe(24);
+  });
+
+  it('uploads the chosen slip right after creating the request', async () => {
+    const fixture = create('renew');
+    await loaded();
+    const page = fixture.componentInstance as any;
+    const slip = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'slip.jpg', { type: 'image/jpeg' });
+    page.chooseSlip({ target: { files: [slip], value: 'slip.jpg' } });
+    expect(page.slipFile).toBe(slip);
+
+    await page.requestRenewal();
+    expect(api['uploadRenewalSlip']).toHaveBeenCalledWith('renewal', slip);
+    expect(page.slipFile).toBeNull();
+  });
+
+  it('refuses slips that are not an image or PDF', async () => {
+    const page = create('renew').componentInstance as any;
+    page.chooseSlip({ target: { files: [new File(['x'], 'slip.exe', { type: 'application/x-msdownload' })], value: '' } });
+    expect(page.slipFile).toBeNull();
+    expect(page.slipError).toContain('JPG');
   });
 });

@@ -32,3 +32,5 @@ Thumbs.db
 # Local test output
 TestResults/
 coverage/
+# Uploaded files (renewal payment slips)
+**/App_Data/

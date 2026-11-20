@@ -94,6 +94,8 @@ export interface RenewalRequestInfo {
   createdAt: string;
   reviewedAt: string | null;
   newEndsAt: string | null;
+  /** True once a payment slip is attached. */
+  hasSlip: boolean;
 }
 
 /** GET /api/subscription: the shop's plan, usage against its limits, plans it may renew to, and requests. */

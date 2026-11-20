@@ -136,6 +136,17 @@ export class MassageApi {
     return firstValueFrom(this.http.delete<void>(`/api/subscription/renewals/${id}`, this.options()));
   }
 
+  /** Attaches or replaces the payment slip (JPG, PNG, WebP or PDF, up to 5 MB) of a pending request. */
+  uploadRenewalSlip(id: string, file: File): Promise<RenewalRequestInfo> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/subscription/renewals/${id}/slip`, form, this.options()));
+  }
+
+  renewalSlip(id: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(`/api/subscription/renewals/${id}/slip`, { ...this.options(), responseType: 'blob' }));
+  }
+
   commissionRules(): Promise<CommissionRule[]> {
     return firstValueFrom(this.http.get<CommissionRule[]>('/api/commission-rules', this.options()));
   }

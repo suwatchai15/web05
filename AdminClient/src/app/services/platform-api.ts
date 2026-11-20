@@ -89,6 +89,11 @@ export class PlatformApi {
     return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/platform/renewals/${id}/confirm`, {}, this.options()));
   }
 
+  /** The payment slip the shop attached (image or PDF). */
+  renewalSlip(id: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(`/api/platform/renewals/${id}/slip`, { ...this.options(), responseType: 'blob' }));
+  }
+
   rejectRenewal(id: string, reason: string | null): Promise<RenewalRequestInfo> {
     return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/platform/renewals/${id}/reject`, { reason }, this.options()));
   }

@@ -571,6 +571,141 @@
   color: #9a5b4c;
 }
 
+// ── Payment slip ──
+.slip-field {
+  display: grid;
+  gap: 8px;
+}
+
+.slip-label {
+  color: #344a3f;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.slip-drop {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 18px;
+  border: 1.5px dashed #c9d6cc;
+  border-radius: 12px;
+  background: #fafcfa;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-within {
+    border-color: #23513f;
+    background: #f1f7f2;
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  strong {
+    color: #23513f;
+    font-size: 14px;
+  }
+
+  span {
+    color: #7c8982;
+    font-size: 13px;
+  }
+}
+
+.slip-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e2e7e1;
+  border-radius: 12px;
+
+  img {
+    width: 56px;
+    height: 56px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+}
+
+.slip-file-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 8px;
+  background: #f3e7e4;
+  color: #9a5b4c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.slip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #344a3f;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.slip-status {
+  color: #9a6a12;
+  font-size: 14px;
+
+  &.attached {
+    color: #23513f;
+    font-weight: 600;
+  }
+}
+
+.slip-upload {
+  position: relative;
+  padding: 6px 12px;
+  border: 1px solid #dfe5df;
+  border-radius: 999px;
+  color: #23513f;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
+.slip-error {
+  margin: 0;
+  color: #b4412f;
+  font-size: 13px;
+}
+
+.slip-link {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
 @media (max-width: 900px) {
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);

@@ -13,7 +13,7 @@ namespace MassagePlatform.WebApi.Controllers;
 /// </summary>
 [ApiController, Authorize(Roles = "PlatformAdmin")]
 [Route("api/platform/renewals")]
-public sealed class PlatformRenewalsController(PlatformDbContext platformDb) : ControllerBase
+public sealed class PlatformRenewalsController(PlatformDbContext platformDb, RenewalSlipStore slips) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<PlatformRenewalResponse>>> List(
@@ -34,7 +34,16 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb) : C
             .Take(500)
             .ToListAsync(ct);
         return Ok(rows.Select(x => new PlatformRenewalResponse(
-            x.renewal.TenantId, x.Name, x.Slug, x.EndsAt, SubscriptionController.ToResponse(x.renewal))).ToList());
+            x.renewal.TenantId, x.Name, x.Slug, x.EndsAt,
+            SubscriptionController.ToResponse(x.renewal, slips.Exists(x.renewal.Id)))).ToList());
+    }
+
+    /// <summary>The payment slip the shop attached, to check against the money received before confirming.</summary>
+    [HttpGet("{id:guid}/slip")]
+    public async Task<IActionResult> GetSlip(Guid id, CancellationToken ct)
+    {
+        if (!await platformDb.RenewalRequests.AnyAsync(x => x.Id == id, ct)) return NotFound(new { error = "ไม่พบคำขอนี้" });
+        return slips.Find(id) is { } slip ? PhysicalFile(slip.Path, slip.ContentType) : NotFound(new { error = "คำขอนี้ยังไม่ได้แนบสลิป" });
     }
 
     [HttpPost("{id:guid}/confirm")]
@@ -69,7 +78,7 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb) : C
         renewal.NewEndsAt = newEndsAt;
         await platformDb.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Ok(SubscriptionController.ToResponse(renewal));
+        return Ok(SubscriptionController.ToResponse(renewal, slips.Exists(renewal.Id)));
     }
 
     [HttpPost("{id:guid}/reject")]
@@ -87,7 +96,7 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb) : C
                 ? Conflict(new { error = "คำขอนี้ถูกตรวจสอบไปแล้ว" })
                 : NotFound(new { error = "ไม่พบคำขอนี้" });
         var renewal = await platformDb.RenewalRequests.AsNoTracking().SingleAsync(x => x.Id == id, ct);
-        return Ok(SubscriptionController.ToResponse(renewal));
+        return Ok(SubscriptionController.ToResponse(renewal, slips.Exists(renewal.Id)));
     }
 }
 
