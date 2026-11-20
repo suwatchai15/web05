@@ -113,6 +113,19 @@ export interface PlatformRenewal {
   confirmEndsAt?: string | null;
 }
 
+/** A limit of the requested plan the shop already exceeds (GET /api/platform/renewals/{id}/limit-check). */
+export interface PlanOverLimit {
+  limit: 'Branches' | 'Users';
+  used: number;
+  max: number;
+}
+
+/** `checked` is false when the shop's database couldn't be read (suspended shop or unreachable). */
+export interface RenewalLimitCheck {
+  checked: boolean;
+  overLimits: PlanOverLimit[];
+}
+
 /** What a shop uses now, compared with its plan's limits. */
 export interface TenantUsage {
   branches: number;

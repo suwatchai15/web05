@@ -32,6 +32,7 @@ describe('RenewalsPage', () => {
       renewals: vi.fn().mockResolvedValue([pending]),
       confirmRenewal: vi.fn().mockResolvedValue({ ...pending.renewal, status: 'Confirmed' }),
       rejectRenewal: vi.fn().mockResolvedValue({ ...pending.renewal, status: 'Rejected' }),
+      renewalLimitCheck: vi.fn().mockResolvedValue({ checked: true, overLimits: [] }),
       renewalSlip: vi.fn().mockResolvedValue(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })),
     };
     store = {
@@ -158,5 +159,75 @@ describe('RenewalsPage', () => {
     expect(page.confirmTarget).toBeNull();
     expect(document.querySelectorAll('app-modal')).toHaveLength(0);
     expect(document.body.style.overflow).toBe('');
+  });
+
+  it('warns in the confirm dialog when the shop already uses more than the requested plan', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+    api['renewalLimitCheck'].mockResolvedValue({
+      checked: true,
+      overLimits: [{ limit: 'Branches', used: 3, max: 1 }, { limit: 'Users', used: 6, max: 5 }],
+    });
+
+    page.openConfirm(pending);
+    await store.run.mock.results.at(-1)!.value;
+    render(fixture);
+
+    expect(api['renewalLimitCheck']).toHaveBeenCalledWith('r1');
+    const warning = document.querySelector('app-modal .limit-warning')?.textContent ?? '';
+    expect(warning).toContain('สาขา 3 จาก 1');
+    expect(warning).toContain('ผู้ใช้ 6 จาก 5');
+    // Still only a warning: the payment can be confirmed.
+    await page.confirm();
+    expect(api['confirmRenewal']).toHaveBeenCalledWith('r1');
+  });
+
+  it('shows no limit warning when usage fits the plan', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+
+    page.openConfirm(pending);
+    await store.run.mock.results.at(-1)!.value;
+    render(fixture);
+
+    expect(document.querySelector('app-modal .limit-warning')).toBeNull();
+    expect(document.querySelector('app-modal .limit-unchecked')).toBeNull();
+  });
+
+  it('says the usage could not be checked when the check fails, without blocking confirmation', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+    api['renewalLimitCheck'].mockRejectedValue(new Error('offline'));
+
+    page.openConfirm(pending);
+    await store.run.mock.results.at(-1)!.value;
+    render(fixture);
+
+    expect(document.querySelector('app-modal .limit-unchecked')?.textContent).toContain('ตรวจการใช้งาน');
+    expect(page.limitCheck).toEqual({ checked: false, overLimits: [] });
+  });
+
+  it('ignores a late check result after switching to another request', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+    let resolveFirst!: (value: unknown) => void;
+    api['renewalLimitCheck']
+      .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce({ checked: true, overLimits: [] });
+    const other = { ...pending, renewal: { ...pending.renewal, id: 'r2' } };
+
+    page.openConfirm(pending);
+    page.openConfirm(other);
+    await store.run.mock.results.at(-1)!.value;
+    resolveFirst({ checked: true, overLimits: [{ limit: 'Branches', used: 3, max: 1 }] });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(page.confirmTarget).toBe(other);
+    expect(page.limitCheck).toEqual({ checked: true, overLimits: [] });
   });
 });

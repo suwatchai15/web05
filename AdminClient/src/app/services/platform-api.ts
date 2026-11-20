@@ -12,6 +12,7 @@ import {
   PlatformCommissionOptions,
   PlatformCommissionRule,
   TenantUsage,
+  RenewalLimitCheck,
 } from '../models/platform.models';
 
 @Injectable({ providedIn: 'root' })
@@ -100,6 +101,11 @@ export class PlatformApi {
   }
 
   /** The payment slip the shop attached (image or PDF). */
+  /** Branches/users the shop already has beyond the requested plan, to warn before confirming a downgrade. */
+  renewalLimitCheck(id: string): Promise<RenewalLimitCheck> {
+    return firstValueFrom(this.http.get<RenewalLimitCheck>(`/api/platform/renewals/${id}/limit-check`, this.options()));
+  }
+
   renewalSlip(id: string): Promise<Blob> {
     return firstValueFrom(this.http.get(`/api/platform/renewals/${id}/slip`, { ...this.options(), responseType: 'blob' }));
   }
