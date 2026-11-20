@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { App } from './app';
 import { provideAdminRouter } from './route-reuse';
@@ -239,10 +240,14 @@ describe('App', () => {
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const fixture = await open('/packages');
+    // Packages reloads plans and shops after the catalog; wait for that so the delete button is enabled.
+    await settle(fixture);
     const root = fixture.nativeElement as HTMLElement;
     Array.from(root.querySelectorAll<HTMLButtonElement>('tbody button')).find((item) => item.textContent?.includes('ลบ'))!.click();
     await settle(fixture);
-    expect(root.querySelector('.error-banner')?.textContent).toContain('ปิดใช้งานแพ็กเกจแทน');
+    // Shown as a toast: the delete button can sit far below the page banner.
+    expect(root.querySelector('.app-toast')?.textContent).toContain('ปิดใช้งานแพ็กเกจแทน');
+    expect(root.querySelector('.error-banner')).toBeNull();
     expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 
@@ -288,6 +293,96 @@ describe('App', () => {
     await settle(fixture);
     expect(root.querySelector('app-modal')).not.toBeNull();
     expect(root.querySelector('app-modal .modal-error')?.textContent).toContain('มีรหัสแพ็กเกจนี้แล้ว');
+  });
+
+  it('keeps a shop on its deactivated plan while changing the subscription', async () => {
+    const assignSubscription = vi.fn().mockResolvedValue(undefined);
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Legacy', planId: 'old' }],
+        plans: async () => [
+          { id: 'old', code: 'LEGACY', name: 'Legacy', price: 500, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: false },
+          { id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
+          { id: 'p2', code: 'RETIRED', name: 'Retired', price: 100, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: false },
+        ],
+        subscription: async () => ({ planId: 'old', planCode: 'LEGACY', planName: 'Legacy', price: 500, startsAt: '2026-01-01T00:00:00Z', endsAt: null, status: 'Active' }),
+        assignSubscription,
+      },
+    });
+    const fixture = await open('/organizations/t1/subscription');
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.includes('เปลี่ยนแพ็กเกจ'))!.click();
+    await settle(fixture);
+    // The current (deactivated) plan stays selected and labelled; other deactivated plans are not offered.
+    expect(root.querySelector('ng-select[name="subscriptionPlan"] .ng-value-label')?.textContent).toContain('Legacy');
+    expect(root.querySelector('ng-select[name="subscriptionPlan"] .ng-value-label')?.textContent).toContain('(ปิดใช้งาน)');
+    const page = fixture.debugElement.query(By.directive(SubscriptionPage)).componentInstance as any;
+    expect(page.planOptions.map((plan: { id: string }) => plan.id)).toEqual(['old', 'p1']);
+
+    page.subscriptionForm.status = 'Cancelled';
+    root.querySelector<HTMLFormElement>('app-modal form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(assignSubscription).toHaveBeenCalledWith('t1', expect.objectContaining({ planId: 'old', status: 'Cancelled' }));
+  });
+
+  it('flags expired subscriptions and opens a new shop after creating it', async () => {
+    const createTenant = vi.fn().mockResolvedValue({ id: 'new-shop', name: 'ร้านใหม่', slug: 'new-shop', isActive: true });
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [
+          { id: 't1', name: 'ร้านหมดอายุ', slug: 'expired', isActive: true, planName: 'Starter', planId: 'p1', subscriptionStatus: 'Active', subscriptionEndsAt: '2026-01-01T17:00:00Z' },
+          { id: 't2', name: 'ร้านระงับ', slug: 'paused', isActive: false, planName: 'Starter', planId: 'p1', subscriptionStatus: 'Active', subscriptionEndsAt: null },
+        ],
+        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true }],
+        createTenant,
+        tenantUsers: async () => [],
+      },
+    });
+    const fixture = await open('/organizations?new=1');
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+
+    // ?new=1 opened the form and was then dropped, so a refresh won't reopen it.
+    expect(root.querySelector('app-modal h2')?.textContent).toContain('สร้างร้านสมาชิก');
+    expect(router.url).toBe('/organizations');
+
+    const rows = Array.from(root.querySelectorAll('tbody tr'));
+    expect(rows[0].textContent).toContain('หมดอายุ 2026-01-01');
+    // A suspended shop opens on the subscription tab, the only one its closed database allows.
+    expect(rows[1].querySelector('a.table-button')?.getAttribute('href')).toBe('/organizations/t2/subscription');
+    expect(rows[0].querySelector('a.table-button')?.getAttribute('href')).toBe('/organizations/t1');
+
+    root.querySelector<HTMLFormElement>('app-modal form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    await settle(fixture);
+    expect(createTenant).toHaveBeenCalled();
+    expect(router.url).toBe('/organizations/new-shop/users');
+  });
+
+  it('counts shops per plan by plan id, not by name', async () => {
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [{ id: 't1', name: 'ร้าน', slug: 'shop', isActive: true, planName: 'Same', planId: 'p2' }],
+        plans: async () => [
+          { id: 'p1', code: 'A', name: 'Same', price: 1, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
+          { id: 'p2', code: 'B', name: 'Same', price: 2, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
+        ],
+      },
+    });
+    const fixture = await open('/packages');
+    await settle(fixture);
+    const table = (fixture.nativeElement as HTMLElement).querySelector('.data-table')!;
+    const column = Array.from(table.querySelectorAll('th')).findIndex((th) => th.textContent?.includes('ร้านที่ใช้'));
+    const counts = Array.from(table.querySelectorAll('tbody tr'))
+      .map((row) => row.querySelectorAll('td')[column].textContent?.trim());
+    expect(counts).toEqual(['0', '1']);
   });
 
   it('keeps an untouched subscription end time and treats a picked end date as inclusive', async () => {
