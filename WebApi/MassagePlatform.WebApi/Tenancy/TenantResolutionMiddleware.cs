@@ -7,23 +7,30 @@ namespace MassagePlatform.WebApi.Tenancy;
 
 public sealed class TenantResolutionMiddleware(
     PlatformDbContext platformDb,
-    TenantScope tenantScope) : IMiddleware
+    TenantScope tenantScope,
+    TenantHost tenantHost) : IMiddleware
 {
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
         var path = context.Request.Path;
         if (path.StartsWithSegments("/api/platform") || path.StartsWithSegments("/api/health") ||
-            path.StartsWithSegments("/openapi") || path.StartsWithSegments("/api/signup"))
+            path.StartsWithSegments("/openapi") || path.StartsWithSegments("/api/signup") ||
+            path.StartsWithSegments("/api/site"))
         {
             await next(context);
             return;
         }
 
-        var slug = context.Request.Headers["X-Tenant"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(slug))
+        // The shop comes from the host name (<slug>.<base domain>), never from anything the client chooses.
+        var slug = tenantHost.SlugFor(context.Request);
+        if (slug is null)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { error = "กรุณาระบุรหัสร้าน" });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                code = "tenant_host_required",
+                error = $"กรุณาเข้าใช้งานผ่านที่อยู่ของร้าน เช่น ชื่อร้าน.{tenantHost.BaseDomain}"
+            });
             return;
         }
 

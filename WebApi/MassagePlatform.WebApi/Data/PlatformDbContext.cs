@@ -9,6 +9,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformTenant> Tenants => Set<PlatformTenant>();
     public DbSet<PlatformPlan> Plans => Set<PlatformPlan>();
     public DbSet<TenantSubscription> Subscriptions => Set<TenantSubscription>();
+    public DbSet<TenantHandoffCode> HandoffCodes => Set<TenantHandoffCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -51,7 +52,27 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.ToTable(table => table.HasCheckConstraint(
                 "ck_tenant_subscriptions_dates", "\"EndsAt\" IS NULL OR \"EndsAt\" > \"StartsAt\""));
         });
+        modelBuilder.Entity<TenantHandoffCode>(entity =>
+        {
+            entity.HasKey(x => x.CodeHash);
+            entity.Property(x => x.CodeHash).HasMaxLength(64);
+            entity.HasIndex(x => x.ExpiresAt);
+            entity.HasOne<PlatformTenant>().WithMany().HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
+}
+
+/// <summary>
+/// Single-use code that signs a user in on their shop's subdomain after signup on the main domain,
+/// where the browser's session storage can't be shared. Only the SHA-256 hash of the code is stored.
+/// </summary>
+public sealed class TenantHandoffCode
+{
+    public string CodeHash { get; set; } = "";
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
 }
 
 public sealed class PlatformTenant

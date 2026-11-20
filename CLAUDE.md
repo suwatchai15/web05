@@ -28,7 +28,7 @@ dotnet test MassagePlatform.slnx
 dotnet test MassagePlatform.slnx --filter "FullyQualifiedName~StaffScheduleRulesTests"   # single test class
 ```
 
-Angular clients (run from `WebClient/` or `AdminClient/`; dev server on 4200 proxies `/api` to `http://localhost:5080` via `proxy.conf.json`):
+Angular clients (run from `WebClient/` or `AdminClient/`; dev server on 4200 proxies `/api` to `http://localhost:5080` via `proxy.conf.json`, keeping the `Host` header). Open a shop at `http://<slug>.localhost:4200/`; plain `http://localhost:4200/` is the main domain (shop-code form and signup):
 
 ```powershell
 npm install
@@ -47,7 +47,7 @@ $env:TenantDatabase__AdminConnectionString = "..."; dotnet ef migrations add <Na
 
 ## Configuration
 
-`Program.cs` fails fast unless these are set: `ConnectionStrings:Platform`, `TenantDatabase:AdminConnectionString`, `Jwt:SigningKey` (≥ 32 UTF-8 bytes), `Jwt:Issuer`, `Jwt:Audience`, `Platform:AdminUsername`, `Platform:AdminPasswordHash`. Put local values only in `WebApi/MassagePlatform.WebApi/appsettings.Development.json` (git-ignored). Do not ask the user to paste connection strings, keys or hashes into chat. If porting config from the user's `web02` project: `ConnectionStrings:Catalog` → `ConnectionStrings:Platform` (but use the separate `massage_platform` DB, never `restaurantos_catalog`), `Tenancy:AdminConnection` → `TenantDatabase:AdminConnectionString`, and generate a new JWT signing key rather than reusing web02's dev key.
+`Program.cs` fails fast unless these are set: `ConnectionStrings:Platform`, `TenantDatabase:AdminConnectionString`, `Jwt:SigningKey` (≥ 32 UTF-8 bytes), `Jwt:Issuer`, `Jwt:Audience`, `Platform:AdminUsername`, `Platform:AdminPasswordHash`, `Tenancy:BaseDomain` (defaults to `localhost` in `appsettings.json`; set the real domain in production). Put local values only in `WebApi/MassagePlatform.WebApi/appsettings.Development.json` (git-ignored). Do not ask the user to paste connection strings, keys or hashes into chat. If porting config from the user's `web02` project: `ConnectionStrings:Catalog` → `ConnectionStrings:Platform` (but use the separate `massage_platform` DB, never `restaurantos_catalog`), `Tenancy:AdminConnection` → `TenantDatabase:AdminConnectionString`, and generate a new JWT signing key rather than reusing web02's dev key.
 
 ## Architecture
 
@@ -60,7 +60,7 @@ $env:TenantDatabase__AdminConnectionString = "..."; dotnet ef migrations add <Na
 
 ### Request pipeline / tenant resolution
 
-`UseAuthentication` → `TenantResolutionMiddleware` → `UseAuthorization`. For every route except `/api/platform`, `/api/health` and `/openapi`, the middleware requires an `X-Tenant` header (shop slug), looks up the active tenant in the catalog, rejects the request if the JWT's `tenant_id` claim doesn't match, then sets the scoped `TenantScope`. `TenantDbContext` is built from `TenantScope.DatabaseName`; resolving it before tenant resolution throws. Tenant controllers use `[Authorize(Roles = "Owner,Manager,Staff")]`; platform endpoints use the `PlatformAdmin` role.
+`UseAuthentication` → `TenantResolutionMiddleware` → `UseAuthorization`. Each shop is served at `<slug>.<Tenancy:BaseDomain>`. For every route except `/api/platform`, `/api/health`, `/openapi`, `/api/signup` and `/api/site`, the middleware takes the shop slug from the request host (`Tenancy/TenantHost.cs`; `X-Forwarded-Host` is honored only from known proxies), looks up the active tenant in the catalog, rejects the request if the JWT's `tenant_id` claim doesn't match, then sets the scoped `TenantScope`. `TenantDbContext` is built from `TenantScope.DatabaseName`; resolving it before tenant resolution throws. Tenant controllers use `[Authorize(Roles = "Owner,Manager,Staff")]`; platform endpoints use the `PlatformAdmin` role.
 
 Business rules enforced server-side (not just in the UI): no double-booking of a room or therapist, and appointments must fall entirely within the therapist's working hours (weekly shifts + per-date exceptions, see `Services/StaffScheduleRules.cs`) in the branch's time zone.
 
@@ -70,7 +70,8 @@ Business rules enforced server-side (not just in the UI): no double-booking of a
 - **`core/workspace.store.ts` (`WorkspaceStore`)** holds everything shared across pages: session/user/role, reference data (branches, services, staff, rooms, customers), `selectedBranchId`, the global `selectedDate`, the selected-date `appointments`, `busy`/`errorMessage`, and lookup helpers (`customerName()` etc.). Wrap async work in `store.run(...)` — it drives `busy`, maps HTTP errors to Thai messages, and triggers change detection. Pages own their section-specific state and reload it when `store.branchChanged` emits.
 - **Zoneless change detection.** There is no zone.js; the shell registers its `ChangeDetectorRef` via `store.connectView`, and `store.run` calls it when async work settles. Mutate page state inside `run` (or synchronously in an event handler) or it won't render.
 - **`core/pos-session.ts` (`PosSession`)** keeps the POS cart across navigation and carries a booking from the Booking page to POS for payment (`startCheckout`).
-- `core/massage-api.ts` (`MassageApi`) is the API client: promise-based (`firstValueFrom`), stores tenant slug and access token in `sessionStorage` (`massage.tenant`, `massage.accessToken`) and attaches `X-Tenant` + `Authorization` headers on every call. The selected branch is persisted as `massage.branchId`. Models are in `core/models.ts`.
+- **Shop from the host name.** On startup the shell calls `GET /api/site` (`store.site`) to learn whether it is on a shop subdomain, an unknown shop, or the main domain, and shows the shop login, a not-found page, or a shop-code form that redirects to `<slug>.<baseDomain>`. Signup runs on the main domain; since session storage is per host, it redirects to the new shop with `#handoff=<code>`, a single-use 5-minute code (`HandoffCodes` table, hash only) that the shop app exchanges at `POST /api/auth/handoff`. Helpers are in `core/shop-host.ts`.
+- `core/massage-api.ts` (`MassageApi`) is the API client: promise-based (`firstValueFrom`), stores the access token in `sessionStorage` (`massage.accessToken`) and attaches `Authorization` on every call; the API derives the shop from the host, so there is no tenant header. The selected branch is persisted as `massage.branchId`. Models are in `core/models.ts`.
 - **Styles.** `src/styles.scss` is global. `src/app/workspace.scss` is included by the shell and by every page/shared component via `styleUrl`, so its rules stay view-encapsulated (the specificity it relies on to override `styles.scss`). Pages use `:host { display: contents; }` so the host element doesn't affect layout. New components that render workspace markup must include `workspace.scss` too.
 
 ### AdminClient

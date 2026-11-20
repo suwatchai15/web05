@@ -14,23 +14,46 @@
         <span class="brand-mark">S</span>
         <span><strong>SABAI</strong><small>MASSAGE &amp; SPA</small></span>
       </a>
-      <p class="eyebrow">ยินดีต้อนรับกลับ</p>
-      <h1>เข้าสู่ระบบร้าน</h1>
-      <p class="subtitle">ลงชื่อเข้าใช้เพื่อจัดการนัดหมายและข้อมูลสาขาของคุณ</p>
-      @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
-      <form class="form-stack" (ngSubmit)="login()">
-        <label>รหัสร้าน (Tenant)
-          <input name="tenant" [(ngModel)]="loginForm.tenant" placeholder="เช่น massage-studio" required autocomplete="organization">
-        </label>
-        <label>อีเมล
-          <input name="email" [(ngModel)]="loginForm.email" type="email" placeholder="you@example.com" required autocomplete="username">
-        </label>
-        <label>รหัสผ่าน
-          <input name="password" [(ngModel)]="loginForm.password" type="password" required autocomplete="current-password">
-        </label>
-        <button class="primary-button full-button" type="submit" [disabled]="store.busy">{{ store.busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ' }}</button>
-      </form>
-      <p class="auth-footnote">ยังไม่มีบัญชีร้าน? <a href="/signup">ทดลองใช้ฟรี 14 วัน</a></p>
+      @if (!store.site) {
+        <h1>กำลังเปิดร้าน…</h1>
+        @if (store.errorMessage) {
+          <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
+          <button class="primary-button full-button" type="button" (click)="retrySite()" [disabled]="store.busy">ลองใหม่</button>
+        }
+      } @else if (store.isShopSite) {
+        <p class="eyebrow">ยินดีต้อนรับกลับ</p>
+        <h1>เข้าสู่ระบบร้าน</h1>
+        <p class="subtitle"><strong>{{ store.site.shopName }}</strong> · {{ store.tenantSlug }}</p>
+        @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+        <form class="form-stack" (ngSubmit)="login()">
+          <label>อีเมล
+            <input name="email" [(ngModel)]="loginForm.email" type="email" placeholder="you@example.com" required autocomplete="username">
+          </label>
+          <label>รหัสผ่าน
+            <input name="password" [(ngModel)]="loginForm.password" type="password" required autocomplete="current-password">
+          </label>
+          <button class="primary-button full-button" type="submit" [disabled]="store.busy">{{ store.busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ' }}</button>
+        </form>
+        <p class="auth-footnote">ยังไม่มีบัญชีร้าน? <a [href]="mainSiteUrl + 'signup'">ทดลองใช้ฟรี 14 วัน</a></p>
+      } @else if (store.tenantSlug) {
+        <h1>ไม่พบร้านนี้</h1>
+        <p class="subtitle">ไม่มีร้านรหัส <strong>{{ store.tenantSlug }}</strong> หรือร้านถูกปิดใช้งานแล้ว กรุณาตรวจสอบที่อยู่อีกครั้ง</p>
+        @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+        <button class="primary-button full-button" type="button" (click)="openMainSite()">ไปหน้าหลัก</button>
+      } @else {
+        <p class="eyebrow">ยินดีต้อนรับกลับ</p>
+        <h1>เข้าสู่ระบบร้าน</h1>
+        <p class="subtitle">กรอกรหัสร้าน ระบบจะพาไปที่หน้าเข้าสู่ระบบของร้าน เช่น massage-studio.{{ store.site.baseDomain }}</p>
+        @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+        @if (shopCodeError) { <div class="error-banner" role="alert">{{ shopCodeError }}</div> }
+        <form class="form-stack" (ngSubmit)="goToShop()">
+          <label>รหัสร้าน
+            <input name="shopCode" [(ngModel)]="shopCode" placeholder="เช่น massage-studio" required autocomplete="organization" autocapitalize="none" spellcheck="false">
+          </label>
+          <button class="primary-button full-button" type="submit">ไปที่ร้าน</button>
+        </form>
+        <p class="auth-footnote">ยังไม่มีบัญชีร้าน? <a href="/signup">ทดลองใช้ฟรี 14 วัน</a></p>
+      }
     </section>
   </main>
   }

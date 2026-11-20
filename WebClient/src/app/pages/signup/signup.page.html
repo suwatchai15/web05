@@ -8,9 +8,9 @@
     @if (created) {
       <section class="signup-success" aria-live="polite">
         <h2>สร้างร้าน “{{ created.businessName }}” สำเร็จ</h2>
-        <p>จดรหัสร้านนี้ไว้ ต้องใช้ทุกครั้งที่เข้าสู่ระบบ คู่กับอีเมล <strong>{{ created.ownerEmail }}</strong></p>
+        <p>บันทึกที่อยู่ร้านนี้ไว้ ใช้เข้าสู่ระบบทุกครั้งด้วยอีเมล <strong>{{ created.ownerEmail }}</strong></p>
         <div class="signup-code">
-          <code>{{ created.tenantSlug }}</code>
+          <code>{{ created.shopUrl }}</code>
           <button type="button" (click)="copyShopCode()">{{ copied ? 'คัดลอกแล้ว' : 'คัดลอก' }}</button>
         </div>
         @if (created.trialEndsAt) {
