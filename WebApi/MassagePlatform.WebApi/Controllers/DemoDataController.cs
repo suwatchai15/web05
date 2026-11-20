@@ -11,12 +11,16 @@ namespace MassagePlatform.WebApi.Controllers;
 public sealed class DemoDataController(TenantDbContext db, IHostEnvironment environment) : ControllerBase
 {
     private const string SeedVersion = "massage-shop-demo-v1";
+    /// <summary>Added after v1, so shops seeded before memberships existed can add just this part.</summary>
+    private const string MembershipSeedVersion = "massage-shop-demo-memberships-v1";
+    private static readonly string[] DemoCustomerPhones =
+        ["0800000101", "0800000102", "0800000103", "0800000104", "0800000105"];
     private static readonly TimeZoneInfo BangkokTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Bangkok");
 
     [HttpGet("status")]
     public async Task<DemoDataStatus> GetStatus(CancellationToken ct) =>
         new(environment.IsDevelopment(),
-            await db.DemoSeeds.AnyAsync(x => x.Version == SeedVersion, ct));
+            await db.DemoSeeds.CountAsync(x => x.Version == SeedVersion || x.Version == MembershipSeedVersion, ct) == 2);
 
     [HttpPost]
     public async Task<IActionResult> Seed(CancellationToken ct)
@@ -25,9 +29,81 @@ public sealed class DemoDataController(TenantDbContext db, IHostEnvironment envi
             return NotFound();
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (await db.DemoSeeds.AnyAsync(x => x.Version == SeedVersion, ct))
-            return Ok(new DemoDataSeedResult(false, "ข้อมูลตัวอย่างถูกเพิ่มไว้แล้ว", 0, 0, 0, 0, 0, 0, 0));
+        var seeded = await db.DemoSeeds
+            .Where(x => x.Version == SeedVersion || x.Version == MembershipSeedVersion)
+            .Select(x => x.Version).ToListAsync(ct);
+        var hasShopSeed = seeded.Contains(SeedVersion);
+        if (hasShopSeed && seeded.Contains(MembershipSeedVersion))
+            return Ok(new DemoDataSeedResult(false, "ข้อมูลตัวอย่างถูกเพิ่มไว้แล้ว", 0, 0, 0, 0, 0, 0, 0, 0, 0));
 
+        var now = DateTimeOffset.UtcNow;
+        var shop = hasShopSeed ? null : SeedShop(now);
+        var demoCustomers = shop?.Customers ?? await db.Customers
+            .Where(x => x.Phone != null && DemoCustomerPhones.Contains(x.Phone))
+            .ToListAsync(ct);
+        if (shop is null)
+        {
+            // Keep memberships the shop already gave these customers by hand.
+            var demoIds = demoCustomers.Select(x => x.Id).ToList();
+            var alreadyMembers = await db.CustomerMemberships.Where(x => demoIds.Contains(x.CustomerId))
+                .Select(x => x.CustomerId).ToListAsync(ct);
+            demoCustomers = demoCustomers.Where(x => !alreadyMembers.Contains(x.Id)).ToList();
+        }
+        var (tiers, memberships) = SeedMemberships(demoCustomers, now);
+        db.DemoSeeds.Add(new TenantDemoSeed { Version = MembershipSeedVersion, CreatedAt = now });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return Ok(new DemoDataSeedResult(true,
+            shop is null ? "เพิ่มข้อมูลตัวอย่างสมาชิกเรียบร้อยแล้ว" : "เพิ่มข้อมูลตัวอย่างเรียบร้อยแล้ว",
+            shop is null ? 0 : 1, shop?.Services ?? 0, shop?.Staff ?? 0, shop?.Rooms ?? 0,
+            shop?.Customers.Count ?? 0, shop?.Appointments ?? 0, shop?.Sales ?? 0, tiers, memberships));
+    }
+
+    /// <summary>
+    /// Membership tiers, plus memberships with an opening points balance for the demo customers (the fifth one is
+    /// left without a membership so assigning a tier can be tried). Opening balances get a ledger entry so the
+    /// balance matches the point history.
+    /// </summary>
+    private (int Tiers, int Memberships) SeedMemberships(IReadOnlyList<Customer> demoCustomers, DateTimeOffset now)
+    {
+        var silver = new MembershipTier { Name = "Silver (ตัวอย่าง)", PointsPer100Baht = 2, BahtPerPoint = 0.5m };
+        var gold = new MembershipTier { Name = "Gold (ตัวอย่าง)", PointsPer100Baht = 3, BahtPerPoint = 0.5m };
+        var platinum = new MembershipTier { Name = "Platinum (ตัวอย่าง)", PointsPer100Baht = 5, BahtPerPoint = 1 };
+        var retired = new MembershipTier
+        {
+            Name = "สมาชิกโปรโมชันเก่า (ปิดใช้งาน)", PointsPer100Baht = 1, BahtPerPoint = 0.25m, IsActive = false
+        };
+        db.MembershipTiers.AddRange(silver, gold, platinum, retired);
+
+        var plan = new (string Phone, MembershipTier Tier, int Points)[]
+        {
+            ("0800000101", platinum, 850),
+            ("0800000102", gold, 320),
+            ("0800000103", silver, 120),
+            ("0800000104", silver, 0)
+        };
+        var memberships = 0;
+        foreach (var (phone, tier, points) in plan)
+        {
+            var customer = demoCustomers.FirstOrDefault(x => x.Phone == phone);
+            if (customer is null) continue;
+            db.CustomerMemberships.Add(new CustomerMembership
+            {
+                CustomerId = customer.Id, TierId = tier.Id, PointsBalance = points
+            });
+            if (points > 0)
+                db.CustomerPointEntries.Add(new CustomerPointEntry
+                {
+                    CustomerId = customer.Id, Points = points, Reason = "Demo opening balance", CreatedAt = now
+                });
+            memberships++;
+        }
+        return (4, memberships);
+    }
+
+    private ShopSeed SeedShop(DateTimeOffset now)
+    {
         var branch = new Branch
         {
             Name = "สาขาตัวอย่าง Sabai Spa",
@@ -75,7 +151,6 @@ public sealed class DemoDataController(TenantDbContext db, IHostEnvironment envi
             })).ToList();
         db.WeeklyScheduleShifts.AddRange(scheduleShifts);
 
-        var now = DateTimeOffset.UtcNow;
         var localNow = TimeZoneInfo.ConvertTime(now, BangkokTimeZone);
         var appointments = new List<Appointment>();
         for (var index = 0; index < staff.Count; index++)
@@ -141,12 +216,11 @@ public sealed class DemoDataController(TenantDbContext db, IHostEnvironment envi
         }).ToList();
         db.Sales.AddRange(sales);
         db.DemoSeeds.Add(new TenantDemoSeed { Version = SeedVersion, CreatedAt = now });
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-
-        return Ok(new DemoDataSeedResult(true, "เพิ่มข้อมูลตัวอย่างเรียบร้อยแล้ว",
-            1, services.Count, staff.Count, rooms.Count, customers.Count, appointments.Count, sales.Count));
+        return new ShopSeed(customers, services.Count, staff.Count, rooms.Count, appointments.Count, sales.Count);
     }
+
+    private sealed record ShopSeed(List<Customer> Customers, int Services, int Staff, int Rooms, int Appointments,
+        int Sales);
 
     private static DateTime NextAppointmentStart(DateTime localNow, int index)
     {
@@ -172,4 +246,6 @@ public sealed record DemoDataSeedResult(
     int Rooms,
     int Customers,
     int Appointments,
-    int Sales);
+    int Sales,
+    int MembershipTiers,
+    int Memberships);

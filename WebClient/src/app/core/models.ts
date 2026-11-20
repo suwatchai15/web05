@@ -186,6 +186,8 @@ export interface DemoDataSeedResult {
   customers: number;
   appointments: number;
   sales: number;
+  membershipTiers: number;
+  memberships: number;
 }
 
 export interface CurrentUser {
