@@ -1,0 +1,98 @@
+using System.ComponentModel.DataAnnotations;
+using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace MassagePlatform.WebApi.Controllers;
+
+/// <summary>
+/// Platform admin's queue of shop renewal requests. Confirming is the only way a renewal extends a
+/// subscription: it switches the shop to the requested plan and moves the end date forward.
+/// </summary>
+[ApiController, Authorize(Roles = "PlatformAdmin")]
+[Route("api/platform/renewals")]
+public sealed class PlatformRenewalsController(PlatformDbContext platformDb) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<PlatformRenewalResponse>>> List(
+        [FromQuery] string? status, CancellationToken ct)
+    {
+        var query = platformDb.RenewalRequests.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
+        var rows = await query
+            .Join(platformDb.Tenants.AsNoTracking(), x => x.TenantId, t => t.Id, (renewal, tenant) => new { renewal, tenant })
+            .GroupJoin(platformDb.Subscriptions.AsNoTracking(), x => x.renewal.TenantId, s => s.TenantId,
+                (x, subscriptions) => new { x.renewal, x.tenant, subscriptions })
+            .SelectMany(x => x.subscriptions.DefaultIfEmpty(), (x, subscription) => new
+            {
+                x.renewal, x.tenant.Name, x.tenant.Slug, EndsAt = subscription == null ? null : subscription.EndsAt
+            })
+            .OrderBy(x => x.renewal.Status == "Pending" ? 0 : 1)
+            .ThenByDescending(x => x.renewal.CreatedAt)
+            .Take(500)
+            .ToListAsync(ct);
+        return Ok(rows.Select(x => new PlatformRenewalResponse(
+            x.renewal.TenantId, x.Name, x.Slug, x.EndsAt, SubscriptionController.ToResponse(x.renewal))).ToList());
+    }
+
+    [HttpPost("{id:guid}/confirm")]
+    public async Task<IActionResult> Confirm(Guid id, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var transaction = await platformDb.Database.BeginTransactionAsync(ct);
+        // Claim the request first so two admins confirming at once can't both extend the subscription.
+        var claimed = await platformDb.RenewalRequests
+            .Where(x => x.Id == id && x.Status == "Pending")
+            .ExecuteUpdateAsync(x => x.SetProperty(r => r.Status, "Confirmed").SetProperty(r => r.ReviewedAt, now), ct);
+        if (claimed == 0)
+            return await platformDb.RenewalRequests.AnyAsync(x => x.Id == id, ct)
+                ? Conflict(new { error = "คำขอนี้ถูกตรวจสอบไปแล้ว" })
+                : NotFound(new { error = "ไม่พบคำขอนี้" });
+
+        var renewal = await platformDb.RenewalRequests.SingleAsync(x => x.Id == id, ct);
+        var plan = renewal.PlanId is { } planId ? await platformDb.Plans.FindAsync([planId], ct) : null;
+        if (plan is null)
+            return Conflict(new { error = "ไม่พบแพ็กเกจของคำขอนี้ กรุณาปฏิเสธคำขอแล้วให้ร้านยื่นใหม่" });
+
+        var subscription = await platformDb.Subscriptions.FindAsync([renewal.TenantId], ct);
+        if (subscription is null)
+        {
+            subscription = new TenantSubscription { TenantId = renewal.TenantId, StartsAt = now };
+            platformDb.Subscriptions.Add(subscription);
+        }
+        var newEndsAt = RenewalPeriods.NewEnd(subscription.EndsAt, renewal.Months, now);
+        subscription.PlanId = plan.Id;
+        subscription.EndsAt = newEndsAt;
+        subscription.Status = "Active";
+        renewal.NewEndsAt = newEndsAt;
+        await platformDb.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Ok(SubscriptionController.ToResponse(renewal));
+    }
+
+    [HttpPost("{id:guid}/reject")]
+    public async Task<IActionResult> Reject(Guid id, RejectRenewalRequest request, CancellationToken ct)
+    {
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        var updated = await platformDb.RenewalRequests
+            .Where(x => x.Id == id && x.Status == "Pending")
+            .ExecuteUpdateAsync(x => x
+                .SetProperty(r => r.Status, "Rejected")
+                .SetProperty(r => r.RejectionReason, reason)
+                .SetProperty(r => r.ReviewedAt, DateTimeOffset.UtcNow), ct);
+        if (updated == 0)
+            return await platformDb.RenewalRequests.AnyAsync(x => x.Id == id, ct)
+                ? Conflict(new { error = "คำขอนี้ถูกตรวจสอบไปแล้ว" })
+                : NotFound(new { error = "ไม่พบคำขอนี้" });
+        var renewal = await platformDb.RenewalRequests.AsNoTracking().SingleAsync(x => x.Id == id, ct);
+        return Ok(SubscriptionController.ToResponse(renewal));
+    }
+}
+
+public sealed record RejectRenewalRequest([StringLength(500)] string? Reason);
+
+/// <param name="CurrentEndsAt">The shop's subscription end now, so the admin sees what confirming extends.</param>
+public sealed record PlatformRenewalResponse(Guid TenantId, string TenantName, string TenantSlug,
+    DateTimeOffset? CurrentEndsAt, RenewalResponse Renewal);

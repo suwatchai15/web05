@@ -65,6 +65,7 @@ builder.Services.AddScoped<TenantScope>();
 builder.Services.AddSingleton<TenantDatabase>();
 builder.Services.AddSingleton<TenantHost>();
 builder.Services.AddScoped<HandoffCodeService>();
+builder.Services.AddScoped<PlanLimits>();
 builder.Services.AddScoped<TenantResolutionMiddleware>();
 builder.Services.AddScoped<TenantUserStatusMiddleware>();
 builder.Services.AddScoped<TenantProvisioner>();

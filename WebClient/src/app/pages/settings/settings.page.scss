@@ -222,6 +222,355 @@
   font-size: 14px;
 }
 
+.settings-subtitle {
+  margin: 10px 0 0;
+  color: #243d32;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.settings-notice {
+  padding: 12px 14px;
+  border: 1px solid #cfe0d4;
+  border-radius: 10px;
+  background: #eef6f0;
+  color: #23513f;
+  font-size: 14px;
+}
+
+.link-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+// ── Current plan ──
+.plan-current {
+  display: grid;
+  gap: 18px;
+}
+
+.plan-current-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #edf0ed;
+}
+
+.plan-caption {
+  margin: 0;
+  color: #8b948d;
+  font-size: 13px;
+}
+
+.plan-current-name {
+  margin: 2px 0 6px;
+  color: #243d32;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.plan-host {
+  margin: 0;
+  color: #7c8982;
+  font-size: 14px;
+}
+
+.plan-current-price {
+  display: grid;
+  justify-items: end;
+
+  strong {
+    color: #b07d22;
+    font-size: 24px;
+  }
+
+  span {
+    color: #7c8982;
+    font-size: 13px;
+  }
+}
+
+.plan-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+
+  dt {
+    color: #7c8982;
+    font-size: 13px;
+  }
+
+  dd {
+    margin: 4px 0 0;
+    color: #243d32;
+    font-weight: 700;
+  }
+}
+
+.plan-facts dd.plan-usage,
+.plan-facts dd.plan-days {
+  margin-top: 2px;
+  color: #8b948d;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.plan-facts dd.plan-days.urgent {
+  color: #b07d22;
+  font-weight: 700;
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.plan-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid #e2e7e1;
+  border-radius: 14px;
+  background: #fff;
+
+  &.current {
+    border-color: #23513f;
+    box-shadow: 0 0 0 1px #23513f;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: #243d32;
+  }
+
+  ul {
+    display: grid;
+    gap: 6px;
+    margin: 6px 0 0;
+    padding: 12px 0 0;
+    border-top: 1px solid #edf0ed;
+    list-style: none;
+    color: #475e51;
+    font-size: 14px;
+  }
+
+  li::before {
+    content: "✓ ";
+    color: #23513f;
+    font-weight: 700;
+  }
+}
+
+.plan-badge,
+.status-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #e3f1e7;
+  color: #23513f;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-pill {
+  background: #fff3d6;
+  color: #8a6212;
+}
+
+.plan-card-price {
+  margin: 0;
+  color: #7c8982;
+  font-size: 13px;
+
+  strong {
+    color: #243d32;
+    font-size: 22px;
+  }
+}
+
+.plan-card-description {
+  margin: 0;
+  color: #7c8982;
+  font-size: 13px;
+}
+
+// ── Renewal ──
+.renew-form {
+  display: grid;
+  gap: 14px;
+
+  .settings-card {
+    display: grid;
+    gap: 14px;
+  }
+}
+
+.renew-step {
+  margin: 0;
+  color: #243d32;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.choice-card {
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid #e2e7e1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: none;
+  color: #243d32;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+
+  &:hover:not(.selected) {
+    border-color: #b9cbbf;
+  }
+
+  &.selected {
+    border-color: #23513f;
+    background: #f1f7f2;
+    box-shadow: 0 0 0 1px #23513f;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #d8b97f;
+    outline-offset: 2px;
+  }
+}
+
+.choice-price {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.choice-hint {
+  display: block;
+  color: #7c8982;
+  font-size: 13px;
+}
+
+.choice-current {
+  margin-top: 6px;
+  color: #23513f;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.method-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    margin-top: 2px;
+  }
+
+  strong {
+    display: block;
+  }
+}
+
+.cycle-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  input {
+    width: 96px;
+    text-align: center;
+  }
+}
+
+.stepper-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #dfe5df;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: none;
+  color: #344a3f;
+  font-size: 18px;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+}
+
+.renew-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: #475e51;
+  font-size: 14px;
+
+  strong {
+    color: #243d32;
+  }
+}
+
+.renew-pending {
+  display: grid;
+  gap: 8px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.renew-pending-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.renew-reason {
+  display: block;
+  margin-top: 4px;
+  color: #9a5b4c;
+}
+
 @media (max-width: 900px) {
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);

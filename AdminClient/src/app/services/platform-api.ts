@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import {
   Tenant,
   PlatformPlan,
+  PlatformRenewal,
+  RenewalRequestInfo,
   TenantSubscription,
   PlatformTenantUser,
   PlatformMembershipTier,
@@ -69,6 +71,21 @@ export class PlatformApi {
 
   updatePlan(id: string, value: Omit<PlatformPlan, 'id'>): Promise<PlatformPlan> {
     return firstValueFrom(this.http.put<PlatformPlan>(`/api/platform/plans/${id}`, value, this.options()));
+  }
+
+  /** Shops' renewal requests, pending first; `status` narrows the list. */
+  renewals(status?: RenewalRequestInfo['status']): Promise<PlatformRenewal[]> {
+    const query = status ? `?status=${status}` : '';
+    return firstValueFrom(this.http.get<PlatformRenewal[]>(`/api/platform/renewals${query}`, this.options()));
+  }
+
+  /** Confirms the payment: switches the shop to the requested plan and extends its subscription. */
+  confirmRenewal(id: string): Promise<RenewalRequestInfo> {
+    return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/platform/renewals/${id}/confirm`, {}, this.options()));
+  }
+
+  rejectRenewal(id: string, reason: string | null): Promise<RenewalRequestInfo> {
+    return firstValueFrom(this.http.post<RenewalRequestInfo>(`/api/platform/renewals/${id}/reject`, { reason }, this.options()));
   }
 
   subscription(tenantId: string): Promise<TenantSubscription> {

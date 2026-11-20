@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
 using MassagePlatform.WebApi.Security;
 using Microsoft.AspNetCore.Authorization;
 using MassagePlatform.WebApi.Tenancy;
@@ -11,7 +12,8 @@ namespace MassagePlatform.WebApi.Controllers;
 
 [ApiController, Authorize(Roles = "Owner,Manager")]
 [Route("api/users")]
-public sealed class UsersController(TenantDbContext db, TenantScope tenantScope, TokenService tokens) : ControllerBase
+public sealed class UsersController(TenantDbContext db, TenantScope tenantScope, TokenService tokens,
+    PlanLimits planLimits) : ControllerBase
 {
     /// <summary>Owners manage everyone; Managers manage only Staff accounts (and their own, without a role change).</summary>
     private bool CanManage(TenantUser target) =>
@@ -35,6 +37,7 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่เพิ่มผู้จัดการได้" });
         var email = request.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(x => x.Email == email, ct)) return Conflict(new { error = "อีเมลนี้ถูกใช้แล้ว" });
+        if (await planLimits.UserLimitErrorAsync(ct) is { } limitError) return BadRequest(new { error = limitError });
         var user = new TenantUser
         {
             Email = email,
@@ -112,6 +115,8 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
             return Conflict(new { error = "ปิดใช้งานบัญชีของตัวเองไม่ได้" });
         if (!CanManage(user))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
+        if (request.IsActive && !user.IsActive && await planLimits.UserLimitErrorAsync(ct) is { } limitError)
+            return BadRequest(new { error = limitError });
         if (user.IsActive != request.IsActive)
         {
             user.IsActive = request.IsActive;

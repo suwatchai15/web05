@@ -140,7 +140,8 @@ public sealed class PlatformController(
     public async Task<ActionResult<IReadOnlyList<PlatformPlanResponse>>> ListPlans(CancellationToken cancellationToken)
     {
         var plans = await platformDb.Plans.AsNoTracking().OrderBy(x => x.Name)
-            .Select(x => new PlatformPlanResponse(x.Id, x.Code, x.Name, x.Description, x.MonthlyPrice, x.IsActive))
+            .Select(x => new PlatformPlanResponse(x.Id, x.Code, x.Name, x.Description, x.Price, x.BillingCycleMonths,
+                x.MaxBranches, x.MaxUsers, x.MaxBillsPerDay, x.IsActive))
             .ToListAsync(cancellationToken);
         return Ok(plans);
     }
@@ -160,7 +161,11 @@ public sealed class PlatformController(
             Code = code,
             Name = request.Name.Trim(),
             Description = request.Description?.Trim(),
-            MonthlyPrice = request.MonthlyPrice,
+            Price = request.Price,
+            BillingCycleMonths = request.BillingCycleMonths,
+            MaxBranches = request.MaxBranches,
+            MaxUsers = request.MaxUsers,
+            MaxBillsPerDay = request.MaxBillsPerDay,
             IsActive = request.IsActive
         };
         platformDb.Plans.Add(plan);
@@ -185,7 +190,11 @@ public sealed class PlatformController(
         plan.Code = code;
         plan.Name = request.Name.Trim();
         plan.Description = request.Description?.Trim();
-        plan.MonthlyPrice = request.MonthlyPrice;
+        plan.Price = request.Price;
+        plan.BillingCycleMonths = request.BillingCycleMonths;
+        plan.MaxBranches = request.MaxBranches;
+        plan.MaxUsers = request.MaxUsers;
+        plan.MaxBillsPerDay = request.MaxBillsPerDay;
         plan.IsActive = request.IsActive;
         await platformDb.SaveChangesAsync(cancellationToken);
         return Ok(ToResponse(plan));
@@ -199,7 +208,7 @@ public sealed class PlatformController(
             .Where(x => x.TenantId == tenantId)
             .Join(platformDb.Plans.AsNoTracking(), x => x.PlanId, p => p.Id,
                 (x, plan) => new TenantSubscriptionResponse(x.TenantId, plan.Id, plan.Code, plan.Name,
-                    plan.MonthlyPrice, x.StartsAt, x.EndsAt, x.Status))
+                    plan.Price, x.StartsAt, x.EndsAt, x.Status))
             .SingleOrDefaultAsync(cancellationToken);
         return subscription is null ? NotFound() : Ok(subscription);
     }
@@ -232,7 +241,7 @@ public sealed class PlatformController(
         subscription.Status = request.Status;
         await platformDb.SaveChangesAsync(cancellationToken);
         return Ok(new TenantSubscriptionResponse(tenantId, plan.Id, plan.Code, plan.Name,
-            plan.MonthlyPrice, subscription.StartsAt, subscription.EndsAt, subscription.Status));
+            plan.Price, subscription.StartsAt, subscription.EndsAt, subscription.Status));
     }
 
     [HttpGet("tenants/{tenantId:guid}/users")]
@@ -475,7 +484,8 @@ public sealed class PlatformController(
         code.All(character => character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
 
     private static PlatformPlanResponse ToResponse(PlatformPlan plan) =>
-        new(plan.Id, plan.Code, plan.Name, plan.Description, plan.MonthlyPrice, plan.IsActive);
+        new(plan.Id, plan.Code, plan.Name, plan.Description, plan.Price, plan.BillingCycleMonths,
+            plan.MaxBranches, plan.MaxUsers, plan.MaxBillsPerDay, plan.IsActive);
 }
 
 public sealed class PlatformCredential { }
@@ -492,13 +502,20 @@ public sealed record UpdateTenantRequest([Required, StringLength(160, MinimumLen
 public sealed record TokenResponse(string AccessToken);
 public sealed record PlatformPlanRequest([Required, StringLength(32, MinimumLength = 1)] string Code,
     [Required, StringLength(120, MinimumLength = 1)] string Name, [StringLength(1000)] string? Description,
-    [Range(typeof(decimal), "0", "99999999.99")] decimal MonthlyPrice, bool IsActive = true);
+    [Range(typeof(decimal), "0", "99999999.99")] decimal Price,
+    [Range(1, 36)] int BillingCycleMonths = 1,
+    [Range(1, 100000)] int? MaxBranches = null,
+    [Range(1, 100000)] int? MaxUsers = null,
+    [Range(1, 1000000)] int? MaxBillsPerDay = null,
+    bool IsActive = true);
+/// <param name="Price">Price of one billing cycle of <paramref name="BillingCycleMonths"/> months.</param>
+/// <param name="MaxBranches">Null = unlimited, as for the other limits.</param>
 public sealed record PlatformPlanResponse(Guid Id, string Code, string Name, string? Description,
-    decimal MonthlyPrice, bool IsActive);
+    decimal Price, int BillingCycleMonths, int? MaxBranches, int? MaxUsers, int? MaxBillsPerDay, bool IsActive);
 public sealed record AssignSubscriptionRequest(Guid PlanId, DateTimeOffset StartsAt, DateTimeOffset? EndsAt,
     [Required] string Status = "Active");
 public sealed record TenantSubscriptionResponse(Guid TenantId, Guid PlanId, string PlanCode, string PlanName,
-    decimal MonthlyPrice, DateTimeOffset StartsAt, DateTimeOffset? EndsAt, string Status);
+    decimal Price, DateTimeOffset StartsAt, DateTimeOffset? EndsAt, string Status);
 public sealed record SetTenantUserActiveRequest(bool IsActive);
 /// <summary>BranchId is set for staff options so the admin form can offer only the chosen branch's staff.</summary>
 public sealed record CommissionOption(Guid Id, string Name, Guid? BranchId = null);

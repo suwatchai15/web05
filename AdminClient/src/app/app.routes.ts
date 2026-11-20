@@ -10,7 +10,8 @@ export type AdminView =
   | 'servicePricing'
   | 'packages'
   | 'memberships'
-  | 'commissionRules';
+  | 'commissionRules'
+  | 'renewals';
 
 /** URL path of each admin view. */
 export const viewPaths: Record<AdminView, string> = {
@@ -23,6 +24,7 @@ export const viewPaths: Record<AdminView, string> = {
   packages: 'packages',
   memberships: 'memberships',
   commissionRules: 'commission-rules',
+  renewals: 'renewals',
 };
 
 export function viewFromUrl(url: string): AdminView | null {
@@ -65,6 +67,10 @@ export const routes: Routes = [
       {
         path: viewPaths.memberships,
         loadComponent: () => import('./page/memberships/memberships.page').then((m) => m.MembershipsPage),
+      },
+      {
+        path: viewPaths.renewals,
+        loadComponent: () => import('./page/renewals/renewals.page').then((m) => m.RenewalsPage),
       },
       {
         path: viewPaths.commissionRules,

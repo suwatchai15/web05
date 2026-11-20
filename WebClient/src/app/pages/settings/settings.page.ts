@@ -10,13 +10,18 @@ import {
   CommissionRuleRequest,
   MembershipTier,
   MembershipTierRequest,
+  RenewalPaymentMethod,
+  RenewalRequestInfo,
+  RenewalStatus,
+  SubscriptionOverview,
+  SubscriptionPlan,
   TenantTaxSettings,
 } from '../../core/models';
-import { shopUrl } from '../../core/shop-host';
+import { daysLeft, renewalEnd } from '../../core/renewal-dates';
 import { subscriptionEndLabel, WorkspaceStore } from '../../core/workspace.store';
 import { DATA_TABLE, TableView } from '../../shared/data-table';
 
-export type SettingsTab = 'vat' | 'seller' | 'membership' | 'commission' | 'subscription';
+export type SettingsTab = 'vat' | 'seller' | 'membership' | 'commission' | 'plan' | 'renew';
 
 interface NavItem {
   id: string;
@@ -39,10 +44,26 @@ const NAV: NavItem[] = [
   },
   { id: 'membership', label: 'สมาชิกและแต้ม', icon: 'sparkles' },
   { id: 'commission', label: 'ค่าคอมมิชชัน', icon: 'users' },
-  { id: 'subscription', label: 'แพ็กเกจและการใช้งาน', icon: 'calendar-days' },
+  {
+    id: 'package',
+    label: 'แพ็กเกจ',
+    icon: 'calendar-days',
+    children: [
+      { id: 'plan', label: 'แพ็กเกจปัจจุบัน' },
+      { id: 'renew', label: 'จ่ายเพื่อต่ออายุ' },
+    ],
+  },
 ];
 
-const TABS: readonly SettingsTab[] = ['vat', 'seller', 'membership', 'commission', 'subscription'];
+const TABS: readonly SettingsTab[] = ['vat', 'seller', 'membership', 'commission', 'plan', 'renew'];
+/** Warn on the plan tab when this few days are left. */
+const EXPIRY_WARNING_DAYS = 30;
+const MAX_RENEWAL_CYCLES = 24;
+
+const PAYMENT_METHODS: { id: RenewalPaymentMethod; label: string; hint: string }[] = [
+  { id: 'QrPromptPay', label: 'QR พร้อมเพย์', hint: 'สแกนจ่ายแล้วกรอกเลขอ้างอิงจากสลิป' },
+  { id: 'BankTransfer', label: 'โอนผ่านธนาคาร', hint: 'โอนแล้วกรอกเลขอ้างอิงการโอน' },
+];
 
 const emptyTierForm = (): MembershipTierRequest => ({ name: '', pointsPer100Baht: 1, bahtPerPoint: 1, isActive: true });
 const emptyRuleForm = (): CommissionRuleRequest => ({
@@ -107,15 +128,19 @@ export class SettingsPage implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    const tab = this.route.snapshot.queryParamMap.get('tab') as SettingsTab | null;
+    const requested = this.route.snapshot.queryParamMap.get('tab');
+    // Links from before the plan tab was split in two still land on it.
+    const tab = (requested === 'subscription' ? 'plan' : requested) as SettingsTab | null;
     if (tab && TABS.includes(tab)) this.active = tab;
     this.openGroupOf(this.active);
     void this.store.run(async () => {
-      [this.settings, this.tiers, this.rules] = await Promise.all([
+      [this.settings, this.tiers, this.rules, this.subscription] = await Promise.all([
         this.api.taxSettings(),
         this.api.membershipTiers(),
         this.api.commissionRules(),
+        this.api.subscription(),
       ]);
+      this.resetRenewalForm();
     });
   }
 
@@ -262,14 +287,130 @@ export class SettingsPage implements OnInit {
     return !form || form.value < 0 || (form.calculationType === 'Percent' && form.value > 100);
   }
 
-  // ── Plan ───────────────────────────────────────────────────────────────────
+  // ── Plan and renewal ───────────────────────────────────────────────────────
 
-  protected get subscriptionEnd(): string {
-    return this.store.subscriptionEndsAt ? subscriptionEndLabel(new Date(this.store.subscriptionEndsAt)) : '';
+  protected subscription: SubscriptionOverview | null = null;
+  protected readonly paymentMethods = PAYMENT_METHODS;
+  protected readonly maxCycles = MAX_RENEWAL_CYCLES;
+  protected renewPlanId = '';
+  protected renewCycles = 1;
+  protected renewMethod: RenewalPaymentMethod = 'QrPromptPay';
+  protected renewReference = '';
+  protected readonly renewalView = new TableView<RenewalRequestInfo>({
+    createdAt: (renewal) => renewal.createdAt,
+    plan: (renewal) => renewal.planName,
+    amount: (renewal) => renewal.amount,
+    status: (renewal) => renewal.status,
+  });
+
+  protected get endsAt(): Date | null {
+    return this.subscription?.endsAt ? new Date(this.subscription.endsAt) : null;
   }
 
-  protected get shopAddress(): string {
+  protected get subscriptionEnd(): string {
+    return this.endsAt ? subscriptionEndLabel(this.endsAt) : '';
+  }
+
+  protected get daysRemaining(): number | null {
+    return this.endsAt ? daysLeft(this.endsAt) : null;
+  }
+
+  protected get expiringSoon(): boolean {
+    const days = this.daysRemaining;
+    return days !== null && days <= EXPIRY_WARNING_DAYS;
+  }
+
+  protected get pendingRenewal(): RenewalRequestInfo | null {
+    return this.subscription?.renewals.find((renewal) => renewal.status === 'Pending') ?? null;
+  }
+
+  protected get renewPlan(): SubscriptionPlan | null {
+    return this.subscription?.plans.find((plan) => plan.id === this.renewPlanId) ?? null;
+  }
+
+  /** True when this renewal also moves the shop to another plan (or off the trial). */
+  protected get renewChangesPlan(): boolean {
+    const plan = this.renewPlan;
+    return !!plan && !plan.isCurrent;
+  }
+
+  protected get renewMonths(): number {
+    return (this.renewPlan?.billingCycleMonths ?? 0) * this.renewCycles;
+  }
+
+  protected get renewTotal(): number {
+    return (this.renewPlan?.price ?? 0) * this.renewCycles;
+  }
+
+  /** Estimated end if the admin confirmed now; the API computes the real one at confirmation. */
+  protected get renewNewEnd(): string {
+    return this.renewPlan ? subscriptionEndLabel(renewalEnd(this.endsAt, this.renewMonths)) : '';
+  }
+
+  protected setCycles(value: number | string): void {
+    const cycles = Math.trunc(Number(value));
+    this.renewCycles = Number.isFinite(cycles) ? Math.min(Math.max(cycles, 1), MAX_RENEWAL_CYCLES) : 1;
+  }
+
+  protected async requestRenewal(): Promise<void> {
+    const plan = this.renewPlan;
+    if (!plan) return;
+    await this.store.run(async () => {
+      await this.api.requestRenewal({
+        planId: plan.id,
+        cycles: this.renewCycles,
+        paymentMethod: this.renewMethod,
+        paymentReference: this.renewReference.trim() || null,
+      });
+      this.subscription = await this.api.subscription();
+      this.resetRenewalForm();
+    });
+  }
+
+  protected async cancelRenewal(renewal: RenewalRequestInfo): Promise<void> {
+    await this.store.run(async () => {
+      await this.api.cancelRenewal(renewal.id);
+      this.subscription = await this.api.subscription();
+    });
+  }
+
+  /** Pre-selects the current plan, or the first one offered when the shop is on the trial. */
+  private resetRenewalForm(): void {
+    const plans = this.subscription?.plans ?? [];
+    this.renewPlanId = (plans.find((plan) => plan.isCurrent) ?? plans[0])?.id ?? '';
+    this.renewCycles = 1;
+    this.renewMethod = 'QrPromptPay';
+    this.renewReference = '';
+  }
+
+  protected limitLabel(limit: number | null): string {
+    return limit === null ? 'ไม่จำกัด' : limit.toLocaleString('th-TH');
+  }
+
+  protected cycleLabel(months: number): string {
+    return months >= 12 && months % 12 === 0 ? `${months / 12} ปี` : `${months} เดือน`;
+  }
+
+  protected methodLabel(method: RenewalPaymentMethod): string {
+    return PAYMENT_METHODS.find((item) => item.id === method)?.label ?? method;
+  }
+
+  protected renewalStatusLabel(status: RenewalStatus): string {
+    return status === 'Pending' ? 'รอผู้ดูแลยืนยัน' : status === 'Confirmed' ? 'ยืนยันแล้ว' : 'ถูกปฏิเสธ';
+  }
+
+  protected dateLabel(value: string | null): string {
+    return value
+      ? new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(new Date(value))
+      : '';
+  }
+
+  protected endLabel(value: string | null): string {
+    return value ? subscriptionEndLabel(new Date(value)) : '';
+  }
+
+  protected get shopHost(): string {
     const site = this.store.site;
-    return site?.tenantSlug ? shopUrl(site.baseDomain, site.tenantSlug) : '';
+    return site?.tenantSlug ? `${site.tenantSlug}.${site.baseDomain}` : '';
   }
 }

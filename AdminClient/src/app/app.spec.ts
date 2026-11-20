@@ -142,7 +142,7 @@ describe('App', () => {
       .click();
     await settle(fixture);
     expect(root.querySelector('.welcome h1')?.textContent).toContain('Packages');
-    expect(root.textContent).toContain('ราคา subscription รายเดือน');
+    expect(root.textContent).toContain('ราคาต่อรอบบิลและเพดาน');
     expect(root.textContent).toContain('กำหนดแพ็กเกจให้ร้าน');
 
     Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
@@ -168,7 +168,7 @@ describe('App', () => {
       useValue: {
         hasSession: true,
         tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Starter' }],
-        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', monthlyPrice: 990, isActive: true }],
+        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true }],
         subscription: async () => ({ planId: 'p1', startsAt: '2026-11-19T17:00:00Z', endsAt: null, status: 'Active' }),
         createPlan,
       },

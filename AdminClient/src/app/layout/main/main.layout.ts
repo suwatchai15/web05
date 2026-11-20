@@ -6,7 +6,7 @@ import { AdminStore } from '../../services/admin-store';
 import { AdminView, viewFromUrl, viewPaths } from '../../app.routes';
 
 const usersAccessViews: AdminView[] = ['users', 'roles', 'permissions'];
-const pricingViews: AdminView[] = ['servicePricing', 'packages', 'memberships', 'commissionRules'];
+const pricingViews: AdminView[] = ['servicePricing', 'packages', 'renewals', 'memberships', 'commissionRules'];
 
 /** Signed-in layout: sidebar, topbar and error banner around the routed page. */
 @Component({

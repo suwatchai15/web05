@@ -52,7 +52,7 @@ describe('PlatformApi', () => {
       code: 'GROWTH',
       name: 'Growth',
       description: 'For growing shops',
-      monthlyPrice: 999,
+      price: 999, billingCycleMonths: 1, maxBranches: 3, maxUsers: 10, maxBillsPerDay: null,
       isActive: true,
     });
     const planRequest = http.expectOne('/api/platform/plans');
@@ -63,7 +63,7 @@ describe('PlatformApi', () => {
       code: 'GROWTH',
       name: 'Growth',
       description: 'For growing shops',
-      monthlyPrice: 999,
+      price: 999, billingCycleMonths: 1, maxBranches: 3, maxUsers: 10, maxBillsPerDay: null,
       isActive: true,
     });
     await createPlan;
@@ -83,7 +83,7 @@ describe('PlatformApi', () => {
       planId: 'plan-id',
       planCode: 'GROWTH',
       planName: 'Growth',
-      monthlyPrice: 999,
+      price: 999, billingCycleMonths: 1, maxBranches: 3, maxUsers: 10, maxBillsPerDay: null,
       startsAt: '2026-11-13T00:00:00Z',
       endsAt: null,
       status: 'Active',

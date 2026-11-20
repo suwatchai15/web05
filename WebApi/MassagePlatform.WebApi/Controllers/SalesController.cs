@@ -11,7 +11,7 @@ namespace MassagePlatform.WebApi.Controllers;
 
 [ApiController, Authorize(Roles = "Owner,Manager,Staff")]
 [Route("api/sales")]
-public sealed class SalesController(TenantDbContext db) : ControllerBase
+public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) : ControllerBase
 {
     private static readonly HashSet<string> PaymentMethods = ["Cash", "BankTransfer", "Card"];
     /// <summary>Serializes sale numbering, payment/void and appointment status changes.</summary>
@@ -61,6 +61,7 @@ public sealed class SalesController(TenantDbContext db) : ControllerBase
             .SingleOrDefaultAsync(ct);
         if (branch is null)
             return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
+        if (await planLimits.BillLimitErrorAsync(ct) is { } limitError) return BadRequest(new { error = limitError });
         var buyerName = "ลูกค้าทั่วไป";
         if (request.CustomerId.HasValue)
         {

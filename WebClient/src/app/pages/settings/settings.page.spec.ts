@@ -15,6 +15,16 @@ describe('SettingsPage', () => {
     calculationType: 'Percent' as const, value: 10, priority: 0, isActive: true,
   };
 
+  const standard = {
+    id: 'standard', code: 'STANDARD', name: 'มาตรฐาน', description: null, price: 990, billingCycleMonths: 1,
+    maxBranches: 3, maxUsers: 15, maxBillsPerDay: 500, isCurrent: true,
+  };
+  const pro = { ...standard, id: 'pro', code: 'PRO', name: 'โปร', price: 9900, billingCycleMonths: 12, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isCurrent: false };
+  const subscription = {
+    plan: standard, isTrial: false, startsAt: '2026-01-01T00:00:00Z', endsAt: '2026-12-14T17:00:00Z', status: 'Active',
+    usage: { branches: 1, users: 2, billsToday: 4 }, plans: [standard, pro], renewals: [] as unknown[],
+  };
+
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let navigate: ReturnType<typeof vi.fn>;
   let run: ReturnType<typeof vi.fn>;
@@ -33,6 +43,9 @@ describe('SettingsPage', () => {
       createCommissionRule: vi.fn(),
       updateCommissionRule: vi.fn(),
       deleteCommissionRule: vi.fn().mockResolvedValue(undefined),
+      subscription: vi.fn().mockResolvedValue(subscription),
+      requestRenewal: vi.fn().mockResolvedValue({ id: 'renewal' }),
+      cancelRenewal: vi.fn().mockResolvedValue(undefined),
     };
     navigate = vi.fn().mockResolvedValue(true);
     const store = {
@@ -137,5 +150,47 @@ describe('SettingsPage', () => {
     expect(page.ruleValueInvalid).toBe(true);
     page.ruleForm.calculationType = 'Fixed';
     expect(page.ruleValueInvalid).toBe(false);
+  });
+
+  it('opens the current plan for links to the old plan tab', () => {
+    expect((create('subscription').componentInstance as any).active).toBe('plan');
+  });
+
+  it('shows the current plan with its limits and usage', async () => {
+    const fixture = create('plan');
+    await loaded();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('มาตรฐาน');
+    expect(text).toContain('ใช้อยู่ 1');
+    expect(text).toContain('บิล/วัน ไม่จำกัด');
+  });
+
+  it('sends a renewal for the chosen plan and cycles, then reloads the plan', async () => {
+    const fixture = create('renew');
+    await loaded();
+    const page = fixture.componentInstance as any;
+    expect(page.renewPlanId).toBe('standard');
+
+    page.renewPlanId = 'pro';
+    page.setCycles(2);
+    page.renewMethod = 'BankTransfer';
+    page.renewReference = '  TX-1 ';
+    expect(page.renewChangesPlan).toBe(true);
+    expect(page.renewTotal).toBe(19800);
+    expect(page.renewMonths).toBe(24);
+
+    await page.requestRenewal();
+    expect(api['requestRenewal']).toHaveBeenCalledWith({ planId: 'pro', cycles: 2, paymentMethod: 'BankTransfer', paymentReference: 'TX-1' });
+    expect(api['subscription']).toHaveBeenCalledTimes(2);
+    expect(page.renewPlanId).toBe('standard');
+  });
+
+  it('keeps the number of cycles between 1 and 24', () => {
+    const page = create('renew').componentInstance as any;
+    page.setCycles(0);
+    expect(page.renewCycles).toBe(1);
+    page.setCycles(99);
+    expect(page.renewCycles).toBe(24);
   });
 });

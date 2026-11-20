@@ -99,6 +99,14 @@
             <button
               type="button"
               class="nav-child"
+              [class.active]="activeView === 'renewals'"
+              (click)="selectView('renewals')"
+            >
+              Renewals
+            </button>
+            <button
+              type="button"
+              class="nav-child"
               [class.active]="activeView === 'memberships'"
               (click)="selectView('memberships')"
             >

@@ -15,6 +15,9 @@ import {
   FinancialDocumentType,
   MassageService,
   CommissionRule,
+  CreateRenewalRequest,
+  RenewalRequestInfo,
+  SubscriptionOverview,
   CommissionRuleRequest,
   MembershipTier,
   MembershipTierRequest,
@@ -115,6 +118,19 @@ export class MassageApi {
 
   updateMembershipTier(id: string, value: MembershipTierRequest): Promise<MembershipTier> {
     return firstValueFrom(this.http.put<MembershipTier>(`/api/memberships/tiers/${id}`, value, this.options()));
+  }
+
+  subscription(): Promise<SubscriptionOverview> {
+    return firstValueFrom(this.http.get<SubscriptionOverview>('/api/subscription', this.options()));
+  }
+
+  /** Asks the platform admin to renew; the plan is extended only once they confirm the payment. */
+  requestRenewal(value: CreateRenewalRequest): Promise<RenewalRequestInfo> {
+    return firstValueFrom(this.http.post<RenewalRequestInfo>('/api/subscription/renewals', value, this.options()));
+  }
+
+  cancelRenewal(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/subscription/renewals/${id}`, this.options()));
   }
 
   commissionRules(): Promise<CommissionRule[]> {
