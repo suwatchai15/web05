@@ -1,0 +1,63 @@
+<section class="panel tenant-panel">
+  <div class="panel-heading">
+    <div><p class="form-kicker">TENANT SUBSCRIPTION</p><h2>แพ็กเกจของร้าน</h2><p>กำหนดหรือเปลี่ยนแผนแบบ manual; ระบบยังไม่เรียกเก็บเงิน</p></div>
+    @if (subscriptionLoadedFor === subscriptionTenantId) {
+      <button type="button" class="primary-button" (click)="openModal()">
+        {{ current ? 'เปลี่ยนแพ็กเกจ' : 'กำหนดแพ็กเกจ' }}
+      </button>
+    }
+  </div>
+  @if (current; as subscription) {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>แพ็กเกจ</th><th class="num">ราคา/เดือน</th><th>เริ่ม</th><th>ใช้ได้ถึง</th><th>สถานะ</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="cell-title">{{ subscription.planName }}</span><span class="cell-sub">{{ subscription.planCode }}</span></td>
+            <td class="num">฿{{ subscription.price | number: '1.2-2' }}</td>
+            <td>{{ startDate(subscription) }}</td>
+            <td [class.cell-muted]="!subscription.endsAt">{{ endDate(subscription) }}</td>
+            <td>
+              <span class="status" [class.confirmed]="subscription.status === 'Active'" [class.suspended]="subscription.status !== 'Active'"
+                ><i></i>{{ subscription.status === 'Active' ? 'ใช้งาน' : 'ยกเลิกแล้ว' }}</span
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  } @else if (subscriptionLoadedFor === subscriptionTenantId) {
+    <div class="empty-state">
+      <span class="empty-icon">฿</span><strong>ร้านนี้ยังไม่มีแพ็กเกจ</strong>
+      <p>ร้านที่ไม่มีแพ็กเกจจะไม่ถูกจำกัดการใช้งาน กำหนดแพ็กเกจเพื่อควบคุมสิทธิ์</p>
+    </div>
+  }
+</section>
+
+@if (modalOpen) {
+  <app-modal kicker="TENANT SUBSCRIPTION" [title]="current ? 'เปลี่ยนแพ็กเกจ' : 'กำหนดแพ็กเกจ'" description="กำหนดหรือเปลี่ยนแผนแบบ manual; ระบบยังไม่เรียกเก็บเงิน" (closed)="closeModal()">
+    <form class="form-stack" (ngSubmit)="saveSubscription()">
+      <label>แพ็กเกจ
+        <ng-select name="subscriptionPlan" appendTo="body" [(ngModel)]="subscriptionForm.planId" required placeholder="เลือกแพ็กเกจ" [clearable]="false">
+          @for (plan of store.activePlans; track plan.id) {
+            <ng-option [value]="plan.id">{{ plan.name }} · {{ plan.price | number: '1.2-2' }} ฿/{{ cycleLabel(plan.billingCycleMonths) }}</ng-option>
+          }
+        </ng-select>
+        @if (!store.activePlans.length) { <small>ยังไม่มีแพ็กเกจที่เปิดใช้งาน สร้างได้ที่เมนู Packages</small> }
+      </label>
+      <label>เริ่มวันที่<input name="subscriptionStart" type="date" [(ngModel)]="subscriptionForm.startsAt" required /></label>
+      <label>สิ้นสุดวันที่ (ไม่บังคับ)<input name="subscriptionEnd" type="date" [(ngModel)]="subscriptionForm.endsAt" /></label>
+      <label>สถานะ
+        <ng-select name="subscriptionStatus" appendTo="body" [(ngModel)]="subscriptionForm.status" [clearable]="false" [searchable]="false">
+          <ng-option value="Active">Active</ng-option><ng-option value="Cancelled">Cancelled</ng-option>
+        </ng-select>
+      </label>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" (click)="closeModal()">ยกเลิก</button>
+        <button class="primary-button" type="submit" [disabled]="store.busy || subscriptionLoadedFor !== subscriptionTenantId || !subscriptionForm.planId">บันทึก</button>
+      </div>
+    </form>
+  </app-modal>
+}

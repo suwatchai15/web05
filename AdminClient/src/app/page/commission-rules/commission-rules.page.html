@@ -1,57 +1,43 @@
-<section class="welcome">
-  <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p><h1>Commission Rules</h1>
-    <p class="subtitle">กำหนดคอมมิชชันต่อรายการขาย; กฎที่เจาะจงกว่าชนะ และ Priority ใช้ตัดสินกรณีระดับเท่ากัน</p></div>
-</section>
 <section class="panel tenant-panel">
-  <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>กฎคอมมิชชันแยกตามร้าน</p></div></div>
-  <label>ร้านสมาชิก
-    <ng-select name="commissionTenant" [disabled]="store.busy" [(ngModel)]="selectedCommissionTenantId" (ngModelChange)="selectCommissionTenant()" placeholder="เลือกร้าน" [clearable]="true">
-      @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
-    </ng-select>
-  </label>
-</section>
-@if (selectedCommissionTenantId) {
-  <section class="panel tenant-panel">
-    <div class="panel-heading">
-      <div><h2>กฎคอมมิชชัน</h2><p>เปอร์เซ็นต์คิดจากยอดสุทธิที่จัดสรรตามรายการ; จำนวนคงที่คิดต่อหน่วย</p></div>
-      <div class="panel-heading-actions">
-        <span class="tenant-count">{{ commissionRules.length }}</span>
-        <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มกฎ</button>
-      </div>
+  <div class="panel-heading">
+    <div><h2>กฎคอมมิชชัน</h2><p>เปอร์เซ็นต์คิดจากยอดสุทธิที่จัดสรรตามรายการ; จำนวนคงที่คิดต่อหน่วย</p></div>
+    <div class="panel-heading-actions">
+      <span class="tenant-count">{{ commissionRules.length }}</span>
+      <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มกฎ</button>
     </div>
-    @if (!commissionRules.length) {
-      <div class="empty-state"><strong>ยังไม่มีกฎคอมมิชชัน</strong><p>สร้างกฎเพื่อเริ่มคำนวณยอดคอมมิชชันใน POS</p></div>
-    } @else {
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
+  </div>
+  @if (!commissionRules.length) {
+    <div class="empty-state"><strong>ยังไม่มีกฎคอมมิชชัน</strong><p>สร้างกฎเพื่อเริ่มคำนวณยอดคอมมิชชันใน POS</p></div>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>กฎ</th><th class="num">ค่า</th><th>สาขา</th><th>บริการ</th><th>พนักงาน</th><th class="num">Priority</th><th>สถานะ</th>
+            <th class="actions"><span class="sr-only">จัดการ</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (rule of commissionRules; track rule.id) {
             <tr>
-              <th>กฎ</th><th class="num">ค่า</th><th>สาขา</th><th>บริการ</th><th>พนักงาน</th><th class="num">Priority</th><th>สถานะ</th>
-              <th class="actions"><span class="sr-only">จัดการ</span></th>
+              <td><span class="cell-title">{{ rule.name }}</span></td>
+              <td class="num">{{ rule.calculationType === 'Percent' ? rule.value + '%' : '฿' + rule.value }}</td>
+              <td [class.cell-muted]="!rule.branchId">{{ optionName(commissionOptions.branches, rule.branchId) }}</td>
+              <td [class.cell-muted]="!rule.serviceId">{{ optionName(commissionOptions.services, rule.serviceId) }}</td>
+              <td [class.cell-muted]="!rule.staffId">{{ optionName(commissionOptions.staff, rule.staffId) }}</td>
+              <td class="num">{{ rule.priority }}</td>
+              <td><span class="status" [class.confirmed]="rule.isActive" [class.suspended]="!rule.isActive"><i></i>{{ rule.isActive ? 'เปิด' : 'ปิด' }}</span></td>
+              <td class="actions">
+                <button class="table-button" type="button" (click)="editCommissionRule(rule)">แก้ไข</button>
+                <button class="table-button danger" type="button" (click)="deleteCommissionRule(rule)" [disabled]="store.busy">ลบ</button>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            @for (rule of commissionRules; track rule.id) {
-              <tr>
-                <td><span class="cell-title">{{ rule.name }}</span></td>
-                <td class="num">{{ rule.calculationType === 'Percent' ? rule.value + '%' : '฿' + rule.value }}</td>
-                <td [class.cell-muted]="!rule.branchId">{{ optionName(commissionOptions.branches, rule.branchId) }}</td>
-                <td [class.cell-muted]="!rule.serviceId">{{ optionName(commissionOptions.services, rule.serviceId) }}</td>
-                <td [class.cell-muted]="!rule.staffId">{{ optionName(commissionOptions.staff, rule.staffId) }}</td>
-                <td class="num">{{ rule.priority }}</td>
-                <td><span class="status" [class.confirmed]="rule.isActive" [class.suspended]="!rule.isActive"><i></i>{{ rule.isActive ? 'เปิด' : 'ปิด' }}</span></td>
-                <td class="actions">
-                  <button class="table-button" type="button" (click)="editCommissionRule(rule)">แก้ไข</button>
-                  <button class="table-button danger" type="button" (click)="deleteCommissionRule(rule)" [disabled]="store.busy">ลบ</button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    }
-  </section>
-}
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
 
 @if (modalOpen) {
   <app-modal

@@ -21,6 +21,8 @@ export class AdminStore {
   errorMessage = '';
   tenants: Tenant[] = [];
   plans: PlatformPlan[] = [];
+  /** True once tenants and plans have arrived, so pages can tell "not loaded yet" from "not found". */
+  catalogLoaded = false;
 
   get busy(): boolean {
     return this.pending > 0;
@@ -70,6 +72,7 @@ export class AdminStore {
       ([tenants, plans]) => {
         this.tenants = tenants;
         this.plans = plans;
+        this.catalogLoaded = true;
       },
       (error: unknown) => {
         this.catalog = null;
@@ -87,10 +90,21 @@ export class AdminStore {
     this.plans = await this.api.plans();
   }
 
+  /** Suspends or re-enables a shop after the admin confirms; a suspended shop can't sign in or be managed. */
+  async toggleTenantActive(tenant: Tenant): Promise<void> {
+    const action = tenant.isActive ? 'ระงับ' : 'เปิดใช้งาน';
+    if (!confirm(`${action}ร้าน “${tenant.name}”?`)) return;
+    await this.run(async () => {
+      await this.api.setTenantActive(tenant.id, !tenant.isActive);
+      await this.reloadTenants();
+    });
+  }
+
   logout(): void {
     this.api.logout();
     this.isAuthenticated = false;
     this.catalog = null;
+    this.catalogLoaded = false;
     this.tenants = [];
     this.plans = [];
     this.errorMessage = '';

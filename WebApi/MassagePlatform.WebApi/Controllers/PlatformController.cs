@@ -200,6 +200,26 @@ public sealed class PlatformController(
         return Ok(ToResponse(plan));
     }
 
+    /// <summary>
+    /// Deletes a plan nobody references. A plan any shop's subscription points at (even a cancelled
+    /// one) is kept so that history stays readable; deactivating it hides it from new assignments.
+    /// </summary>
+    [HttpDelete("plans/{id:guid}")]
+    [Authorize(Roles = "PlatformAdmin")]
+    public async Task<IActionResult> DeletePlan(Guid id, CancellationToken cancellationToken)
+    {
+        if (id == PlatformDbContext.TrialPlanId)
+            return Conflict(new { error = "ลบแพ็กเกจทดลองใช้ของระบบไม่ได้" });
+        var plan = await platformDb.Plans.FindAsync([id], cancellationToken);
+        if (plan is null) return NotFound(new { error = "ไม่พบแพ็กเกจ" });
+        var shops = await platformDb.Subscriptions.CountAsync(x => x.PlanId == id, cancellationToken);
+        if (shops > 0)
+            return Conflict(new { error = $"มีร้านใช้แพ็กเกจนี้อยู่ {shops} ร้าน ลบไม่ได้ — ปิดใช้งานแพ็กเกจแทน" });
+        platformDb.Plans.Remove(plan);
+        await platformDb.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("tenants/{tenantId:guid}/subscription")]
     [Authorize(Roles = "PlatformAdmin")]
     public async Task<ActionResult<TenantSubscriptionResponse>> GetSubscription(Guid tenantId, CancellationToken cancellationToken)

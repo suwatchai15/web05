@@ -1,9 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router } from '@angular/router';
 import { App } from './app';
-import { routes } from './app.routes';
-import { PackagesPage } from './page/packages/packages.page';
+import { provideAdminRouter } from './route-reuse';
+import { SubscriptionPage } from './page/subscription/subscription.page';
 import { PlatformApi } from './services/platform-api';
 
 /** Nav clicks navigate to lazily loaded pages, so let routing finish before asserting. */
@@ -28,7 +28,7 @@ describe('App', () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
-        provideRouter(routes),
+        ...provideAdminRouter(),
         {
           provide: PlatformApi,
           useValue: {
@@ -113,98 +113,137 @@ describe('App', () => {
     expect(root.querySelector('tbody tr')?.textContent).toContain('สปาร่มเย็น');
   });
 
-  it('should expose account, subscription, membership, and commission management', async () => {
-    const fixture = await open();
-    const root = fixture.nativeElement as HTMLElement;
-    root
-      .querySelector<HTMLFormElement>('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await settle(fixture);
-    expect(TestBed.inject(Router).url).toBe('/dashboard');
-
-    const groups = root.querySelectorAll<HTMLButtonElement>('.nav-group-toggle');
-    expect(groups).toHaveLength(2);
-    expect(groups[0].textContent).toContain('Users & Access');
-    expect(groups[1].textContent).toContain('Pricing & Packages');
-
-    groups[0].click();
-    fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('.nav-child')!.click();
-    await settle(fixture);
-    expect(root.querySelector('.welcome h1')?.textContent).toContain('บัญชีผู้ใช้ร้าน');
-    expect(root.textContent).toContain('เลือกร้าน');
-    expect(root.querySelector('.feature-placeholder')).toBeNull();
-
-    groups[1].click();
-    fixture.detectChanges();
-    Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
-      .find((button) => button.textContent?.includes('Packages'))!
-      .click();
-    await settle(fixture);
-    expect(root.querySelector('.welcome h1')?.textContent).toContain('Packages');
-    expect(root.textContent).toContain('ราคาต่อรอบบิลและเพดาน');
-    expect(root.textContent).toContain('กำหนดแพ็กเกจให้ร้าน');
-
-    Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
-      .find((button) => button.textContent?.includes('Commission Rules'))!
-      .click();
-    await settle(fixture);
-    expect(root.querySelector('.welcome h1')?.textContent).toContain('Commission Rules');
-    expect(root.textContent).toContain('เลือกร้าน');
-    expect(root.textContent).toContain('Priority');
-    expect(root.querySelector('.feature-placeholder')).toBeNull();
-
-    Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-child'))
-      .find((button) => button.textContent?.includes('Memberships'))!
-      .click();
-    await settle(fixture);
-    expect(root.querySelector('.welcome h1')?.textContent).toContain('Customer Memberships');
-    expect(root.textContent).toContain('สะสม/แลกคะแนน');
-  });
-
-  it('lists plans and shops in tables and edits them in modals', async () => {
-    const createPlan = vi.fn().mockResolvedValue(undefined);
+  it('manages users, subscription, memberships and commission inside each organization', async () => {
+    const tenantUsers = vi.fn().mockResolvedValue([
+      { id: 'u1', email: 'owner@baan.test', role: 'Owner', isActive: true, fullName: 'คุณสมชาย', phoneNumber: null },
+    ]);
     TestBed.overrideProvider(PlatformApi, {
       useValue: {
         hasSession: true,
-        tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Starter' }],
+        tenants: async () => [
+          { id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Starter' },
+          { id: 't2', name: 'สปาร่มเย็น', slug: 'spa-romyen', isActive: false },
+        ],
         plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true }],
-        subscription: async () => ({ planId: 'p1', startsAt: '2026-11-19T17:00:00Z', endsAt: null, status: 'Active' }),
-        createPlan,
+        tenantUsers,
+        subscription: async () => ({ planId: 'p1', planCode: 'STARTER', planName: 'Starter', price: 990, startsAt: '2026-11-19T17:00:00Z', endsAt: null, status: 'Active' }),
+        membershipTiers: async () => [{ id: 'm1', name: 'Gold', pointsPer100Baht: 2, bahtPerPoint: 1, isActive: true }],
+        commissionOptions: async () => ({ branches: [], services: [], staff: [] }),
+        commissionRules: async () => [],
       },
     });
+    const fixture = await open('/dashboard');
+    const root = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const go = async (url: string) => { await router.navigateByUrl(url); await settle(fixture); await settle(fixture); };
+
+    // Platform-wide menus only; shop-level work moved into Organizations.
+    expect(Array.from(root.querySelectorAll('.nav-item')).map((item) => item.querySelectorAll('span')[1]?.textContent?.trim()))
+      .toEqual(['Dashboard', 'Organizations', 'Packages', 'Renewals']);
+
+    await go('/organizations');
+    root.querySelector<HTMLAnchorElement>('tbody a.table-button')!.click();
+    await settle(fixture);
+    await settle(fixture);
+    expect(router.url).toBe('/organizations/t1/users');
+    expect(root.querySelector('.welcome h1')?.textContent).toContain('บ้านสบาย');
+    expect(Array.from(root.querySelectorAll('.tabs a')).map((tab) => tab.textContent?.trim()))
+      .toEqual(['ผู้ใช้', 'แพ็กเกจ', 'ระดับสมาชิก', 'คอมมิชชัน']);
+    expect(tenantUsers).toHaveBeenCalledWith('t1');
+    expect(root.querySelector('tbody')?.textContent).toContain('owner@baan.test');
+    expect(root.textContent).toContain('สิทธิ์ตามบทบาท');
+
+    await go('/organizations/t1/subscription');
+    expect(root.querySelector('.tabs a.active')?.textContent).toContain('แพ็กเกจ');
+    expect(root.querySelector('tbody')?.textContent).toContain('Starter');
+
+    await go('/organizations/t1/memberships');
+    expect(root.querySelector('tbody')?.textContent).toContain('Gold');
+
+    await go('/organizations/t1/commission-rules');
+    expect(root.textContent).toContain('ยังไม่มีกฎคอมมิชชัน');
+
+    // A suspended shop's database can't be opened, so its database tabs show a notice instead.
+    tenantUsers.mockClear();
+    await go('/organizations/t2/users');
+    expect(root.textContent).toContain('ร้านนี้ถูกระงับ');
+    expect(tenantUsers).not.toHaveBeenCalled();
+    await go('/organizations/t2/subscription');
+    expect(root.textContent).not.toContain('ร้านนี้ถูกระงับ');
+
+    // Old menu URLs land on the new home of their content.
+    await go('/users');
+    expect(router.url).toBe('/organizations');
+    await go('/service-pricing');
+    expect(router.url).toBe('/packages');
+  });
+
+  it('creates, edits and deletes plans on the Packages page', async () => {
+    let plans = [
+      { id: 'p0', code: 'TRIAL', name: 'Trial', price: 0, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
+      { id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true },
+    ];
+    const createPlan = vi.fn().mockResolvedValue(undefined);
+    const updatePlan = vi.fn().mockResolvedValue(undefined);
+    const deletePlan = vi.fn().mockImplementation(async (id: string) => { plans = plans.filter((plan) => plan.id !== id); });
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: { hasSession: true, tenants: async () => [], plans: async () => plans, createPlan, updatePlan, deletePlan },
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const fixture = await open('/packages');
     await settle(fixture);
     const root = fixture.nativeElement as HTMLElement;
-    const button = (text: string) =>
-      Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.includes(text))!;
-    const picker = (name: string) => root.querySelector(`ng-select[name="${name}"]`);
+    const button = (text: string, scope: ParentNode = root) =>
+      Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.includes(text))!;
+    const submit = async () => {
+      root.querySelector<HTMLFormElement>('app-modal form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await settle(fixture);
+    };
 
     expect(root.querySelector('select')).toBeNull();
-    expect(root.querySelectorAll('.data-table')).toHaveLength(2);
-    expect(root.querySelector('.data-table tbody')?.textContent).toContain('STARTER');
-    expect(root.querySelector('app-modal')).toBeNull();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
+    // The system trial plan has no edit or delete.
+    expect(root.querySelector('tbody tr')?.querySelectorAll('button')).toHaveLength(0);
 
     button('เพิ่มแพ็กเกจ').click();
     await settle(fixture);
     expect(root.querySelector('app-modal h2')?.textContent).toContain('สร้างแพ็กเกจ');
-    expect(picker('planActive')?.querySelector('.ng-value-label')?.textContent).toContain('เปิดใช้งาน');
-    root.querySelector<HTMLFormElement>('app-modal form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await settle(fixture);
+    expect(root.querySelector('ng-select[name="planActive"] .ng-value-label')?.textContent).toContain('เปิดใช้งาน');
+    await submit();
     expect(createPlan).toHaveBeenCalled();
-    // A successful save closes the modal.
     expect(root.querySelector('app-modal')).toBeNull();
 
-    button('กำหนดแพ็กเกจ').click();
+    button('แก้ไข', root.querySelectorAll('tbody tr')[1]).click();
     await settle(fixture);
+    expect(root.querySelector<HTMLInputElement>('app-modal input[name="planCode"]')?.value).toBe('STARTER');
+    await submit();
+    expect(updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ code: 'STARTER', price: 990 }));
+
+    button('ลบ', root.querySelectorAll('tbody tr')[1]).click();
     await settle(fixture);
-    expect(root.querySelector('app-modal h2')?.textContent).toContain('บ้านสบาย');
-    expect(picker('subscriptionPlan')?.querySelector('.ng-value-label')?.textContent).toContain('Starter');
-    expect(picker('subscriptionStatus')?.querySelector('.ng-value-label')?.textContent).toContain('Active');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(deletePlan).toHaveBeenCalledWith('p1');
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
+  });
+
+  it('explains why a plan in use cannot be deleted', async () => {
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [],
+        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: null, maxUsers: null, maxBillsPerDay: null, isActive: true }],
+        deletePlan: async () => {
+          throw new HttpErrorResponse({ status: 409, error: { error: 'มีร้านใช้แพ็กเกจนี้อยู่ 2 ร้าน ลบไม่ได้ — ปิดใช้งานแพ็กเกจแทน' } });
+        },
+      },
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const fixture = await open('/packages');
+    const root = fixture.nativeElement as HTMLElement;
+    Array.from(root.querySelectorAll<HTMLButtonElement>('tbody button')).find((item) => item.textContent?.includes('ลบ'))!.click();
     await settle(fixture);
-    expect(root.querySelector('app-modal')).toBeNull();
+    expect(root.querySelector('.error-banner')?.textContent).toContain('ปิดใช้งานแพ็กเกจแทน');
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 
   it('renames a shop from the organizations table', async () => {
@@ -261,7 +300,7 @@ describe('App', () => {
         assignSubscription,
       },
     });
-    const app = TestBed.createComponent(PackagesPage).componentInstance as any;
+    const app = TestBed.createComponent(SubscriptionPage).componentInstance as any;
     app.subscriptionTenantId = 't1';
     await app.selectSubscriptionTenant();
     expect(app.subscriptionForm.endsAt).toBe('2026-12-03');

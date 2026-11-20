@@ -110,9 +110,12 @@ export class DashboardPage implements OnInit {
   protected async seedDemoData(): Promise<void> {
     await this.store.run(async () => {
       const result = await this.api.seedDemoData();
-      this.demoSeedMessage = result.created
-        ? `${result.message} (${result.branches} สาขา · ${result.services} บริการ · ${result.staff} หมอนวด · ${result.rooms} ห้อง · ${result.customers} ลูกค้า · ${result.appointments} นัดหมาย · ${result.sales} รายการขาย)`
-        : result.message;
+      const membershipCounts = `${result.membershipTiers} ระดับสมาชิก · ${result.memberships} สมาชิก`;
+      this.demoSeedMessage = !result.created
+        ? result.message
+        : result.branches === 0
+          ? `${result.message} (${membershipCounts})`
+          : `${result.message} (${result.branches} สาขา · ${result.services} บริการ · ${result.staff} หมอนวด · ${result.rooms} ห้อง · ${result.customers} ลูกค้า · ${result.appointments} นัดหมาย · ${result.sales} รายการขาย · ${membershipCounts})`;
       await this.store.loadWorkspace();
     });
   }

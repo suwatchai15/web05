@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ModalComponent } from '../../shared/modal/modal.component';
+import { TenantEditModalComponent } from '../../shared/tenant-edit-modal/tenant-edit-modal.component';
 import { AdminStore } from '../../services/admin-store';
 import { bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
 import { PlatformApi } from '../../services/platform-api';
@@ -12,7 +13,7 @@ import { Tenant } from '../../models/platform.models';
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-organizations-page',
-  imports: [FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent, RouterLink],
+  imports: [FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent, RouterLink, TenantEditModalComponent],
   templateUrl: './organizations.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',
@@ -79,37 +80,8 @@ export class OrganizationsPage implements OnInit {
     if (created) this.closeModal();
   }
 
-  /** Only the name is editable: the slug is the shop's subdomain and the source of its database name. */
+  /** Shop being renamed in the shared edit modal. */
   protected editingTenant: Tenant | null = null;
-  protected editForm = { name: '' };
-
-  protected editTenant(tenant: Tenant): void {
-    this.editingTenant = tenant;
-    this.editForm = { name: tenant.name };
-  }
-
-  protected closeEdit(): void {
-    this.editingTenant = null;
-  }
-
-  protected async saveTenant(): Promise<void> {
-    const tenant = this.editingTenant;
-    if (!tenant) return;
-    const saved = await this.store.run(async () => {
-      await this.api.updateTenant(tenant.id, { name: this.editForm.name.trim() });
-      await this.store.reloadTenants();
-    });
-    if (saved) this.closeEdit();
-  }
-
-  protected async toggleTenantActive(tenant: Tenant): Promise<void> {
-    const action = tenant.isActive ? 'ระงับ' : 'เปิดใช้งาน';
-    if (!confirm(`${action}ร้าน “${tenant.name}”?`)) return;
-    await this.store.run(async () => {
-      await this.api.setTenantActive(tenant.id, !tenant.isActive);
-      await this.store.reloadTenants();
-    });
-  }
 
   private defaultPlanId(): string {
     return this.store.activePlans[0]?.id ?? '';

@@ -1,0 +1,57 @@
+<a class="back-link" routerLink="/organizations">‹ Organizations</a>
+
+@if (tenant; as tenant) {
+  <section class="welcome">
+    <div>
+      <p class="eyebrow">ORGANIZATION · {{ tenant.slug }}</p>
+      <h1>{{ tenant.name }}</h1>
+      <p class="subtitle org-meta">
+        <span class="status" [class.confirmed]="tenant.isActive" [class.suspended]="!tenant.isActive"
+          ><i></i>{{ tenant.isActive ? 'เปิดใช้งาน' : 'ระงับ' }}</span
+        >
+        <span>{{ store.tenantPlanLabel(tenant) }}</span>
+      </p>
+    </div>
+    <div class="panel-heading-actions">
+      <button type="button" class="secondary-button" (click)="editing = true">แก้ไขชื่อร้าน</button>
+      <button
+        type="button"
+        class="secondary-button"
+        [class.danger]="tenant.isActive"
+        [disabled]="store.busy"
+        (click)="store.toggleTenantActive(tenant)"
+      >
+        {{ tenant.isActive ? 'ระงับร้าน' : 'เปิดใช้งานร้าน' }}
+      </button>
+    </div>
+  </section>
+
+  <nav class="tabs" aria-label="จัดการร้าน">
+    @for (tab of tabs; track tab.path) {
+      <a [routerLink]="['/organizations', tenant.id, tab.path]" routerLinkActive="active" ariaCurrentWhenActive="page">{{ tab.label }}</a>
+    }
+  </nav>
+
+  @if (tabNeedsActiveShop && !tenant.isActive) {
+    <section class="panel">
+      <div class="empty-state">
+        <span class="empty-icon">Ⅱ</span><strong>ร้านนี้ถูกระงับ</strong>
+        <p>ข้อมูลในส่วนนี้อยู่ในฐานข้อมูลของร้าน ซึ่งเปิดได้เฉพาะร้านที่เปิดใช้งาน กด “เปิดใช้งานร้าน” ด้านบนเพื่อจัดการต่อ</p>
+      </div>
+    </section>
+  } @else {
+    <router-outlet />
+  }
+
+  @if (editing) {
+    <app-tenant-edit-modal [tenant]="tenant" (closed)="editing = false" />
+  }
+} @else if (store.catalogLoaded) {
+  <section class="panel">
+    <div class="empty-state">
+      <span class="empty-icon">⌕</span><strong>ไม่พบร้านนี้</strong>
+      <p>ร้านอาจถูกลบหรือลิงก์ไม่ถูกต้อง</p>
+      <a routerLink="/organizations">กลับไปรายการร้าน <span>→</span></a>
+    </div>
+  </section>
+}

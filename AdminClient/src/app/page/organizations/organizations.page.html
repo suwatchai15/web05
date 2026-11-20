@@ -52,7 +52,7 @@
         <tbody>
           @for (tenant of filteredTenants; track tenant.id) {
             <tr>
-              <td><span class="cell-title">{{ tenant.name }}</span></td>
+              <td><a class="cell-title cell-link" [routerLink]="['/organizations', tenant.id]">{{ tenant.name }}</a></td>
               <td>{{ tenant.slug }}</td>
               <td [class.cell-muted]="!tenant.planName">{{ store.tenantPlanLabel(tenant) }}</td>
               <td>
@@ -61,8 +61,9 @@
                 >
               </td>
               <td class="actions">
-                <button class="table-button" type="button" (click)="editTenant(tenant)">แก้ไข</button>
-                <button class="table-button" [class.danger]="tenant.isActive" type="button" (click)="toggleTenantActive(tenant)" [disabled]="store.busy">
+                <a class="table-button" [routerLink]="['/organizations', tenant.id]">จัดการ</a>
+                <button class="table-button" type="button" (click)="editingTenant = tenant">แก้ไข</button>
+                <button class="table-button" [class.danger]="tenant.isActive" type="button" (click)="store.toggleTenantActive(tenant)" [disabled]="store.busy">
                   {{ tenant.isActive ? 'ระงับร้าน' : 'เปิดใช้งาน' }}
                 </button>
               </td>
@@ -86,26 +87,7 @@
 </section>
 
 @if (editingTenant; as tenant) {
-  <app-modal kicker="EDIT TENANT" title="แก้ไขร้านสมาชิก" [description]="tenant.name" (closed)="closeEdit()">
-    <form class="form-stack" (ngSubmit)="saveTenant()">
-      <label
-        ><span>ชื่อร้าน<span class="required-mark">*</span></span
-        ><input name="editName" [(ngModel)]="editForm.name" required minlength="2" maxlength="160"
-      /></label>
-      <label
-        >รหัสร้าน (slug)<input name="editSlug" [value]="tenant.slug" readonly disabled
-        /><small>แก้ไขไม่ได้ เพราะเป็นทั้ง subdomain ของร้านและชื่อฐานข้อมูล</small></label
-      >
-      <p class="modal-hint">
-        เปลี่ยนแพ็กเกจได้ที่ <a routerLink="/packages">Packages</a> · จัดการบัญชีเจ้าของร้านได้ที่
-        <a routerLink="/users">Users</a>
-      </p>
-      <div class="form-actions">
-        <button class="secondary-button" type="button" (click)="closeEdit()">ยกเลิก</button>
-        <button class="primary-button" type="submit" [disabled]="store.busy || editForm.name.trim().length < 2">บันทึก</button>
-      </div>
-    </form>
-  </app-modal>
+  <app-tenant-edit-modal [tenant]="tenant" (closed)="editingTenant = null" />
 }
 
 @if (modalOpen) {

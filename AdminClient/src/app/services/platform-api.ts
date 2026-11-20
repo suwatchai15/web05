@@ -73,6 +73,11 @@ export class PlatformApi {
     return firstValueFrom(this.http.put<PlatformPlan>(`/api/platform/plans/${id}`, value, this.options()));
   }
 
+  /** Refused with 409 for the system trial plan and for any plan a shop's subscription still points at. */
+  async deletePlan(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/platform/plans/${id}`, this.options()));
+  }
+
   /** Shops' renewal requests, pending first; `status` narrows the list. */
   renewals(status?: RenewalRequestInfo['status']): Promise<PlatformRenewal[]> {
     const query = status ? `?status=${status}` : '';

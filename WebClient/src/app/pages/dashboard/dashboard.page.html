@@ -14,7 +14,7 @@
   @if (demoSeedMessage) { <div class="demo-seed-message" role="status">{{ demoSeedMessage }}</div> }
   @if (store.demoDataStatus?.enabled && !store.demoDataStatus?.seeded) {
     <div class="demo-seed-panel">
-      <div><strong>เริ่มทดลองใช้งานด้วยข้อมูลตัวอย่าง</strong><span>เพิ่มบริการ ลูกค้า หมอนวด ห้อง นัดหมาย และรายการขายตัวอย่างลงในร้านนี้</span></div>
+      <div><strong>เริ่มทดลองใช้งานด้วยข้อมูลตัวอย่าง</strong><span>เพิ่มบริการ ลูกค้า หมอนวด ห้อง นัดหมาย รายการขาย และระดับสมาชิกพร้อมแต้มตัวอย่างลงในร้านนี้</span></div>
       <button type="button" [disabled]="store.busy" (click)="seedDemoData()">{{ store.busy ? 'กำลังเพิ่มข้อมูล...' : 'เพิ่มข้อมูลตัวอย่าง' }}</button>
     </div>
   }

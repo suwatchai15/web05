@@ -1,0 +1,20 @@
+<app-modal kicker="EDIT TENANT" title="แก้ไขร้านสมาชิก" [description]="tenant().name" (closed)="closed.emit()">
+  <form class="form-stack" (ngSubmit)="save()">
+    <label
+      ><span>ชื่อร้าน<span class="required-mark">*</span></span
+      ><input name="editName" [(ngModel)]="name" required minlength="2" maxlength="160"
+    /></label>
+    <label
+      >รหัสร้าน (slug)<input name="editSlug" [value]="tenant().slug" readonly disabled
+      /><small>แก้ไขไม่ได้ เพราะเป็นทั้ง subdomain ของร้านและชื่อฐานข้อมูล</small></label
+    >
+    <p class="modal-hint">
+      เปลี่ยนแพ็กเกจได้ที่แท็บ <a [routerLink]="['/organizations', tenant().id, 'subscription']" (click)="closed.emit()">แพ็กเกจ</a>
+      · จัดการบัญชีเจ้าของร้านได้ที่แท็บ <a [routerLink]="['/organizations', tenant().id, 'users']" (click)="closed.emit()">ผู้ใช้</a>
+    </p>
+    <div class="form-actions">
+      <button class="secondary-button" type="button" (click)="closed.emit()">ยกเลิก</button>
+      <button class="primary-button" type="submit" [disabled]="store.busy || name.trim().length < 2">บันทึก</button>
+    </div>
+  </form>
+</app-modal>
