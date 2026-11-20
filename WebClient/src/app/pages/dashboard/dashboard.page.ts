@@ -118,6 +118,8 @@ export class DashboardPage implements OnInit {
           : `${result.message} (${result.branches} สาขา · ${result.services} บริการ · ${result.staff} หมอนวด · ${result.rooms} ห้อง · ${result.customers} ลูกค้า · ${result.appointments} นัดหมาย · ${result.sales} รายการขาย · ${membershipCounts})`;
       await this.store.loadWorkspace();
     });
+    // The demo data includes sales; without this the revenue card stays at the pre-seed total.
+    await this.loadSales();
   }
 
   private countByStatus(status: Appointment['status']): number {

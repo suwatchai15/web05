@@ -82,8 +82,8 @@ export class OrdersPage implements OnInit {
     const error = await this.store.run(async () => {
       const voided = await this.api.voidSale(sale.id, reason);
       this.orderSales = this.orderSales.map((item) => item.id === voided.id ? voided : item);
-      // The linked booking is unpaid again, so Booking must offer payment for it.
-      await this.store.reloadAppointments();
+      // The linked booking is unpaid again, so Booking must offer payment for it; the voided bill frees a slot.
+      await Promise.all([this.store.reloadAppointments(), this.store.reloadPlanLimits()]);
     });
     if (error === null) this.voidTarget = null;
   }

@@ -20,6 +20,7 @@ import {
   CommissionRule,
   CreateRenewalRequest,
   RenewalRequestInfo,
+  PlanLimitsStatus,
   SubscriptionOverview,
   CommissionRuleRequest,
   MembershipTier,
@@ -121,6 +122,10 @@ export class MassageApi {
 
   updateMembershipTier(id: string, value: MembershipTierRequest): Promise<MembershipTier> {
     return firstValueFrom(this.http.put<MembershipTier>(`/api/memberships/tiers/${id}`, value, this.options()));
+  }
+
+  planLimits(): Promise<PlanLimitsStatus> {
+    return firstValueFrom(this.http.get<PlanLimitsStatus>('/api/plan-limits', this.options()));
   }
 
   subscription(): Promise<SubscriptionOverview> {

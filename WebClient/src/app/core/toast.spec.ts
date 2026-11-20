@@ -46,4 +46,17 @@ describe('toastInterceptor', () => {
     expect(responseStatus).toBe(400);
     expect(toast.notice()).toEqual({ type: 'error', message: 'เวลาอยู่นอกเวลาทำงาน' });
   });
+
+  it('shows the plan-limit refusal from the API as an error toast', () => {
+    client.post('/api/branches', {}).subscribe({ error: () => undefined });
+    http.expectOne('/api/branches').flush(
+      { error: 'แพ็กเกจ เล็ก เปิดได้สูงสุด 1 สาขา กรุณาต่ออายุเป็นแพ็กเกจที่ใหญ่ขึ้นที่หน้าตั้งค่า' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    expect(toast.notice()).toEqual({
+      type: 'error',
+      message: 'แพ็กเกจ เล็ก เปิดได้สูงสุด 1 สาขา กรุณาต่ออายุเป็นแพ็กเกจที่ใหญ่ขึ้นที่หน้าตั้งค่า',
+    });
+  });
 });

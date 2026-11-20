@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRouteSnapshot, NavigationEnd, ResolveEnd, Router, RouterOutlet } from '@angular/router';
+import { ActivatedRouteSnapshot, NavigationEnd, ResolveEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ICON_PATHS, IconName } from './core/icons';
 import { PosSession } from './core/pos-session';
 import { mainSiteUrl, shopSlugPattern, shopUrl } from './core/shop-host';
@@ -10,7 +10,7 @@ import { Section, WorkspaceStore } from './core/workspace.store';
 
 /** App shell: shop login (the shop comes from the host name), navigation, branch picker; each menu is a routed page. */
 @Component({
-  imports: [FormsModule, RouterOutlet],
+  imports: [FormsModule, RouterLink, RouterOutlet],
   selector: 'app-root',
   styleUrls: ['./app.scss', './workspace.scss'],
   templateUrl: './app.html',

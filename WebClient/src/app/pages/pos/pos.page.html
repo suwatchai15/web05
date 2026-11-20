@@ -40,7 +40,7 @@
   <aside class="pos-order">
     <div class="pos-order-title">
       <div><span>รายการขาย</span><h2>ตะกร้าบริการ</h2></div>
-      <button type="button" aria-label="ล้างรายการในตะกร้า" title="ล้างรายการในตะกร้า" [disabled]="!pos.cart.length" (click)="pos.clearCart()">⌫</button>
+      <button type="button" aria-label="ล้างรายการในตะกร้า" title="ล้างรายการในตะกร้า" [disabled]="!pos.cart.length" (click)="clearPosCart()">⌫</button>
     </div>
     @if (pos.pendingAppointment; as appointment) {
       <div class="pos-booking-link" role="status">
@@ -56,7 +56,7 @@
         </ng-select>
       </label>
       <label><span>♡ ลูกค้า (ไม่บังคับ)</span>
-        <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="false" [disabled]="!!pos.pendingAppointment">
+        <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="true" clearAllText="ลูกค้าทั่วไป" [disabled]="!!pos.pendingAppointment">
           @for (customer of store.customers; track customer.id) { <ng-option [value]="customer.id">{{ customer.name }}</ng-option> }
         </ng-select>
       </label>
@@ -114,10 +114,14 @@
         <div class="pos-discount"><span>VAT ({{ taxSettings.vatRate | number:'1.0-2' }}%)</span><strong>฿{{ posTaxAmount | number:'1.0-2' }}</strong></div>
       }
       <div class="pos-total"><span>ยอดสุทธิ</span><strong>฿{{ posTotal | number:'1.0-2' }}</strong></div>
-      <button class="pos-pay-button" type="button" [disabled]="store.busy || !pos.cart.length || !store.selectedBranchId || !canRedeemPoints" (click)="paymentDialogOpen = true">
+      <button class="pos-pay-button" type="button" [disabled]="store.busy || !pos.cart.length || !store.selectedBranchId || !canRedeemPoints || !!store.billLimitMessage" (click)="paymentDialogOpen = true">
         ชำระเงิน <span>฿{{ posTotal | number:'1.0-2' }}</span>
       </button>
-      <p class="pos-payment-note">เลือกวิธีชำระเงินก่อนบันทึกการขาย</p>
+      @if (store.billLimitMessage; as limitMessage) {
+        <p class="plan-limit-note" role="status">{{ limitMessage }}</p>
+      } @else {
+        <p class="pos-payment-note">เลือกวิธีชำระเงินก่อนบันทึกการขาย</p>
+      }
       @if (pos.lastSale) {
         <div class="pos-sale-success" role="status">
           <strong>บันทึกการขายแล้ว</strong>
@@ -149,7 +153,7 @@
           </button>
         </div>
         <p class="payment-note">บันทึกยอดขายและวิธีชำระเงินเท่านั้น ไม่มีการตัดเงินจริงผ่านระบบ</p>
-        <button class="payment-confirm-button" type="button" [disabled]="store.busy || !canRedeemPoints" (click)="submitPosSale()">{{ store.busy ? 'กำลังบันทึก...' : 'ยืนยันชำระเงิน' }} <span>฿{{ posTotal | number:'1.0-2' }}</span></button>
+        <button class="payment-confirm-button" type="button" [disabled]="store.busy || !canRedeemPoints || !!store.billLimitMessage" (click)="submitPosSale()">{{ store.busy ? 'กำลังบันทึก...' : 'ยืนยันชำระเงิน' }} <span>฿{{ posTotal | number:'1.0-2' }}</span></button>
       </section>
     </div>
   }

@@ -4,6 +4,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { MassageApi } from './core/massage-api';
 import { SiteInfo } from './core/shop-host';
+import { WorkspaceStore } from './core/workspace.store';
 
 describe('App', () => {
   let site: SiteInfo;
@@ -64,6 +65,16 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('ทดลองใช้ฟรี 14 วัน');
     expect(compiled.textContent).toContain('ชื่อเจ้าของร้าน');
+  });
+
+  it('links the sidebar brand to the overview route', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    TestBed.inject(WorkspaceStore).isAuthenticated = true;
+    fixture.detectChanges();
+
+    const brand = (fixture.nativeElement as HTMLElement).querySelector('.sidebar a.brand');
+    expect(brand?.getAttribute('href')).toBe('/');
   });
 
   it('recognizes direct URLs for the management menus', async () => {

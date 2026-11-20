@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { dayRange, timeLabel, todayValue } from '../../core/format';
@@ -31,11 +31,15 @@ export class RoomsPage implements OnInit {
     protected readonly store: WorkspaceStore,
     private readonly api: MassageApi,
     private readonly destroyRef: DestroyRef,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
     void this.loadRoomBoardAppointments();
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadRoomBoardAppointments());
+    // Keeps "booked"/"time left" current while the board stays open.
+    const clock = setInterval(() => this.changeDetector.markForCheck(), 30_000);
+    this.destroyRef.onDestroy(() => clearInterval(clock));
   }
 
   protected get roomsInSelectedBranch(): Room[] {
@@ -58,15 +62,15 @@ export class RoomsPage implements OnInit {
     return counts;
   }
 
+  /**
+   * Busy follows the appointment status, not the clock: a started session keeps the room busy even if it runs
+   * over, and a booking whose time has come stays "booked" until someone presses เริ่ม.
+   */
   protected roomStatus(room: Room): RoomStatus {
     if (!room.isActive) return 'disabled';
-    const now = Date.now();
-    const appointments = this.openAppointmentsFor(room);
-    if (appointments.some((appointment) => new Date(appointment.startsAt).getTime() <= now && new Date(appointment.endsAt).getTime() > now)) {
-      return 'busy';
-    }
-    if (appointments.some((appointment) => new Date(appointment.startsAt).getTime() > now)) return 'booked';
-    return 'available';
+    const appointment = this.roomCurrentAppointment(room);
+    if (!appointment) return 'available';
+    return appointment.status === 'InProgress' ? 'busy' : 'booked';
   }
 
   protected roomStatusLabel(room: Room): string {
@@ -90,16 +94,18 @@ export class RoomsPage implements OnInit {
     return labels[filter];
   }
 
+  /** The session running in the room, otherwise its next booking that hasn't ended yet. */
   protected roomCurrentAppointment(room: Room): Appointment | undefined {
     const now = Date.now();
-    return this.openAppointmentsFor(room).find((appointment) => new Date(appointment.endsAt).getTime() > now);
+    const appointments = this.openAppointmentsFor(room);
+    return appointments.find((appointment) => appointment.status === 'InProgress')
+      ?? appointments.find((appointment) => new Date(appointment.endsAt).getTime() > now);
   }
 
   protected roomTimeRemaining(appointment: Appointment): string {
-    const now = Date.now();
-    const startsAt = new Date(appointment.startsAt).getTime();
-    if (startsAt > now) return `${timeLabel(appointment.startsAt, this.store.timeZone)} น.`;
-    const minutes = Math.max(0, Math.ceil((new Date(appointment.endsAt).getTime() - now) / 60_000));
+    if (appointment.status !== 'InProgress') return `${timeLabel(appointment.startsAt, this.store.timeZone)} น.`;
+    const minutes = Math.ceil((new Date(appointment.endsAt).getTime() - Date.now()) / 60_000);
+    if (minutes < 0) return `เกินเวลา ${-minutes} นาที`;
     if (minutes < 1) return 'ใกล้เสร็จ';
     return `เหลือ ${minutes} นาที`;
   }

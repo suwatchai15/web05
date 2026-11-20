@@ -342,6 +342,20 @@ export class SettingsPage implements OnInit, OnDestroy {
     return !!plan && !plan.isCurrent;
   }
 
+  /**
+   * What the shop already uses beyond the chosen plan's limits (e.g. "สาขา 3 จาก 1"). Renewing is still allowed:
+   * existing branches and users keep working, but nothing new can be added until usage is back within the plan.
+   */
+  protected get renewOverLimits(): string[] {
+    const plan = this.renewPlan;
+    const usage = this.subscription?.usage;
+    if (!plan || !usage) return [];
+    const over: string[] = [];
+    if (plan.maxBranches !== null && usage.branches > plan.maxBranches) over.push(`สาขา ${usage.branches} จาก ${plan.maxBranches}`);
+    if (plan.maxUsers !== null && usage.users > plan.maxUsers) over.push(`ผู้ใช้ ${usage.users} จาก ${plan.maxUsers}`);
+    return over;
+  }
+
   protected get renewMonths(): number {
     return (this.renewPlan?.billingCycleMonths ?? 0) * this.renewCycles;
   }

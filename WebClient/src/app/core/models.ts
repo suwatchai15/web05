@@ -98,6 +98,17 @@ export interface RenewalRequestInfo {
   hasSlip: boolean;
 }
 
+/** GET /api/plan-limits: the plan's limits (null = unlimited) and current usage, for every role. */
+export interface PlanLimitsStatus {
+  planName: string | null;
+  maxBranches: number | null;
+  maxUsers: number | null;
+  maxBillsPerDay: number | null;
+  branches: number;
+  users: number;
+  billsToday: number;
+}
+
 /** GET /api/subscription: the shop's plan, usage against its limits, plans it may renew to, and requests. */
 export interface SubscriptionOverview {
   plan: SubscriptionPlan | null;
