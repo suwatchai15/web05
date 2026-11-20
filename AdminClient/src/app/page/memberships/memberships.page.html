@@ -1,48 +1,34 @@
-<section class="welcome">
-  <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p><h1>Customer Memberships</h1>
-    <p class="subtitle">กำหนดระดับสมาชิกและอัตราสะสม/แลกคะแนนของร้าน</p></div>
-</section>
 <section class="panel tenant-panel">
-  <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>เลือกร้านเพื่อจัดการระดับสมาชิก</p></div></div>
-  <label>ร้านสมาชิก
-    <ng-select name="membershipTenant" [disabled]="store.busy" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()" placeholder="เลือกร้าน" [clearable]="true">
-      @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
-    </ng-select>
-  </label>
-</section>
-@if (selectedMembershipTenantId) {
-  <section class="panel tenant-panel">
-    <div class="panel-heading">
-      <div><h2>ระดับสมาชิก</h2><p>แต้มที่สะสมคิดจากยอดสุทธิหลังหักส่วนลดแต้ม</p></div>
-      <div class="panel-heading-actions">
-        <span class="tenant-count">{{ membershipTiers.length }}</span>
-        <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มระดับ</button>
-      </div>
+  <div class="panel-heading">
+    <div><h2>ระดับสมาชิก</h2><p>แต้มที่สะสมคิดจากยอดสุทธิหลังหักส่วนลดแต้ม</p></div>
+    <div class="panel-heading-actions">
+      <span class="tenant-count">{{ membershipTiers.length }}</span>
+      <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มระดับ</button>
     </div>
-    @if (!membershipTiers.length) {
-      <div class="empty-state"><strong>ยังไม่มีระดับสมาชิก</strong><p>สร้างระดับแรกเพื่อเริ่มสะสมคะแนน</p></div>
-    } @else {
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr><th>ระดับ</th><th class="num">แต้มต่อ ฿100</th><th class="num">ส่วนลดต่อแต้ม</th><th>สถานะ</th><th class="actions"><span class="sr-only">จัดการ</span></th></tr>
-          </thead>
-          <tbody>
-            @for (tier of membershipTiers; track tier.id) {
-              <tr>
-                <td><span class="cell-title">{{ tier.name }}</span></td>
-                <td class="num">{{ tier.pointsPer100Baht }}</td>
-                <td class="num">฿{{ tier.bahtPerPoint }}</td>
-                <td><span class="status" [class.confirmed]="tier.isActive" [class.suspended]="!tier.isActive"><i></i>{{ tier.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
-                <td class="actions"><button class="table-button" type="button" (click)="editMembershipTier(tier)">แก้ไข</button></td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    }
-  </section>
-}
+  </div>
+  @if (!membershipTiers.length) {
+    <div class="empty-state"><strong>ยังไม่มีระดับสมาชิก</strong><p>สร้างระดับแรกเพื่อเริ่มสะสมคะแนน</p></div>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>ระดับ</th><th class="num">แต้มต่อ ฿100</th><th class="num">ส่วนลดต่อแต้ม</th><th>สถานะ</th><th class="actions"><span class="sr-only">จัดการ</span></th></tr>
+        </thead>
+        <tbody>
+          @for (tier of membershipTiers; track tier.id) {
+            <tr>
+              <td><span class="cell-title">{{ tier.name }}</span></td>
+              <td class="num">{{ tier.pointsPer100Baht }}</td>
+              <td class="num">฿{{ tier.bahtPerPoint }}</td>
+              <td><span class="status" [class.confirmed]="tier.isActive" [class.suspended]="!tier.isActive"><i></i>{{ tier.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
+              <td class="actions"><button class="table-button" type="button" (click)="editMembershipTier(tier)">แก้ไข</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
 
 @if (modalOpen) {
   <app-modal

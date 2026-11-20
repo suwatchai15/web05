@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { ModalComponent } from '../../shared/modal/modal.component';
+import { routeTenantId } from '../organization-detail/route-tenant-id';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { PlatformCommissionOptions, PlatformCommissionRule } from '../../models/platform.models';
@@ -19,7 +20,7 @@ export class CommissionRulesPage implements OnInit {
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
 
-  protected selectedCommissionTenantId = '';
+  protected readonly selectedCommissionTenantId = routeTenantId();
   protected commissionOptions: PlatformCommissionOptions = { branches: [], services: [], staff: [] };
   protected commissionRules: PlatformCommissionRule[] = [];
   protected modalOpen = false;
@@ -27,7 +28,7 @@ export class CommissionRulesPage implements OnInit {
   protected commissionRuleForm = this.emptyRuleForm();
 
   ngOnInit(): void {
-    void this.store.run(() => this.store.loadCatalog());
+    void this.selectCommissionTenant();
   }
 
   protected async selectCommissionTenant(): Promise<void> {

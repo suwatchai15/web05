@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { ModalComponent } from '../../shared/modal/modal.component';
+import { routeTenantId } from '../organization-detail/route-tenant-id';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { PlatformTenantUser } from '../../models/platform.models';
@@ -19,14 +20,14 @@ export class UsersPage implements OnInit {
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
 
-  protected selectedUserTenantId = '';
+  protected readonly selectedUserTenantId = routeTenantId();
   protected tenantUsers: PlatformTenantUser[] = [];
   protected modalOpen = false;
   protected editingTenantUserId = '';
   protected tenantUserForm = { email: '', password: '', role: 'Staff' as PlatformTenantUser['role'] };
 
   ngOnInit(): void {
-    void this.store.run(() => this.store.loadCatalog());
+    void this.selectUserTenant();
   }
 
   protected async selectUserTenant(): Promise<void> {

@@ -71,6 +71,11 @@ export class PlatformApi {
     return firstValueFrom(this.http.put<PlatformPlan>(`/api/platform/plans/${id}`, value, this.options()));
   }
 
+  /** Refused with 409 for the system trial plan and for any plan a shop's subscription still points at. */
+  async deletePlan(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/platform/plans/${id}`, this.options()));
+  }
+
   subscription(tenantId: string): Promise<TenantSubscription> {
     return firstValueFrom(
       this.http.get<TenantSubscription>(`/api/platform/tenants/${tenantId}/subscription`, this.options()),

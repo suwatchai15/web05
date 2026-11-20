@@ -1,62 +1,60 @@
-<section class="welcome">
-  <div>
-    <p class="eyebrow">USERS &amp; ACCESS · {{ store.todayLabel }}</p>
-    <h1>บัญชีผู้ใช้ร้าน</h1>
-    <p class="subtitle">จัดการบัญชีภายใน tenant; role Owner ถูกสงวนไว้ให้บัญชีเจ้าของร้าน</p>
-  </div>
-</section>
-<section class="panel tenant-panel user-admin-panel">
+<section class="panel tenant-panel">
   <div class="panel-heading">
-    <div><h2>เลือกร้านสมาชิก</h2><p>แสดงเฉพาะร้านที่เปิดใช้งาน</p></div>
-  </div>
-  <label>ร้านสมาชิก
-    <ng-select name="userTenant" [disabled]="store.busy" [(ngModel)]="selectedUserTenantId" (ngModelChange)="selectUserTenant()" placeholder="เลือกร้าน" [clearable]="true">
-      @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
-    </ng-select>
-  </label>
-</section>
-@if (selectedUserTenantId) {
-  <section class="panel tenant-panel">
-    <div class="panel-heading">
-      <div><h2>ผู้ใช้ร้าน</h2><p>การปิดบัญชีจะตัดสิทธิ์ token ทันที; Owner ปิดจากหน้านี้ไม่ได้</p></div>
-      <div class="panel-heading-actions">
-        <span class="tenant-count">{{ tenantUsers.length }}</span>
-        <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มผู้ใช้</button>
-      </div>
+    <div><h2>ผู้ใช้ร้าน</h2><p>การปิดบัญชีจะตัดสิทธิ์ token ทันที; Owner ปิดจากหน้านี้ไม่ได้</p></div>
+    <div class="panel-heading-actions">
+      <span class="tenant-count">{{ tenantUsers.length }}</span>
+      <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มผู้ใช้</button>
     </div>
-    @if (!tenantUsers.length) {
-      <div class="empty-state"><strong>ไม่พบผู้ใช้</strong><p>ตรวจสอบร้านที่เลือกหรือสร้างบัญชีใหม่</p></div>
-    } @else {
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr><th>ผู้ใช้</th><th>เบอร์โทร</th><th>Role</th><th>สถานะ</th><th class="actions"><span class="sr-only">จัดการ</span></th></tr>
-          </thead>
-          <tbody>
-            @for (user of tenantUsers; track user.id) {
-              <tr>
-                <td><span class="cell-title">{{ user.fullName || user.email }}</span><span class="cell-sub">{{ user.email }}</span></td>
-                <td [class.cell-muted]="!user.phoneNumber">{{ user.phoneNumber || 'ไม่ระบุ' }}</td>
-                <td>{{ user.role }}</td>
-                <td>
-                  <span class="status" [class.confirmed]="user.isActive" [class.suspended]="!user.isActive">
-                    <i></i>{{ user.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
-                  </span>
-                </td>
-                <td class="actions">
-                  <button class="table-button" type="button" (click)="editTenantUser(user)">แก้ไข</button>
-                  <button class="table-button" type="button" [class.danger]="user.isActive" [disabled]="store.busy || (user.role === 'Owner' && user.isActive)" (click)="toggleTenantUser(user)">
-                    {{ user.isActive ? 'ปิดบัญชี' : 'เปิดบัญชี' }}
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    }
-  </section>
-}
+  </div>
+  @if (!tenantUsers.length) {
+    <div class="empty-state"><strong>ไม่พบผู้ใช้</strong><p>ตรวจสอบร้านที่เลือกหรือสร้างบัญชีใหม่</p></div>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>ผู้ใช้</th><th>เบอร์โทร</th><th>Role</th><th>สถานะ</th><th class="actions"><span class="sr-only">จัดการ</span></th></tr>
+        </thead>
+        <tbody>
+          @for (user of tenantUsers; track user.id) {
+            <tr>
+              <td><span class="cell-title">{{ user.fullName || user.email }}</span><span class="cell-sub">{{ user.email }}</span></td>
+              <td [class.cell-muted]="!user.phoneNumber">{{ user.phoneNumber || 'ไม่ระบุ' }}</td>
+              <td>{{ user.role }}</td>
+              <td>
+                <span class="status" [class.confirmed]="user.isActive" [class.suspended]="!user.isActive">
+                  <i></i>{{ user.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+                </span>
+              </td>
+              <td class="actions">
+                <button class="table-button" type="button" (click)="editTenantUser(user)">แก้ไข</button>
+                <button class="table-button" type="button" [class.danger]="user.isActive" [disabled]="store.busy || (user.role === 'Owner' && user.isActive)" (click)="toggleTenantUser(user)">
+                  {{ user.isActive ? 'ปิดบัญชี' : 'เปิดบัญชี' }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+
+<section class="panel role-matrix">
+  <div class="panel-heading"><div><h2>สิทธิ์ตามบทบาท</h2><p>บทบาทมาตรฐานที่ API ตรวจฝั่ง server ทุกคำขอ; ยังไม่รองรับ custom roles</p></div></div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Role</th><th>ตำแหน่ง</th><th>สิทธิ์</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="cell-title">Owner</span></td><td>เจ้าของร้าน</td><td>จัดการผู้ใช้ บริการ ทีม ห้อง สาขา และข้อมูลร้านทั้งหมด</td></tr>
+        <tr><td><span class="cell-title">Manager</span></td><td>ผู้จัดการ</td><td>จัดการผู้ใช้ บริการ ทีม ห้อง และตารางทำงาน</td></tr>
+        <tr><td><span class="cell-title">Staff</span></td><td>พนักงาน</td><td>ทำงานกับนัดหมาย ลูกค้า และการขาย; ไม่มีสิทธิ์แก้ค่าร้าน</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
 
 @if (modalOpen) {
   <app-modal

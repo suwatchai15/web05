@@ -1,0 +1,128 @@
+import { DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
+import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
+import { TenantSubscription } from '../../models/platform.models';
+import { AdminStore } from '../../services/admin-store';
+import { PlatformApi } from '../../services/platform-api';
+import { ModalComponent } from '../../shared/modal/modal.component';
+import { routeTenantId } from '../organization-detail/route-tenant-id';
+
+/** Organization tab: the shop's current subscription, changed manually in a modal (no billing yet). */
+@Component({
+  // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-subscription-page',
+  imports: [DecimalPipe, FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent],
+  templateUrl: './subscription.page.html',
+  styles: ':host { display: contents; }',
+  styleUrl: '../../admin.scss',
+})
+export class SubscriptionPage implements OnInit {
+  protected readonly store = inject(AdminStore);
+  private readonly api = inject(PlatformApi);
+
+  protected readonly subscriptionTenantId = routeTenantId();
+  /** The shop's subscription as last loaded or saved; null when it has none. */
+  protected current: TenantSubscription | null = null;
+  /** Tenant whose subscription the form currently holds; saving is blocked until it matches. */
+  protected subscriptionLoadedFor = '';
+  /** The loaded subscription's dates as shown in the form, with the exact instants they came from. */
+  private loadedSubscriptionDates: { startsAt: string; endsAt: string; startsAtInstant: string; endsAtInstant: string | null } | null = null;
+  protected subscriptionForm = this.emptySubscriptionForm();
+  protected modalOpen = false;
+
+  ngOnInit(): void {
+    void this.store.run(() => this.store.loadCatalog());
+    void this.selectSubscriptionTenant();
+  }
+
+  protected startDate(subscription: TenantSubscription): string {
+    return bangkokDate(subscription.startsAt);
+  }
+
+  protected endDate(subscription: TenantSubscription): string {
+    return subscription.endsAt ? bangkokEndDate(subscription.endsAt) : 'ไม่มีวันหมดอายุ';
+  }
+
+  protected openModal(): void {
+    this.applySubscription(this.current);
+    this.modalOpen = true;
+  }
+
+  protected closeModal(): void {
+    this.modalOpen = false;
+  }
+
+  protected async selectSubscriptionTenant(): Promise<void> {
+    // Never leave another tenant's plan in the form: saving it would assign it to this tenant.
+    this.subscriptionLoadedFor = '';
+    this.applySubscription(null);
+    const tenantId = this.subscriptionTenantId;
+    if (!tenantId) return;
+    await this.store.run(async () => {
+      try {
+        const subscription = await this.api.subscription(tenantId);
+        this.subscriptionLoadedFor = tenantId;
+        this.applySubscription(subscription);
+      } catch (error) {
+        if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
+        this.subscriptionLoadedFor = tenantId;
+      }
+    });
+  }
+
+  protected async saveSubscription(): Promise<void> {
+    if (!this.subscriptionTenantId || this.subscriptionLoadedFor !== this.subscriptionTenantId) return;
+    const loaded = this.loadedSubscriptionDates;
+    const saved = await this.store.run(async () => {
+      const updated = await this.api.assignSubscription(this.subscriptionTenantId, {
+        planId: this.subscriptionForm.planId,
+        // An untouched date keeps its exact instant: a trial ending at 13:23 must not be cut back to midnight.
+        startsAt: this.subscriptionForm.startsAt === loaded?.startsAt ? loaded.startsAtInstant : bangkokMidnight(this.subscriptionForm.startsAt),
+        endsAt: !this.subscriptionForm.endsAt ? null
+          : this.subscriptionForm.endsAt === loaded?.endsAt && loaded.endsAtInstant ? loaded.endsAtInstant
+            : bangkokEndOfDay(this.subscriptionForm.endsAt),
+        status: this.subscriptionForm.status,
+      });
+      if (updated) this.applySubscription(updated);
+      // The organization header and list show each shop's plan, so refresh them too.
+      await this.store.reloadTenants();
+    });
+    if (saved) this.closeModal();
+  }
+
+  /** Shows `subscription` in the summary and the form, remembering its exact instants. */
+  private applySubscription(subscription: TenantSubscription | null): void {
+    if (!subscription) {
+      this.current = null;
+      this.loadedSubscriptionDates = null;
+      this.subscriptionForm = this.emptySubscriptionForm();
+      return;
+    }
+    this.current = subscription;
+    this.subscriptionForm = {
+      planId: subscription.planId,
+      startsAt: bangkokDate(subscription.startsAt),
+      endsAt: subscription.endsAt ? bangkokEndDate(subscription.endsAt) : '',
+      status: subscription.status,
+    };
+    this.loadedSubscriptionDates = {
+      startsAt: this.subscriptionForm.startsAt,
+      endsAt: this.subscriptionForm.endsAt,
+      startsAtInstant: subscription.startsAt,
+      endsAtInstant: subscription.endsAt,
+    };
+  }
+
+  private emptySubscriptionForm() {
+    return {
+      planId: this.store.activePlans[0]?.id ?? '',
+      startsAt: todayInput(),
+      endsAt: '',
+      status: 'Active' as 'Active' | 'Cancelled',
+    };
+  }
+}

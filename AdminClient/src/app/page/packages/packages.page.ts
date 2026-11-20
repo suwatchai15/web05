@@ -1,16 +1,13 @@
 import { DecimalPipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
-import { ActivatedRoute } from '@angular/router';
-import { ModalComponent } from '../../shared/modal/modal.component';
+import { PlatformPlan } from '../../models/platform.models';
 import { AdminStore } from '../../services/admin-store';
-import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
 import { PlatformApi } from '../../services/platform-api';
-import { PlatformPlan, Tenant } from '../../models/platform.models';
+import { ModalComponent } from '../../shared/modal/modal.component';
 
-/** Plan catalog plus per-tenant subscription assignment; serves both the Packages and the Service Pricing menu. */
+/** Platform plan catalog: create, edit and delete plans. Assigning a plan to a shop is an organization tab. */
 @Component({
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -21,42 +18,34 @@ import { PlatformPlan, Tenant } from '../../models/platform.models';
   styleUrl: '../../admin.scss',
 })
 export class PackagesPage implements OnInit {
+  /** The system trial plan is seeded and used by signup: it can't be edited or deleted. */
+  protected readonly trialCode = 'TRIAL';
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
-  protected readonly title: string = inject(ActivatedRoute).snapshot.data['title'] ?? 'Packages';
 
-  protected planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  protected planForm = this.emptyPlanForm();
   protected planModalOpen = false;
   protected editingPlanId = '';
-  protected subscriptionModalOpen = false;
-  protected subscriptionTenantName = '';
-  protected subscriptionTenantId = '';
-  /** Tenant whose subscription the form currently holds; saving is blocked until it matches the selection. */
-  protected subscriptionLoadedFor = '';
-  /** The loaded subscription's dates as shown in the form, with the exact instants they came from. */
-  private loadedSubscriptionDates: { startsAt: string; endsAt: string; startsAtInstant: string; endsAtInstant: string | null } | null = null;
-  protected subscriptionForm = this.emptySubscriptionForm();
 
   ngOnInit(): void {
     // Re-read on entry so the list reflects changes made since the page was last open.
     void this.store.run(async () => {
       await Promise.all([this.store.loadCatalog(), this.store.reloadPlans()]);
-      if (!this.subscriptionForm.planId) this.subscriptionForm = this.emptySubscriptionForm();
     });
   }
 
-  protected openPlanCreate(): void {
-    this.resetPlanForm();
-    this.planModalOpen = true;
+  /** Shops whose current plan has this name (the tenant list carries plan names, not ids). */
+  protected shopCount(plan: PlatformPlan): number {
+    return this.store.tenants.filter((tenant) => tenant.planName === plan.name).length;
   }
 
-  protected closePlanModal(): void {
-    this.planModalOpen = false;
-    this.resetPlanForm();
+  protected openPlanCreate(): void {
+    this.editingPlanId = '';
+    this.planForm = this.emptyPlanForm();
+    this.planModalOpen = true;
   }
 
   protected editPlan(plan: PlatformPlan): void {
-    this.planModalOpen = true;
     this.editingPlanId = plan.id;
     this.planForm = {
       code: plan.code,
@@ -65,11 +54,11 @@ export class PackagesPage implements OnInit {
       monthlyPrice: plan.monthlyPrice,
       isActive: plan.isActive,
     };
+    this.planModalOpen = true;
   }
 
-  protected resetPlanForm(): void {
-    this.editingPlanId = '';
-    this.planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  protected closePlanModal(): void {
+    this.planModalOpen = false;
   }
 
   protected async savePlan(): Promise<void> {
@@ -82,69 +71,16 @@ export class PackagesPage implements OnInit {
     if (saved) this.closePlanModal();
   }
 
-  protected async openSubscription(tenant: Tenant): Promise<void> {
-    this.subscriptionTenantId = tenant.id;
-    this.subscriptionTenantName = tenant.name;
-    this.subscriptionModalOpen = true;
-    await this.selectSubscriptionTenant();
-  }
-
-  protected closeSubscriptionModal(): void {
-    this.subscriptionModalOpen = false;
-  }
-
-  protected async selectSubscriptionTenant(): Promise<void> {
-    // Never leave the previous tenant's plan in the form: saving it would assign it to this tenant.
-    this.subscriptionLoadedFor = '';
-    this.loadedSubscriptionDates = null;
-    this.subscriptionForm = this.emptySubscriptionForm();
-    const tenantId = this.subscriptionTenantId;
-    if (!tenantId) return;
+  /** The API refuses plans a shop still uses and says how many; deactivating is the alternative. */
+  protected async deletePlan(plan: PlatformPlan): Promise<void> {
+    if (!confirm(`ลบแพ็กเกจ “${plan.name}” (${plan.code})?`)) return;
     await this.store.run(async () => {
-      try {
-        const subscription = await this.api.subscription(tenantId);
-        if (this.subscriptionTenantId !== tenantId) return;
-        this.subscriptionLoadedFor = tenantId;
-        this.subscriptionForm = {
-          planId: subscription.planId,
-          startsAt: bangkokDate(subscription.startsAt),
-          endsAt: subscription.endsAt ? bangkokEndDate(subscription.endsAt) : '',
-          status: subscription.status,
-        };
-        this.loadedSubscriptionDates = { ...this.subscriptionForm, startsAtInstant: subscription.startsAt, endsAtInstant: subscription.endsAt };
-      } catch (error) {
-        if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
-        if (this.subscriptionTenantId !== tenantId) return;
-        this.subscriptionLoadedFor = tenantId;
-      }
+      await this.api.deletePlan(plan.id);
+      await this.store.reloadPlans();
     });
   }
 
-  protected async saveSubscription(): Promise<void> {
-    if (!this.subscriptionTenantId || this.subscriptionLoadedFor !== this.subscriptionTenantId) return;
-    const loaded = this.loadedSubscriptionDates;
-    const saved = await this.store.run(async () => {
-      await this.api.assignSubscription(this.subscriptionTenantId, {
-        planId: this.subscriptionForm.planId,
-        // An untouched date keeps its exact instant: a trial ending at 13:23 must not be cut back to midnight.
-        startsAt: this.subscriptionForm.startsAt === loaded?.startsAt ? loaded.startsAtInstant : bangkokMidnight(this.subscriptionForm.startsAt),
-        endsAt: !this.subscriptionForm.endsAt ? null
-          : this.subscriptionForm.endsAt === loaded?.endsAt && loaded.endsAtInstant ? loaded.endsAtInstant
-            : bangkokEndOfDay(this.subscriptionForm.endsAt),
-        status: this.subscriptionForm.status,
-      });
-      // The tenant table shows each shop's plan, so refresh it with the new assignment.
-      await this.store.reloadTenants();
-    });
-    if (saved) this.closeSubscriptionModal();
-  }
-
-  private emptySubscriptionForm() {
-    return {
-      planId: this.store.activePlans[0]?.id ?? '',
-      startsAt: todayInput(),
-      endsAt: '',
-      status: 'Active' as 'Active' | 'Cancelled',
-    };
+  private emptyPlanForm() {
+    return { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
   }
 }

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { ModalComponent } from '../../shared/modal/modal.component';
+import { routeTenantId } from '../organization-detail/route-tenant-id';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { PlatformMembershipTier } from '../../models/platform.models';
@@ -19,14 +20,14 @@ export class MembershipsPage implements OnInit {
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
 
-  protected selectedMembershipTenantId = '';
+  protected readonly selectedMembershipTenantId = routeTenantId();
   protected membershipTiers: PlatformMembershipTier[] = [];
   protected modalOpen = false;
   protected editingMembershipTierId = '';
   protected membershipTierForm = { name: '', pointsPer100Baht: 1, bahtPerPoint: 1, isActive: true };
 
   ngOnInit(): void {
-    void this.store.run(() => this.store.loadCatalog());
+    void this.selectMembershipTenant();
   }
 
   protected async selectMembershipTenant(): Promise<void> {

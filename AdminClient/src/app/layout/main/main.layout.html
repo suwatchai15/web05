@@ -27,94 +27,15 @@
         <span>▦</span><span>Organizations</span
         ><span class="nav-count">{{ store.tenants.length }}</span>
       </button>
-      <section class="nav-group">
-        <button
-          type="button"
-          class="nav-group-toggle"
-          [class.active]="usersAccessActive"
-          [attr.aria-expanded]="usersAccessExpanded"
-          (click)="usersAccessExpanded = !usersAccessExpanded"
-        >
-          <span class="nav-group-icon">♙</span><span>Users &amp; Access</span>
-          <span class="nav-chevron" [class.expanded]="usersAccessExpanded">›</span>
-        </button>
-        @if (usersAccessExpanded) {
-          <div class="nav-children">
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'users'"
-              (click)="selectView('users')"
-            >
-              Users
-            </button>
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'roles'"
-              (click)="selectView('roles')"
-            >
-              Roles
-            </button>
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'permissions'"
-              (click)="selectView('permissions')"
-            >
-              Permissions
-            </button>
-          </div>
-        }
-      </section>
-      <section class="nav-group">
-        <button
-          type="button"
-          class="nav-group-toggle"
-          [class.active]="pricingActive"
-          [attr.aria-expanded]="pricingExpanded"
-          (click)="pricingExpanded = !pricingExpanded"
-        >
-          <span class="nav-group-icon">฿</span><span>Pricing &amp; Packages</span>
-          <span class="nav-chevron" [class.expanded]="pricingExpanded">›</span>
-        </button>
-        @if (pricingExpanded) {
-          <div class="nav-children">
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'servicePricing'"
-              (click)="selectView('servicePricing')"
-            >
-              Service Pricing
-            </button>
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'packages'"
-              (click)="selectView('packages')"
-            >
-              Packages
-            </button>
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'memberships'"
-              (click)="selectView('memberships')"
-            >
-              Memberships
-            </button>
-            <button
-              type="button"
-              class="nav-child"
-              [class.active]="activeView === 'commissionRules'"
-              (click)="selectView('commissionRules')"
-            >
-              Commission Rules
-            </button>
-          </div>
-        }
-      </section>
+      <button
+        type="button"
+        class="nav-item"
+        [class.active]="activeView === 'packages'"
+        (click)="selectView('packages')"
+      >
+        <span>฿</span><span>Packages</span
+        ><span class="nav-count">{{ store.plans.length }}</span>
+      </button>
     </nav>
     <div class="sidebar-bottom">
       <span class="avatar">ผ</span>
