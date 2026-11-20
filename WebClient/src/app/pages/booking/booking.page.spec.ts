@@ -32,12 +32,15 @@ describe('BookingPage', () => {
     api = {
       appointments: vi.fn().mockResolvedValue([appointment]),
       updateAppointment: vi.fn().mockResolvedValue(appointment),
+      setAppointmentStatus: vi.fn().mockImplementation((id: string, status: Appointment['status']) =>
+        Promise.resolve({ ...appointment, id, status })),
     };
     TestBed.configureTestingModule({
       imports: [BookingPage],
       providers: [provideRouter([]), { provide: MassageApi, useValue: api }],
     });
     const store = TestBed.inject(WorkspaceStore);
+    store.activeSection = 'booking';
     store.selectedDate = date;
     store.selectedBranchId = 'branch';
     store.staff = ['staff-a', 'staff-b'].map((id) => ({ id, branchId: 'branch', name: id, email: null, isActive: true }));
@@ -89,6 +92,32 @@ describe('BookingPage', () => {
     }));
   });
 
+  it('ignores a drop while another save is still running', async () => {
+    const store = TestBed.inject(WorkspaceStore);
+    store.busy = true;
+    await drag(70, 90, 'staff-a');
+    expect(api['updateAppointment']).not.toHaveBeenCalled();
+  });
+
+  it('opens the booking dialog without the previous error', () => {
+    const store = TestBed.inject(WorkspaceStore);
+    store.errorMessage = 'ห้องหรือหมอนวดมีคิวนัดอื่นในช่วงเวลานี้แล้ว';
+    page.newBooking();
+    expect(store.errorMessage).toBe('');
+    store.errorMessage = 'ห้องหรือหมอนวดมีคิวนัดอื่นในช่วงเวลานี้แล้ว';
+    page.closeBookingDialog();
+    expect(store.errorMessage).toBe('');
+  });
+
+  it('cancels the appointment from the edit dialog', async () => {
+    const store = TestBed.inject(WorkspaceStore);
+    page.editBooking(appointment);
+    await page.setBookingStatus('Cancelled');
+    expect(api['setAppointmentStatus']).toHaveBeenCalledWith('appt', 'Cancelled');
+    expect(store.appointments.find((item) => item.id === 'appt')?.status).toBe('Cancelled');
+    expect(page.bookingDialogOpen).toBe(false);
+  });
+
   it('ends a leftward range selection at the slot where the drag began', () => {
     const element = row();
     const event = (clientX: number) => ({ button: 0, pointerId: 1, clientX, currentTarget: element });
@@ -103,14 +132,36 @@ describe('BookingPage', () => {
     expect(page.bookingTimeOptions).not.toContain('22:00');
   });
 
-  it('reloads the shared appointments when the date changes', async () => {
+  it('reloads the shared appointments once when the date changes', async () => {
     await page.setBookingDate('2026-10-21');
-    expect(api['appointments']).toHaveBeenCalledTimes(2);
+    expect(api['appointments']).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the latest day when an earlier day responds last', async () => {
+    const store = TestBed.inject(WorkspaceStore);
+    const nextDay = { ...appointment, id: 'next-day', startsAt: '2026-10-22T03:00:00+00:00', endsAt: '2026-10-22T04:00:00+00:00' };
+    let answerFirst!: (value: Appointment[]) => void;
+    api['appointments']
+      .mockReturnValueOnce(new Promise<Appointment[]>((resolve) => { answerFirst = resolve; }))
+      .mockResolvedValueOnce([nextDay]);
+
+    const first = page.setBookingDate('2026-10-21');
+    const second = page.setBookingDate('2026-10-22');
+    await second;
+    expect(store.busy).toBe(true);
+    expect(page.bookingLoading).toBe(true);
+
+    answerFirst([]);
+    await first;
+    expect(store.appointments).toEqual([nextDay]);
+    expect(page.selectedBookingAppointments.map((item: Appointment) => item.id)).toEqual(['next-day']);
+    expect(store.busy).toBe(false);
+    expect(page.bookingLoading).toBe(false);
   });
 
   it('groups the selected date by therapist, earliest first', () => {
     const later = { ...appointment, id: 'later', startsAt: apiTime('15:00'), endsAt: apiTime('16:00') };
-    page.bookingAppointments = [later, appointment];
+    TestBed.inject(WorkspaceStore).appointments = [later, appointment];
     expect(page.bookingAppointmentsForResource('staff-a').map((item: Appointment) => item.id)).toEqual(['appt', 'later']);
     expect(page.bookingAppointmentsForResource('staff-b')).toEqual([]);
   });

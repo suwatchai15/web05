@@ -103,3 +103,18 @@
   .new-booking { justify-self: stretch; justify-content: center; }
   .timeline-summary { overflow-x: auto; }
 }
+
+/* Status actions sit at the left of the dialog footer, apart from close/save. */
+.booking-status-actions { display: flex; gap: 9px; margin-right: auto; }
+.booking-status-button {
+  min-height: 37px;
+  padding: 0 13px;
+  border: 1px solid #dfe6df;
+  border-radius: 8px;
+  background: #fff;
+  color: #23513f;
+  font-size: 14px;
+  font-weight: 600;
+  &.danger { border-color: #f0c9c4; color: #b3261e; }
+  &:disabled { cursor: wait; opacity: .65; }
+}

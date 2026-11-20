@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { PosSession } from '../../core/pos-session';
 import { localDateValue } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment } from '../../core/models';
@@ -34,7 +36,7 @@ describe('AppointmentsPage', () => {
     };
     await TestBed.configureTestingModule({
       imports: [AppointmentsPage],
-      providers: [{ provide: MassageApi, useValue: api }],
+      providers: [provideRouter([]), { provide: MassageApi, useValue: api }],
     }).compileComponents();
 
     const store = TestBed.inject(WorkspaceStore);
@@ -83,6 +85,20 @@ describe('AppointmentsPage', () => {
     expect(store.selectedDate).toBe(before);
     expect(api['appointments']).not.toHaveBeenCalled();
     expect(store.errorMessage).toBe('');
+  });
+
+  it('sends a started appointment to POS for payment', async () => {
+    const store = TestBed.inject(WorkspaceStore);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    store.appointments = [{ ...appointment, status: 'InProgress' }];
+    fixture.destroy();
+    fixture = TestBed.createComponent(AppointmentsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.appointment-pay-button')!.click();
+    expect(TestBed.inject(PosSession).pendingAppointment?.id).toBe('appointment-1');
+    expect(navigate).toHaveBeenCalledWith('/pos');
   });
 
   it('opens the add modal from the page action', () => {

@@ -62,6 +62,10 @@ export class WorkspaceStore {
   private appointmentsKey = '';
   /** Set by loadWorkspace so the first page shown doesn't refetch the appointments it just loaded. */
   private appointmentsJustLoaded = false;
+  /** Sequence number of the latest `reloadAppointments` call. */
+  private appointmentsRequest = 0;
+  /** `run` blocks still in flight, so `busy` stays on until the last one settles. */
+  private running = 0;
 
   constructor(
     private readonly api: MassageApi,
@@ -303,10 +307,14 @@ export class WorkspaceStore {
 
   /** Reloads `appointments` for `selectedDate`; for use inside a `run` block. */
   async reloadAppointments(): Promise<void> {
+    const request = ++this.appointmentsRequest;
     const key = this.currentAppointmentsKey();
     const branchFilter = this.appointmentBranchFilter();
     const { from, to } = this.selectedDayRange(branchFilter);
-    this.appointments = await this.api.appointments(from, to, branchFilter);
+    const appointments = await this.api.appointments(from, to, branchFilter);
+    // Paging days quickly can return responses out of order; only the latest request may set the list.
+    if (request !== this.appointmentsRequest) return;
+    this.appointments = appointments;
     this.appointmentsKey = key;
   }
 
@@ -367,6 +375,7 @@ export class WorkspaceStore {
   }
 
   async run(action: () => Promise<void>): Promise<unknown | null> {
+    this.running += 1;
     this.busy = true;
     this.errorMessage = '';
     try {
@@ -387,7 +396,8 @@ export class WorkspaceStore {
         : this.errorText(error);
       return error;
     } finally {
-      this.busy = false;
+      this.running -= 1;
+      this.busy = this.running > 0;
       this.notifyView();
     }
   }

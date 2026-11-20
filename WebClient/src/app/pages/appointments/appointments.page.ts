@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
+import { AppointmentCheckout } from '../../core/appointment-checkout';
 import { AppointmentForm, appointmentFormFrom, appointmentRequest, defaultAppointmentForm } from '../../core/appointment-form';
 import { statusLabel, timeLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
@@ -36,6 +37,7 @@ export class AppointmentsPage implements OnInit {
   constructor(
     protected readonly store: WorkspaceStore,
     private readonly api: MassageApi,
+    protected readonly checkout: AppointmentCheckout,
     private readonly destroyRef: DestroyRef,
   ) {
     this.appointmentForm = defaultAppointmentForm(store);

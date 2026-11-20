@@ -1,13 +1,12 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
+import { AppointmentCheckout } from '../../core/appointment-checkout';
 import { AppointmentForm, appointmentFormFrom, appointmentRequest, defaultAppointmentForm } from '../../core/appointment-form';
-import { addDays, dateLabel, dayRange, localDateValue, minutesOfDay, statusLabel, timeLabel, todayValue, zonedDateTime } from '../../core/format';
+import { addDays, dateLabel, localDateValue, minutesOfDay, statusLabel, timeLabel, todayValue, zonedDateTime } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, Room, StaffMember } from '../../core/models';
-import { PosSession } from '../../core/pos-session';
 import { WorkspaceStore } from '../../core/workspace.store';
 
 /** Timeline shows 09:00–22:00 in 30-minute slots. */
@@ -36,8 +35,8 @@ export class BookingPage implements OnInit {
   /** Labels on every half-hour boundary, 09:00 through 22:00. */
   protected readonly bookingTimeSlots = Array.from({ length: slotCount + 1 }, (_, index) => minutesLabel(openingMinutes + index * slotMinutes));
   protected readonly gridSlots = Array.from({ length: slotCount }, (_, index) => index);
-  protected bookingAppointments: Appointment[] = [];
-  protected bookingLoading = false;
+  /** Appointment loads still in flight, for the "กำลังโหลด" hint. */
+  private loads = 0;
   protected bookingDialogOpen = false;
   protected bookingDraggedAppointmentId = '';
   /** Pointer x where the appointment drag began, so a drop moves it by the distance dragged. */
@@ -47,14 +46,13 @@ export class BookingPage implements OnInit {
   protected editingAppointmentId = '';
   protected appointmentForm: AppointmentForm;
   private now = Date.now();
-  /** Selected-date appointments, sorted and grouped by therapist; rebuilt only when the list or date changes. */
-  private timelineCache: { source: Appointment[]; date: string; sorted: Appointment[]; byStaff: Map<string, Appointment[]> } | null = null;
+  /** Selected-date appointments, sorted and grouped by therapist; rebuilt only when the list, date or branch changes. */
+  private timelineCache: { source: Appointment[]; key: string; sorted: Appointment[]; byStaff: Map<string, Appointment[]> } | null = null;
 
   constructor(
     protected readonly store: WorkspaceStore,
     private readonly api: MassageApi,
-    private readonly pos: PosSession,
-    private readonly router: Router,
+    private readonly checkout: AppointmentCheckout,
     private readonly changeDetector: ChangeDetectorRef,
     private readonly destroyRef: DestroyRef,
   ) {
@@ -62,10 +60,10 @@ export class BookingPage implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.loadBookingAppointments();
+    // The timeline reads the store's appointments; the store reloads them itself on a branch change.
+    void this.trackLoad(this.store.loadAppointmentsOnEnter());
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.appointmentForm = defaultAppointmentForm(this.store);
-      void this.loadBookingAppointments();
     });
     // Keeps the now-line and "due" colouring current while the page stays open.
     const clock = setInterval(() => {
@@ -73,6 +71,10 @@ export class BookingPage implements OnInit {
       this.changeDetector.markForCheck();
     }, 30_000);
     this.destroyRef.onDestroy(() => clearInterval(clock));
+  }
+
+  protected get bookingLoading(): boolean {
+    return this.loads > 0;
   }
 
   protected get bookingAgendaDateLabel(): string {
@@ -160,9 +162,7 @@ export class BookingPage implements OnInit {
     if (!value) return;
     this.store.selectedDate = value;
     this.appointmentForm.date = value;
-    this.bookingLoading = true;
-    await this.store.run(() => Promise.all([this.reloadBookingAppointments(), this.store.reloadAppointments()]).then(() => undefined));
-    this.bookingLoading = false;
+    await this.trackLoad(this.store.loadAppointments());
   }
 
   protected openDatePicker(event: MouseEvent): void {
@@ -182,12 +182,14 @@ export class BookingPage implements OnInit {
   }
 
   protected newBooking(): void {
+    this.store.errorMessage = '';
     this.editingAppointmentId = '';
     this.appointmentForm = defaultAppointmentForm(this.store);
     this.bookingDialogOpen = true;
   }
 
   protected editBooking(appointment: Appointment): void {
+    this.store.errorMessage = '';
     this.editingAppointmentId = appointment.id;
     this.appointmentForm = appointmentFormFrom(appointment, this.store.timeZoneOf(appointment.branchId));
     this.bookingDialogOpen = true;
@@ -196,6 +198,7 @@ export class BookingPage implements OnInit {
   protected closeBookingDialog(): void {
     this.bookingDialogOpen = false;
     this.editingAppointmentId = '';
+    this.store.errorMessage = '';
   }
 
   protected async createAppointment(): Promise<void> {
@@ -207,7 +210,7 @@ export class BookingPage implements OnInit {
       this.store.selectedDate = this.appointmentForm.date;
       this.appointmentForm.notes = '';
       this.bookingDialogOpen = false;
-      await Promise.all([this.store.reloadAppointments(), this.reloadBookingAppointments()]);
+      await this.store.reloadAppointments();
     });
   }
 
@@ -245,6 +248,7 @@ export class BookingPage implements OnInit {
     const service = this.store.services
       .filter((item) => item.isActive)
       .sort((first, second) => Math.abs(first.durationMinutes - minutes) - Math.abs(second.durationMinutes - minutes))[0];
+    this.store.errorMessage = '';
     this.editingAppointmentId = '';
     this.appointmentForm = {
       ...defaultAppointmentForm(this.store),
@@ -256,7 +260,7 @@ export class BookingPage implements OnInit {
   }
 
   protected startBookingDrag(event: DragEvent, appointment: Appointment): void {
-    if (appointment.status !== 'Scheduled' || !event.dataTransfer) {
+    if (appointment.status !== 'Scheduled' || !event.dataTransfer || this.store.busy) {
       event.preventDefault();
       return;
     }
@@ -278,8 +282,8 @@ export class BookingPage implements OnInit {
     const appointmentId = event.dataTransfer?.getData('text/plain') || this.bookingDraggedAppointmentId;
     this.bookingDragOverResourceId = '';
     this.bookingDraggedAppointmentId = '';
-    if (!appointmentId) return;
-    const appointment = this.bookingAppointments.find((item) => item.id === appointmentId);
+    if (!appointmentId || this.store.busy) return;
+    const appointment = this.store.appointments.find((item) => item.id === appointmentId);
     if (!appointment || appointment.status !== 'Scheduled') return;
 
     const row = event.currentTarget;
@@ -303,7 +307,7 @@ export class BookingPage implements OnInit {
         startsAt: start.toISOString(),
         notes: appointment.notes ?? '',
       });
-      await Promise.all([this.reloadBookingAppointments(), this.store.reloadAppointments()]);
+      await this.store.reloadAppointments();
     });
   }
 
@@ -315,41 +319,46 @@ export class BookingPage implements OnInit {
   protected async startBooking(appointment: Appointment): Promise<void> {
     if (appointment.status !== 'Scheduled' || this.store.busy) return;
     await this.store.run(async () => {
-      const updated = await this.api.setAppointmentStatus(appointment.id, 'InProgress');
-      this.bookingAppointments = this.bookingAppointments.map((item) => item.id === updated.id ? updated : item);
-      this.store.replaceAppointment(updated);
+      this.store.replaceAppointment(await this.api.setAppointmentStatus(appointment.id, 'InProgress'));
     });
   }
 
   protected payBooking(appointment: Appointment): void {
-    if (appointment.paidSaleId || !['InProgress', 'Completed'].includes(appointment.status)) return;
-    const service = this.store.services.find((item) => item.id === appointment.serviceId && item.isActive);
-    if (!service) {
-      this.store.errorMessage = 'ไม่พบบริการที่เปิดใช้งานสำหรับนัดหมายนี้';
-      return;
+    this.checkout.pay(appointment);
+  }
+
+  /** The appointment open in the edit dialog, for its status actions. */
+  protected get editingAppointment(): Appointment | null {
+    return this.store.appointments.find((item) => item.id === this.editingAppointmentId) ?? null;
+  }
+
+  /** Cancel or finish from the edit dialog, so the whole queue flow is reachable without leaving Booking. */
+  protected async setBookingStatus(status: 'Completed' | 'Cancelled'): Promise<void> {
+    const appointment = this.editingAppointment;
+    if (!appointment || this.store.busy) return;
+    const error = await this.store.run(async () => {
+      this.store.replaceAppointment(await this.api.setAppointmentStatus(appointment.id, status));
+    });
+    if (!error) this.closeBookingDialog();
+  }
+
+  private async trackLoad(load: Promise<void>): Promise<void> {
+    this.loads += 1;
+    try {
+      await load;
+    } finally {
+      this.loads -= 1;
     }
-    this.store.selectedDate = localDateValue(new Date(appointment.startsAt), this.store.timeZoneOf(appointment.branchId));
-    this.pos.startCheckout(appointment, service);
-    void this.router.navigateByUrl('/pos');
-  }
-
-  private async loadBookingAppointments(): Promise<void> {
-    this.bookingLoading = true;
-    await this.store.run(() => this.reloadBookingAppointments());
-    this.bookingLoading = false;
-  }
-
-  private async reloadBookingAppointments(): Promise<void> {
-    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
-    this.bookingAppointments = await this.api.appointments(from, to, this.store.selectedBranchId);
   }
 
   private timeline(): { sorted: Appointment[]; byStaff: Map<string, Appointment[]> } {
-    const source = this.bookingAppointments;
-    // The time zone is part of the date key: the same day covers different instants in another branch's zone.
-    const date = `${this.store.selectedDate}|${this.store.timeZone}`;
-    if (this.timelineCache?.source === source && this.timelineCache.date === date) return this.timelineCache;
+    const source = this.store.appointments;
+    const branchId = this.store.selectedBranchId;
+    // The time zone is part of the key: the same day covers different instants in another branch's zone.
+    const key = `${this.store.selectedDate}|${this.store.timeZone}|${branchId}`;
+    if (this.timelineCache?.source === source && this.timelineCache.key === key) return this.timelineCache;
     const sorted = source
+      .filter((appointment) => appointment.branchId === branchId)
       .map((appointment) => ({ appointment, start: new Date(appointment.startsAt) }))
       .filter(({ start }) => localDateValue(start, this.store.timeZone) === this.store.selectedDate)
       .sort((first, second) => first.start.getTime() - second.start.getTime())
@@ -362,7 +371,7 @@ export class BookingPage implements OnInit {
       if (row) row.push(appointment);
       else byStaff.set(appointment.staffId, [appointment]);
     }
-    this.timelineCache = { source, date, sorted, byStaff };
+    this.timelineCache = { source, key, sorted, byStaff };
     return this.timelineCache;
   }
 

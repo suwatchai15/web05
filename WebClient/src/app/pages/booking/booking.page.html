@@ -122,10 +122,23 @@
           <label>หมายเหตุ<textarea name="bookingNotes" [(ngModel)]="appointmentForm.notes" rows="2" maxlength="1000" placeholder="เพิ่มหมายเหตุ (ถ้ามี)"></textarea></label>
           @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
           <div class="booking-dialog-actions">
-            <button type="button" class="booking-cancel-button" (click)="closeBookingDialog()">ยกเลิก</button>
-            <button type="submit" class="booking-confirm-button" [disabled]="store.busy || !appointmentForm.customerId || !appointmentForm.serviceId || !appointmentForm.staffId || !appointmentForm.roomId">
-              {{ store.busy ? 'กำลังบันทึก...' : editingAppointmentId ? 'บันทึกการแก้ไข' : 'ยืนยันการจอง' }}
-            </button>
+            @if (editingAppointment; as editing) {
+              <span class="booking-status-actions">
+                @if (editing.status === 'InProgress') {
+                  <button type="button" class="booking-status-button" [disabled]="store.busy" (click)="setBookingStatus('Completed')">เสร็จสิ้น</button>
+                }
+                @if ((editing.status === 'Scheduled' || editing.status === 'InProgress') && !editing.paidSaleId) {
+                  <button type="button" class="booking-status-button danger" [disabled]="store.busy" (click)="setBookingStatus('Cancelled')">ยกเลิกคิว</button>
+                }
+              </span>
+            }
+            <button type="button" class="booking-cancel-button" (click)="closeBookingDialog()">ปิด</button>
+            @if (!editingAppointmentId || editingAppointment?.status === 'Scheduled') {
+              <!-- The server only reschedules appointments that haven't started. -->
+              <button type="submit" class="booking-confirm-button" [disabled]="store.busy || !appointmentForm.customerId || !appointmentForm.serviceId || !appointmentForm.staffId || !appointmentForm.roomId">
+                {{ store.busy ? 'กำลังบันทึก...' : editingAppointmentId ? 'บันทึกการแก้ไข' : 'ยืนยันการจอง' }}
+              </button>
+            }
           </div>
         </form>
       </section>

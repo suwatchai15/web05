@@ -41,8 +41,11 @@
                   <button type="button" [disabled]="store.busy" (click)="updateAppointmentStatus(appointment, 'InProgress')">เริ่ม</button>
                   <button class="users-delete-button" type="button" [disabled]="store.busy" (click)="updateAppointmentStatus(appointment, 'Cancelled')">ยกเลิก</button>
                 } @else if (appointment.status === 'InProgress') {
+                  @if (checkout.canPay(appointment)) { <button class="appointment-pay-button" type="button" [disabled]="store.busy" (click)="checkout.pay(appointment)">ชำระ</button> }
                   <button type="button" [disabled]="store.busy" (click)="updateAppointmentStatus(appointment, 'Completed')">เสร็จสิ้น</button>
                   <button class="users-delete-button" type="button" [disabled]="store.busy" (click)="updateAppointmentStatus(appointment, 'Cancelled')">ยกเลิก</button>
+                } @else if (checkout.canPay(appointment)) {
+                  <button class="appointment-pay-button" type="button" [disabled]="store.busy" (click)="checkout.pay(appointment)">ชำระ</button>
                 } @else {
                   <span class="appointment-no-actions">—</span>
                 }
