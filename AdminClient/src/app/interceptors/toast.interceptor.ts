@@ -1,29 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { inject } from '@angular/core';
 import { catchError, tap, throwError } from 'rxjs';
-
-export interface ToastNotice {
-  type: 'success' | 'error';
-  message: string;
-}
-
-@Injectable({ providedIn: 'root' })
-export class ToastService {
-  readonly notice = signal<ToastNotice | null>(null);
-  private timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-  show(type: ToastNotice['type'], message: string): void {
-    if (this.timeoutId) clearTimeout(this.timeoutId);
-    this.notice.set({ type, message });
-    this.timeoutId = setTimeout(() => this.dismiss(), 4000);
-  }
-
-  dismiss(): void {
-    if (this.timeoutId) clearTimeout(this.timeoutId);
-    this.timeoutId = undefined;
-    this.notice.set(null);
-  }
-}
+import { ToastService } from '../services/toast.service';
 
 export const toastInterceptor: HttpInterceptorFn = (request, next) => {
   const toast = inject(ToastService);

@@ -1,0 +1,144 @@
+<div class="admin-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="Sabai Platform Admin"
+      ><span class="brand-mark">S</span
+      ><span><strong>SABAI</strong><small>PLATFORM ADMIN</small></span></a
+    >
+    <div class="platform-label">
+      <span class="status-dot"></span><span>แพลตฟอร์ม</span
+      ><span class="platform-live">ONLINE</span>
+    </div>
+    <p class="nav-heading">จัดการระบบ</p>
+    <nav aria-label="เมนูผู้ดูแล">
+      <button
+        type="button"
+        class="nav-item"
+        [class.active]="activeView === 'dashboard'"
+        (click)="selectView('dashboard')"
+      >
+        <span>⌂</span><span>Dashboard</span>
+      </button>
+      <button
+        type="button"
+        class="nav-item"
+        [class.active]="activeView === 'organizations'"
+        (click)="selectView('organizations')"
+      >
+        <span>▦</span><span>Organizations</span
+        ><span class="nav-count">{{ store.tenants.length }}</span>
+      </button>
+      <section class="nav-group">
+        <button
+          type="button"
+          class="nav-group-toggle"
+          [class.active]="usersAccessActive"
+          [attr.aria-expanded]="usersAccessExpanded"
+          (click)="usersAccessExpanded = !usersAccessExpanded"
+        >
+          <span class="nav-group-icon">♙</span><span>Users &amp; Access</span>
+          <span class="nav-chevron" [class.expanded]="usersAccessExpanded">›</span>
+        </button>
+        @if (usersAccessExpanded) {
+          <div class="nav-children">
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'users'"
+              (click)="selectView('users')"
+            >
+              Users
+            </button>
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'roles'"
+              (click)="selectView('roles')"
+            >
+              Roles
+            </button>
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'permissions'"
+              (click)="selectView('permissions')"
+            >
+              Permissions
+            </button>
+          </div>
+        }
+      </section>
+      <section class="nav-group">
+        <button
+          type="button"
+          class="nav-group-toggle"
+          [class.active]="pricingActive"
+          [attr.aria-expanded]="pricingExpanded"
+          (click)="pricingExpanded = !pricingExpanded"
+        >
+          <span class="nav-group-icon">฿</span><span>Pricing &amp; Packages</span>
+          <span class="nav-chevron" [class.expanded]="pricingExpanded">›</span>
+        </button>
+        @if (pricingExpanded) {
+          <div class="nav-children">
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'servicePricing'"
+              (click)="selectView('servicePricing')"
+            >
+              Service Pricing
+            </button>
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'packages'"
+              (click)="selectView('packages')"
+            >
+              Packages
+            </button>
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'memberships'"
+              (click)="selectView('memberships')"
+            >
+              Memberships
+            </button>
+            <button
+              type="button"
+              class="nav-child"
+              [class.active]="activeView === 'commissionRules'"
+              (click)="selectView('commissionRules')"
+            >
+              Commission Rules
+            </button>
+          </div>
+        }
+      </section>
+    </nav>
+    <div class="sidebar-bottom">
+      <span class="avatar">ผ</span>
+      <span class="admin-profile"><strong>ผู้ดูแลระบบ</strong><small>Platform admin</small></span>
+      <button type="button" class="logout-button" (click)="logout()">ออกจากระบบ</button>
+    </div>
+  </aside>
+
+  <main id="overview" class="main-content">
+    <header class="topbar">
+      <div class="mobile-brand">
+        <span class="brand-mark">S</span><strong>SABAI <small>ADMIN</small></strong>
+      </div>
+      <div class="topbar-actions">
+        <span class="environment"><i></i> Platform admin</span
+        ><button type="button" class="mobile-logout" (click)="logout()">ออกจากระบบ</button>
+      </div>
+    </header>
+    <div class="page">
+      @if (store.errorMessage) {
+        <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
+      }
+      <router-outlet />
+      <footer>Massage Platform <span>·</span> พื้นที่ผู้ดูแลระบบ</footer>
+    </div>
+  </main>
+</div>

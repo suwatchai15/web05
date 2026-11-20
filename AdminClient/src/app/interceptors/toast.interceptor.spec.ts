@@ -1,7 +1,8 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { toastInterceptor, ToastService } from './toast';
+import { toastInterceptor } from './toast.interceptor';
+import { ToastService } from '../services/toast.service';
 
 describe('toastInterceptor', () => {
   let http: HttpTestingController;

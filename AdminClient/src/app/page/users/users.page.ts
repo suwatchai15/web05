@@ -1,0 +1,81 @@
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { AdminStore } from '../../services/admin-store';
+import { PlatformApi } from '../../services/platform-api';
+import { PlatformTenantUser } from '../../models/platform.models';
+
+@Component({
+  // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-users-page',
+  imports: [FormsModule],
+  templateUrl: './users.page.html',
+  styles: ':host { display: contents; }',
+  styleUrl: '../../admin.scss',
+})
+export class UsersPage implements OnInit {
+  protected readonly store = inject(AdminStore);
+  private readonly api = inject(PlatformApi);
+
+  protected selectedUserTenantId = '';
+  protected tenantUsers: PlatformTenantUser[] = [];
+  protected editingTenantUserId = '';
+  protected tenantUserForm = { email: '', password: '', role: 'Staff' as PlatformTenantUser['role'] };
+
+  ngOnInit(): void {
+    void this.store.run(() => this.store.loadCatalog());
+  }
+
+  protected async selectUserTenant(): Promise<void> {
+    this.tenantUsers = [];
+    this.resetTenantUserForm();
+    if (!this.selectedUserTenantId) return;
+    const tenantId = this.selectedUserTenantId;
+    await this.store.run(async () => {
+      const users = await this.api.tenantUsers(tenantId);
+      // Drop a late response for a tenant the admin has already switched away from.
+      if (this.selectedUserTenantId === tenantId) this.tenantUsers = users;
+    });
+  }
+
+  protected editTenantUser(user: PlatformTenantUser): void {
+    this.editingTenantUserId = user.id;
+    this.tenantUserForm = { email: user.email, password: '', role: user.role };
+  }
+
+  protected resetTenantUserForm(): void {
+    this.editingTenantUserId = '';
+    this.tenantUserForm = { email: '', password: '', role: 'Staff' };
+  }
+
+  protected async saveTenantUser(): Promise<void> {
+    const tenantId = this.selectedUserTenantId;
+    if (!tenantId) return;
+    await this.store.run(async () => {
+      const email = this.tenantUserForm.email.trim().toLowerCase();
+      if (this.editingTenantUserId) {
+        await this.api.updateTenantUser(tenantId, this.editingTenantUserId, {
+          email,
+          role: this.tenantUserForm.role,
+          ...(this.tenantUserForm.password ? { password: this.tenantUserForm.password } : {}),
+        });
+      } else {
+        await this.api.createTenantUser(tenantId, {
+          email,
+          password: this.tenantUserForm.password,
+          role: this.tenantUserForm.role === 'Manager' ? 'Manager' : 'Staff',
+        });
+      }
+      this.tenantUsers = await this.api.tenantUsers(tenantId);
+      this.resetTenantUserForm();
+    });
+  }
+
+  protected async toggleTenantUser(user: PlatformTenantUser): Promise<void> {
+    const tenantId = this.selectedUserTenantId;
+    await this.store.run(async () => {
+      await this.api.setTenantUserActive(tenantId, user.id, !user.isActive);
+      this.tenantUsers = await this.api.tenantUsers(tenantId);
+    });
+  }
+}

@@ -2,7 +2,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { routes } from './app.routes';
-import { toastInterceptor } from './toast';
+import { toastInterceptor } from './interceptors/toast.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [

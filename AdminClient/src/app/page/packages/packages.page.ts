@@ -1,0 +1,120 @@
+import { DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { AdminStore } from '../../services/admin-store';
+import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
+import { PlatformApi } from '../../services/platform-api';
+import { PlatformPlan } from '../../models/platform.models';
+
+/** Plan catalog plus per-tenant subscription assignment; serves both the Packages and the Service Pricing menu. */
+@Component({
+  // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
+  changeDetection: ChangeDetectionStrategy.Eager,
+  selector: 'app-packages-page',
+  imports: [DecimalPipe, FormsModule],
+  templateUrl: './packages.page.html',
+  styles: ':host { display: contents; }',
+  styleUrl: '../../admin.scss',
+})
+export class PackagesPage implements OnInit {
+  protected readonly store = inject(AdminStore);
+  private readonly api = inject(PlatformApi);
+  protected readonly title: string = inject(ActivatedRoute).snapshot.data['title'] ?? 'Packages';
+
+  protected planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  protected editingPlanId = '';
+  protected subscriptionTenantId = '';
+  /** Tenant whose subscription the form currently holds; saving is blocked until it matches the selection. */
+  protected subscriptionLoadedFor = '';
+  /** The loaded subscription's dates as shown in the form, with the exact instants they came from. */
+  private loadedSubscriptionDates: { startsAt: string; endsAt: string; startsAtInstant: string; endsAtInstant: string | null } | null = null;
+  protected subscriptionForm = this.emptySubscriptionForm();
+
+  ngOnInit(): void {
+    // Re-read on entry so the list reflects changes made since the page was last open.
+    void this.store.run(async () => {
+      await Promise.all([this.store.loadCatalog(), this.store.reloadPlans()]);
+      if (!this.subscriptionForm.planId) this.subscriptionForm = this.emptySubscriptionForm();
+    });
+  }
+
+  protected editPlan(plan: PlatformPlan): void {
+    this.editingPlanId = plan.id;
+    this.planForm = {
+      code: plan.code,
+      name: plan.name,
+      description: plan.description ?? '',
+      monthlyPrice: plan.monthlyPrice,
+      isActive: plan.isActive,
+    };
+  }
+
+  protected resetPlanForm(): void {
+    this.editingPlanId = '';
+    this.planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  }
+
+  protected async savePlan(): Promise<void> {
+    await this.store.run(async () => {
+      const value = { ...this.planForm, code: this.planForm.code.trim().toUpperCase(), name: this.planForm.name.trim() };
+      if (this.editingPlanId) await this.api.updatePlan(this.editingPlanId, value);
+      else await this.api.createPlan(value);
+      this.resetPlanForm();
+      await this.store.reloadPlans();
+    });
+  }
+
+  protected async selectSubscriptionTenant(): Promise<void> {
+    // Never leave the previous tenant's plan in the form: saving it would assign it to this tenant.
+    this.subscriptionLoadedFor = '';
+    this.loadedSubscriptionDates = null;
+    this.subscriptionForm = this.emptySubscriptionForm();
+    const tenantId = this.subscriptionTenantId;
+    if (!tenantId) return;
+    await this.store.run(async () => {
+      try {
+        const subscription = await this.api.subscription(tenantId);
+        if (this.subscriptionTenantId !== tenantId) return;
+        this.subscriptionLoadedFor = tenantId;
+        this.subscriptionForm = {
+          planId: subscription.planId,
+          startsAt: bangkokDate(subscription.startsAt),
+          endsAt: subscription.endsAt ? bangkokEndDate(subscription.endsAt) : '',
+          status: subscription.status,
+        };
+        this.loadedSubscriptionDates = { ...this.subscriptionForm, startsAtInstant: subscription.startsAt, endsAtInstant: subscription.endsAt };
+      } catch (error) {
+        if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
+        if (this.subscriptionTenantId !== tenantId) return;
+        this.subscriptionLoadedFor = tenantId;
+      }
+    });
+  }
+
+  protected async saveSubscription(): Promise<void> {
+    if (!this.subscriptionTenantId || this.subscriptionLoadedFor !== this.subscriptionTenantId) return;
+    const loaded = this.loadedSubscriptionDates;
+    await this.store.run(async () => {
+      await this.api.assignSubscription(this.subscriptionTenantId, {
+        planId: this.subscriptionForm.planId,
+        // An untouched date keeps its exact instant: a trial ending at 13:23 must not be cut back to midnight.
+        startsAt: this.subscriptionForm.startsAt === loaded?.startsAt ? loaded.startsAtInstant : bangkokMidnight(this.subscriptionForm.startsAt),
+        endsAt: !this.subscriptionForm.endsAt ? null
+          : this.subscriptionForm.endsAt === loaded?.endsAt && loaded.endsAtInstant ? loaded.endsAtInstant
+            : bangkokEndOfDay(this.subscriptionForm.endsAt),
+        status: this.subscriptionForm.status,
+      });
+    });
+  }
+
+  private emptySubscriptionForm() {
+    return {
+      planId: this.store.activePlans[0]?.id ?? '',
+      startsAt: todayInput(),
+      endsAt: '',
+      status: 'Active' as 'Active' | 'Cancelled',
+    };
+  }
+}

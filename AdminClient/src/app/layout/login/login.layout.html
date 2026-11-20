@@ -1,0 +1,37 @@
+<main class="auth-page">
+  <section class="auth-card">
+    <a class="brand auth-brand" href="/" aria-label="Massage Platform Admin"
+      ><span class="brand-mark">S</span
+      ><span><strong>SABAI</strong><small>PLATFORM ADMIN</small></span></a
+    >
+    <p class="eyebrow">PLATFORM ADMINISTRATION</p>
+    <h1>เข้าสู่ระบบผู้ดูแล</h1>
+    <p class="subtitle">ใช้บัญชีผู้ดูแลแพลตฟอร์มเพื่อจัดการร้านสมาชิก</p>
+    @if (store.errorMessage) {
+      <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
+    }
+    <form class="form-stack" (ngSubmit)="login()">
+      <label
+        >ชื่อผู้ใช้<input
+          name="username"
+          [(ngModel)]="loginForm.username"
+          required
+          autocomplete="username"
+      /></label>
+      <label
+        >รหัสผ่าน<input
+          name="password"
+          [(ngModel)]="loginForm.password"
+          type="password"
+          required
+          autocomplete="current-password"
+      /></label>
+      <button class="primary-button" type="submit" [disabled]="store.busy">
+        {{ store.busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ' }}
+      </button>
+    </form>
+    <p class="auth-footnote">
+      บัญชีผู้ดูแลกำหนดจากการตั้งค่า server เท่านั้น ไม่มีบัญชีเริ่มต้นที่ฝังในระบบ
+    </p>
+  </section>
+</main>

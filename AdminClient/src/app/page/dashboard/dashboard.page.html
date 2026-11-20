@@ -1,0 +1,41 @@
+  <section class="welcome">
+    <div>
+      <p class="eyebrow">PLATFORM OVERVIEW · {{ store.todayLabel }}</p>
+      <h1>ภาพรวมแพลตฟอร์ม</h1>
+      <p class="subtitle">จัดการร้านสมาชิกและบัญชีผู้ดูแลได้จากที่เดียว</p>
+    </div>
+    <button type="button" class="primary-button" routerLink="/organizations">
+      <span>＋</span> สร้างร้านใหม่
+    </button>
+  </section>
+
+  <section class="summary-grid" aria-label="สรุปสถานะร้านสมาชิก">
+    <article class="summary-card total-card">
+      <span class="summary-icon green">▦</span
+      ><span class="summary-label">ร้านสมาชิกทั้งหมด</span
+      ><strong>{{ store.tenants.length }}</strong
+      ><small>ร้านใน platform catalog</small>
+    </article>
+    <article class="summary-card">
+      <span class="summary-icon green">✓</span><span class="summary-label">เปิดใช้งาน</span
+      ><strong>{{ store.activeTenantCount }}</strong
+      ><small>สามารถเข้าสู่ระบบร้านได้</small>
+    </article>
+    <article class="summary-card">
+      <span class="summary-icon muted">Ⅱ</span><span class="summary-label">ระงับ</span
+      ><strong>{{ store.suspendedTenantCount }}</strong
+      ><small>ร้านที่ปิดการใช้งาน</small>
+    </article>
+  </section>
+
+  <section class="dashboard-panel">
+    <div class="dashboard-panel-icon">▦</div>
+    <div>
+      <p class="eyebrow">ORGANIZATION MANAGEMENT</p>
+      <h2>จัดการร้านสมาชิก</h2>
+      <p>ดูสถานะร้านที่ลงทะเบียนและสร้างองค์กรใหม่พร้อมฐานข้อมูลแยก</p>
+    </div>
+    <button type="button" class="primary-button" routerLink="/organizations">
+      ไปยัง Organizations <span>→</span>
+    </button>
+  </section>

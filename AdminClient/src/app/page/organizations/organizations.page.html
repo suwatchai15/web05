@@ -1,0 +1,183 @@
+  <section class="welcome">
+    <div>
+      <p class="eyebrow">ORGANIZATION MANAGEMENT · {{ store.todayLabel }}</p>
+      <h1>Organizations</h1>
+      <p class="subtitle">จัดการร้านสมาชิกและบัญชีเจ้าของร้าน</p>
+    </div>
+    <a class="primary-button" href="#create-tenant"><span>＋</span> สร้างร้านใหม่</a>
+  </section>
+  <div class="content-grid">
+    <section id="store.tenants" class="panel tenant-panel">
+      <div class="panel-heading">
+        <div>
+          <h2>ร้านสมาชิก</h2>
+          <p>แต่ละร้านมีฐานข้อมูลและบัญชีเจ้าของแยกกัน</p>
+        </div>
+        <span class="tenant-count"
+          >{{ filteredTenants.length }} <span>/ {{ store.tenants.length }}</span></span
+        >
+      </div>
+      <div class="tenant-tools">
+        <label class="tenant-search"
+          ><span aria-hidden="true">⌕</span
+          ><input
+            type="search"
+            aria-label="ค้นหาร้านสมาชิก"
+            [(ngModel)]="tenantSearch"
+            placeholder="ค้นหาชื่อร้านหรือรหัสร้าน"
+        /></label>
+        <div class="tenant-filters" aria-label="กรองสถานะร้าน">
+          <button
+            type="button"
+            [class.active]="tenantFilter === 'all'"
+            (click)="tenantFilter = 'all'"
+          >
+            ทั้งหมด <span>{{ store.tenants.length }}</span>
+          </button>
+          <button
+            type="button"
+            [class.active]="tenantFilter === 'active'"
+            (click)="tenantFilter = 'active'"
+          >
+            เปิดใช้งาน <span>{{ store.activeTenantCount }}</span>
+          </button>
+          <button
+            type="button"
+            [class.active]="tenantFilter === 'suspended'"
+            (click)="tenantFilter = 'suspended'"
+          >
+            ระงับ <span>{{ store.suspendedTenantCount }}</span>
+          </button>
+        </div>
+      </div>
+      @if (!store.tenants.length) {
+        <div class="empty-state">
+          <span class="empty-icon">▦</span><strong>ยังไม่มีร้านสมาชิก</strong>
+          <p>สร้างร้านแรกเพื่อเริ่มต้นใช้งานแพลตฟอร์ม</p>
+          <a href="#create-tenant">สร้างร้านสมาชิก <span>→</span></a>
+        </div>
+      } @else if (!filteredTenants.length) {
+        <div class="empty-state no-results">
+          <span class="empty-icon">⌕</span><strong>ไม่พบร้านที่ตรงกับการค้นหา</strong>
+          <p>ลองค้นหาด้วยชื่อหรือรหัสร้านอื่น</p>
+          <button type="button" (click)="tenantSearch = ''; tenantFilter = 'all'">
+            ล้างตัวกรอง
+          </button>
+        </div>
+      } @else {
+        <div class="tenant-list">
+          @for (tenant of filteredTenants; track tenant.id) {
+            <article class="tenant-row">
+              <span class="tenant-avatar" [class.inactive]="!tenant.isActive">{{
+                tenant.name.slice(0, 1)
+              }}</span>
+              <span class="tenant-copy"
+                ><strong>{{ tenant.name }}</strong
+                ><small><span>รหัสร้าน</span> {{ tenant.slug }} · {{ tenantPlanLabel(tenant) }}</small></span
+              >
+              <span
+                class="status"
+                [class.confirmed]="tenant.isActive"
+                [class.suspended]="!tenant.isActive"
+                ><i></i>{{ tenant.isActive ? 'เปิดใช้งาน' : 'ระงับ' }}</span
+              >
+              <button class="primary-button" type="button" (click)="toggleTenantActive(tenant)" [disabled]="store.busy">
+                {{ tenant.isActive ? 'ระงับร้าน' : 'เปิดใช้งาน' }}
+              </button>
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    <section id="create-tenant" class="panel create-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="form-kicker">NEW TENANT</p>
+          <h2>สร้างร้านสมาชิก</h2>
+          <p>ระบบจะ provision ฐานข้อมูลและบัญชีเจ้าของร้าน</p>
+        </div>
+        <span class="create-icon">＋</span>
+      </div>
+      <form class="form-stack" (ngSubmit)="createTenant()">
+        <label
+          >ชื่อร้าน<span class="required-mark">*</span
+          ><input
+            name="name"
+            [(ngModel)]="tenantForm.name"
+            required
+            minlength="2"
+            maxlength="160"
+            placeholder="เช่น บ้านสบาย นวดเพื่อสุขภาพ"
+        /></label>
+        <label
+          >รหัสร้าน (slug)<span class="required-mark">*</span
+          ><input
+            name="slug"
+            [(ngModel)]="tenantForm.slug"
+            required
+            minlength="1"
+            maxlength="63"
+            pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+            placeholder="baan-sabai"
+          /><small>ใช้อักษรอังกฤษตัวเล็ก ตัวเลข และขีดกลาง</small></label
+        >
+        <label
+          >อีเมลเจ้าของร้าน<span class="required-mark">*</span
+          ><input
+            name="ownerEmail"
+            type="email"
+            [(ngModel)]="tenantForm.ownerEmail"
+            required
+            maxlength="254"
+            placeholder="owner@example.com"
+        /></label>
+        <label
+          >รหัสผ่านชั่วคราว<span class="required-mark">*</span
+          ><input
+            name="ownerPassword"
+            type="password"
+            [(ngModel)]="tenantForm.ownerPassword"
+            required
+            minlength="12"
+            autocomplete="new-password"
+            placeholder="อย่างน้อย 12 ตัวอักษร"
+          /><small>ส่งมอบรหัสผ่านให้เจ้าของร้านผ่านช่องทางที่ปลอดภัย</small></label
+        >
+        <label
+          >แพ็กเกจ<span class="required-mark">*</span
+          ><select name="tenantPlan" [(ngModel)]="tenantForm.planId" required>
+            @for (plan of store.activePlans; track plan.id) {
+              <option [value]="plan.id">{{ plan.name }} ({{ plan.code }})</option>
+            }
+          </select>
+          @if (!store.activePlans.length) { <small>ยังไม่มีแพ็กเกจที่เปิดใช้งาน กรุณาสร้างแพ็กเกจก่อน</small> }
+        </label>
+        <label
+          >เริ่มใช้งาน<span class="required-mark">*</span
+          ><input name="tenantStartsAt" type="date" [(ngModel)]="tenantForm.startsAt" required
+        /></label>
+        <label
+          >สิ้นสุด<input name="tenantEndsAt" type="date" [(ngModel)]="tenantForm.endsAt"
+          /><small>เว้นว่างได้ถ้าไม่มีวันหมดอายุ</small></label
+        >
+        <button class="primary-button create-button" type="submit" [disabled]="store.busy || !tenantForm.planId">
+          {{ store.busy ? 'กำลังสร้างฐานข้อมูลร้าน…' : 'สร้างร้านและบัญชีเจ้าของ' }}
+          @if (!store.busy) {
+            <span>→</span>
+          }
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <section class="security-note">
+    <span class="security-icon">⌑</span>
+    <div>
+      <strong>การแยกข้อมูลและความปลอดภัย</strong>
+      <p>
+        API จะสร้างฐานข้อมูล PostgreSQL แยกต่อร้าน
+        รหัสผ่านชั่วคราวควรส่งให้เจ้าของร้านผ่านช่องทางที่ปลอดภัย
+      </p>
+    </div>
+  </section>

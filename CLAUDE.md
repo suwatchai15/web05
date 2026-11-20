@@ -76,7 +76,7 @@ Business rules enforced server-side (not just in the UI): no double-booking of a
 
 ### AdminClient
 
-Same single-component pattern: `src/app/app.ts` + `platform-api.ts`, talking to `/api/platform`.
+Layouts + routed pages, talking to `/api/platform` through `services/platform-api.ts` (models in `models/`). `app.ts`/`app.html` is only the toast and a `<router-outlet>` for a layout: `layout/login` (`/login`, `guestGuard`) and `layout/main` (sidebar, topbar, error banner and the page outlet, `authGuard` in `guards/auth.guard.ts`, which redirects to `/login?returnUrl=…`; an expired session in `store.run` does the same). Each menu is a lazily loaded child page of the main layout in `src/app/page/<name>/<name>.page.ts|html`, with its URL in `app.routes.ts` (`viewPaths`). Roles/Permissions share `RolesPage` and Packages/Service Pricing share `PackagesPage`, told apart by route `data.title`. `services/admin-store.ts` (`AdminStore`) holds the session, tenant/plan catalog and busy/error state; wrap async work in `store.run(...)`, which re-renders the zoneless shell when it settles. Bangkok date helpers are in `bangkok-date.ts`; `ToastService` is in `services/`, its HTTP interceptor in `interceptors/`. Angular 22 defaults components to OnPush, and `store.run` only re-renders from the root, so every layout/page must declare `changeDetection: ChangeDetectionStrategy.Eager` (as WebClient pages do) or async results such as login errors never render. Styles shared by the shell and pages live in `admin.scss` (pages include it via `styleUrl` with `:host { display: contents; }`); `app.scss` holds only the shell's `:host`.
 
 ## Repo hygiene
 

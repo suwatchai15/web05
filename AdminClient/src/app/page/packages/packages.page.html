@@ -1,0 +1,100 @@
+  <section class="welcome">
+    <div>
+      <p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p>
+      <h1>{{ title }}</h1>
+      <p class="subtitle">จัดการแพ็กเกจแพลตฟอร์มและกำหนดแพ็กเกจให้ร้านสมาชิก</p>
+    </div>
+  </section>
+  <div class="content-grid">
+    <section class="panel tenant-panel">
+      <div class="panel-heading">
+        <div><h2>แพ็กเกจ</h2><p>ราคา subscription รายเดือน ยังไม่มีการตัดชำระเงินจริง</p></div>
+        <span class="tenant-count">{{ store.plans.length }}</span>
+      </div>
+      @if (!store.plans.length) {
+        <div class="empty-state">
+          <span class="empty-icon">฿</span><strong>ยังไม่มีแพ็กเกจ</strong>
+          <p>สร้างแพ็กเกจแรกเพื่อกำหนดให้ร้านสมาชิก</p>
+        </div>
+      } @else {
+        <div class="tenant-list">
+          @for (plan of store.plans; track plan.id) {
+            <article class="tenant-row plan-row">
+              <span class="tenant-avatar" [class.inactive]="!plan.isActive">฿</span>
+              <span class="tenant-copy">
+                <strong>{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน</strong>
+                <small>{{ plan.code }} · {{ plan.description || 'ไม่มีรายละเอียด' }}</small>
+              </span>
+              <span class="status" [class.confirmed]="plan.isActive" [class.suspended]="!plan.isActive">
+                <i></i>{{ plan.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+              </span>
+              @if (plan.code === 'TRIAL') {
+                <small>แพ็กเกจระบบ</small>
+              } @else {
+                <button type="button" class="primary-button" (click)="editPlan(plan)">แก้ไข</button>
+              }
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="panel create-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="form-kicker">{{ editingPlanId ? 'EDIT PLAN' : 'NEW PLAN' }}</p>
+          <h2>{{ editingPlanId ? 'แก้ไขแพ็กเกจ' : 'สร้างแพ็กเกจ' }}</h2>
+          <p>การเปลี่ยนราคาจะมีผลกับการแสดงแพ็กเกจปัจจุบัน</p>
+        </div>
+      </div>
+      <form class="form-stack" (ngSubmit)="savePlan()">
+        <label>รหัสแพ็กเกจ<input name="planCode" [(ngModel)]="planForm.code" required maxlength="32" pattern="[A-Za-z0-9-]+" placeholder="STARTER" /></label>
+        <label>ชื่อแพ็กเกจ<input name="planName" [(ngModel)]="planForm.name" required maxlength="120" /></label>
+        <label>รายละเอียด<input name="planDescription" [(ngModel)]="planForm.description" maxlength="1000" /></label>
+        <label>ราคารายเดือน (บาท)<input name="monthlyPrice" type="number" [(ngModel)]="planForm.monthlyPrice" required min="0" max="99999999.99" step="0.01" /></label>
+        <label>สถานะแพ็กเกจ
+          <select name="planActive" [(ngModel)]="planForm.isActive">
+            <option [ngValue]="true">เปิดใช้งาน</option><option [ngValue]="false">ปิดใช้งาน</option>
+          </select>
+        </label>
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="store.busy">{{ editingPlanId ? 'บันทึกการแก้ไข' : 'สร้างแพ็กเกจ' }}</button>
+          @if (editingPlanId) {
+            <button class="primary-button" type="button" (click)="resetPlanForm()">ยกเลิก</button>
+          }
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <section class="panel subscription-panel">
+    <div class="panel-heading">
+      <div><p class="form-kicker">TENANT SUBSCRIPTION</p><h2>กำหนดแพ็กเกจให้ร้าน</h2><p>กำหนดหรือเปลี่ยนแผนแบบ manual; ระบบยังไม่เรียกเก็บเงิน</p></div>
+    </div>
+    <form class="form-stack subscription-form" (ngSubmit)="saveSubscription()">
+      <label>ร้านสมาชิก
+        <select name="subscriptionTenant" [disabled]="store.busy" [(ngModel)]="subscriptionTenantId" (ngModelChange)="selectSubscriptionTenant()">
+          <option value="">เลือกร้าน</option>
+          @for (tenant of store.tenants; track tenant.id) {
+            <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option>
+          }
+        </select>
+      </label>
+      <label>แพ็กเกจ
+        <select name="subscriptionPlan" [(ngModel)]="subscriptionForm.planId" required>
+          <option value="">เลือกแพ็กเกจ</option>
+          @for (plan of store.plans; track plan.id) {
+            @if (plan.isActive) { <option [value]="plan.id">{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน</option> }
+          }
+        </select>
+      </label>
+      <label>เริ่มวันที่<input name="subscriptionStart" type="date" [(ngModel)]="subscriptionForm.startsAt" required /></label>
+      <label>สิ้นสุดวันที่ (ไม่บังคับ)<input name="subscriptionEnd" type="date" [(ngModel)]="subscriptionForm.endsAt" /></label>
+      <label>สถานะ
+        <select name="subscriptionStatus" [(ngModel)]="subscriptionForm.status">
+          <option value="Active">Active</option><option value="Cancelled">Cancelled</option>
+        </select>
+      </label>
+      <button class="primary-button" type="submit" [disabled]="store.busy || !subscriptionTenantId || subscriptionLoadedFor !== subscriptionTenantId || !subscriptionForm.planId">บันทึกการกำหนดแพ็กเกจ</button>
+    </form>
+  </section>
