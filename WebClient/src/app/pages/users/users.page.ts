@@ -40,7 +40,7 @@ export class UsersPage implements OnInit {
   ngOnInit(): void {
     if (!this.store.canManage) return;
     void this.store.run(async () => {
-      this.users = await this.api.users();
+      [this.users] = await Promise.all([this.api.users(), this.store.reloadPlanLimits()]);
     });
   }
 
@@ -88,7 +88,7 @@ export class UsersPage implements OnInit {
       } else {
         await this.api.createUser({ ...this.userForm, role: this.userForm.role as 'Manager' | 'Staff' });
       }
-      this.users = await this.api.users();
+      [this.users] = await Promise.all([this.api.users(), this.store.reloadPlanLimits()]);
       this.closeUserDialog();
     });
   }
@@ -96,7 +96,7 @@ export class UsersPage implements OnInit {
   protected async toggleUserActive(user: TenantUser): Promise<void> {
     await this.store.run(async () => {
       await this.api.setUserActive(user.id, !user.isActive);
-      this.users = await this.api.users();
+      [this.users] = await Promise.all([this.api.users(), this.store.reloadPlanLimits()]);
     });
   }
 
@@ -114,7 +114,7 @@ export class UsersPage implements OnInit {
     if (!user || user.role === 'Owner' || user.id === this.store.currentUserId) return;
     const error = await this.store.run(async () => {
       await this.api.deleteUser(user.id);
-      this.users = await this.api.users();
+      [this.users] = await Promise.all([this.api.users(), this.store.reloadPlanLimits()]);
     });
     if (error === null) this.userDeleteTarget = null;
   }

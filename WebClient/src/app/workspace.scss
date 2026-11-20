@@ -947,3 +947,14 @@ button:disabled { cursor: wait; opacity: .65; }
 .data-table-card .data-table tr.data-table-empty-row:hover {
   background: transparent;
 }
+
+/* Shown where the plan's limit blocks adding a branch, a user or a bill (same look as the shell's expiry warning). */
+.plan-limit-note {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #e8c77a;
+  border-radius: 10px;
+  background: #fff6dd;
+  color: #6b4d06;
+  font-size: 0.9rem;
+}

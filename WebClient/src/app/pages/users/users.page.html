@@ -3,8 +3,9 @@
   <section class="users-workspace">
     <header class="users-toolbar">
       <div><strong>บัญชีในร้าน</strong><span>{{ users.length }} บัญชี</span></div>
-      <button class="primary-button" type="button" (click)="openUserCreate()">＋ เพิ่มผู้ใช้</button>
+      <button class="primary-button" type="button" (click)="openUserCreate()" [disabled]="!!store.userLimitMessage" [title]="store.userLimitMessage">＋ เพิ่มผู้ใช้</button>
     </header>
+    @if (store.userLimitMessage; as limitMessage) { <p class="plan-limit-note" role="status">{{ limitMessage }}</p> }
     <div class="data-table-card">
       <div class="data-table-scroll">
       <table class="data-table users-table" aria-label="บัญชีผู้ใช้ในร้าน">
@@ -20,7 +21,7 @@
                   <button class="users-manage-button" type="button" (click)="editUser(user)" [disabled]="store.busy || !canManageUser(user)" [title]="canManageUser(user) ? '' : 'เฉพาะเจ้าของร้านจัดการบัญชีนี้ได้'">แก้ไข</button>
                   <button class="users-delete-button" type="button" (click)="openUserDeleteConfirm(user)" [disabled]="store.busy || !canManageUser(user)">ลบ</button>
                   @if (user.role !== 'Owner' && user.id !== store.currentUserId) {
-                    <button type="button" (click)="toggleUserActive(user)" [disabled]="store.busy || !canManageUser(user)">{{ user.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
+                    <button type="button" (click)="toggleUserActive(user)" [disabled]="store.busy || !canManageUser(user) || (!user.isActive && !!store.userLimitMessage)" [title]="!user.isActive ? store.userLimitMessage : ''">{{ user.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
                   }
                 </td>
               </tr>

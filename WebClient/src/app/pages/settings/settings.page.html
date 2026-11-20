@@ -317,6 +317,12 @@
                 @if (renewChangesPlan) {
                   <div class="settings-warning">การต่ออายุครั้งนี้จะเปลี่ยนแพ็กเกจของร้านเป็น "{{ renewPlan?.name }}" เมื่อผู้ดูแลยืนยัน</div>
                 }
+                @if (renewOverLimits.length) {
+                  <div class="settings-warning" role="alert">
+                    ร้านใช้งานเกินแพ็กเกจ "{{ renewPlan?.name }}" อยู่แล้ว ({{ renewOverLimits.join(', ') }}) ข้อมูลเดิมยังใช้ได้ต่อ
+                    แต่จะเพิ่มสาขาหรือผู้ใช้ใหม่ไม่ได้ จนกว่าจะปิดใช้งานส่วนที่เกินหรือเปลี่ยนเป็นแพ็กเกจที่ใหญ่ขึ้น
+                  </div>
+                }
               </section>
 
               <section class="settings-card">

@@ -2,8 +2,9 @@
 <section class="branches-workspace">
   <header class="branches-toolbar">
     <div><strong>สาขาทั้งหมด</strong><span>{{ store.branches.length }} สาขา</span></div>
-    @if (store.canManage) { <button class="primary-button" type="button" (click)="openBranchCreate()">＋ เพิ่มสาขา</button> }
+    @if (store.canManage) { <button class="primary-button" type="button" (click)="openBranchCreate()" [disabled]="!!store.branchLimitMessage" [title]="store.branchLimitMessage">＋ เพิ่มสาขา</button> }
   </header>
+  @if (store.canManage && store.branchLimitMessage; as limitMessage) { <p class="plan-limit-note" role="status">{{ limitMessage }}</p> }
   <div class="data-table-card">
     <div class="data-table-scroll">
     <table class="data-table branches-table" aria-label="รายการสาขา">

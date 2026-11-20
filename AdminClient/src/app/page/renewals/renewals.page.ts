@@ -4,7 +4,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { bangkokEndDate } from '../../bangkok-date';
-import { PlatformRenewal, RenewalPaymentMethod, RenewalStatus } from '../../models/platform.models';
+import { PlanOverLimit, PlatformRenewal, RenewalLimitCheck, RenewalPaymentMethod, RenewalStatus } from '../../models/platform.models';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { ModalComponent } from '../../shared/modal/modal.component';
@@ -49,6 +49,8 @@ export class RenewalsPage implements OnInit, OnDestroy {
   protected statusFilter: StatusFilter = 'Pending';
   protected renewals: PlatformRenewal[] = [];
   protected confirmTarget: PlatformRenewal | null = null;
+  /** Usage check for `confirmTarget`'s plan; null while it loads. */
+  protected limitCheck: RenewalLimitCheck | null = null;
   protected rejectTarget: PlatformRenewal | null = null;
   protected rejectReason = '';
   /** Slip shown in the viewer: an object URL of the downloaded file. */
@@ -68,6 +70,30 @@ export class RenewalsPage implements OnInit, OnDestroy {
       ]);
       if (this.statusFilter === status) this.renewals = renewals;
     });
+  }
+
+  /** Opens the confirm dialog and checks whether the shop already uses more than the requested plan allows. */
+  protected openConfirm(item: PlatformRenewal): void {
+    this.confirmTarget = item;
+    this.limitCheck = null;
+    void this.store.run(async () => {
+      let check: RenewalLimitCheck;
+      try {
+        check = await this.api.renewalLimitCheck(item.renewal.id);
+      } catch {
+        // Only a warning: failing to check must not stop the admin from confirming a payment.
+        check = { checked: false, overLimits: [] };
+      }
+      if (this.confirmTarget === item) this.limitCheck = check;
+    });
+  }
+
+  protected overLimitLabel(over: PlanOverLimit): string {
+    return `${over.limit === 'Branches' ? 'สาขา' : 'ผู้ใช้'} ${over.used} จาก ${over.max}`;
+  }
+
+  protected overLimitsLabel(overLimits: PlanOverLimit[]): string {
+    return overLimits.map((over) => this.overLimitLabel(over)).join(', ');
   }
 
   protected async confirm(): Promise<void> {

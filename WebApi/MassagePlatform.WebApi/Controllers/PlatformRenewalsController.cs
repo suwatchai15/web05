@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using MassagePlatform.WebApi.Data;
 using MassagePlatform.WebApi.Services;
+using MassagePlatform.WebApi.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,10 @@ namespace MassagePlatform.WebApi.Controllers;
 /// </summary>
 [ApiController, Authorize(Roles = "PlatformAdmin")]
 [Route("api/platform/renewals")]
-public sealed class PlatformRenewalsController(PlatformDbContext platformDb, RenewalSlipStore slips) : ControllerBase
+public sealed class PlatformRenewalsController(
+    PlatformDbContext platformDb,
+    RenewalSlipStore slips,
+    TenantDatabase tenantDatabase) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<PlatformRenewalResponse>>> List(
@@ -47,6 +51,41 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb, Ren
     {
         if (!await platformDb.RenewalRequests.AnyAsync(x => x.Id == id, ct)) return NotFound(new { error = "ไม่พบคำขอนี้" });
         return slips.Find(id) is { } slip ? PhysicalFile(slip.Path, slip.ContentType) : NotFound(new { error = "คำขอนี้ยังไม่ได้แนบสลิป" });
+    }
+
+    /// <summary>
+    /// What the shop already uses beyond the requested plan's limits, shown in the confirm dialog so the admin
+    /// knows a downgrade leaves the shop unable to add branches or users. Confirming is still allowed.
+    /// <c>Checked</c> is false when the shop's database can't be read (suspended shop or database unreachable).
+    /// </summary>
+    [HttpGet("{id:guid}/limit-check")]
+    public async Task<ActionResult<RenewalLimitCheck>> LimitCheck(Guid id, CancellationToken ct)
+    {
+        var renewal = await platformDb.RenewalRequests.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (renewal is null) return NotFound(new { error = "ไม่พบคำขอนี้" });
+        var plan = renewal.PlanId is { } planId
+            ? await platformDb.Plans.AsNoTracking().SingleOrDefaultAsync(x => x.Id == planId, ct)
+            : null;
+        if (plan is null) return Ok(new RenewalLimitCheck(false, []));
+        var databaseName = await platformDb.Tenants.AsNoTracking()
+            .Where(x => x.Id == renewal.TenantId && x.IsActive)
+            .Select(x => x.DatabaseName)
+            .SingleOrDefaultAsync(ct);
+        if (databaseName is null) return Ok(new RenewalLimitCheck(false, []));
+
+        try
+        {
+            await using var tenantDb = new TenantDbContext(new DbContextOptionsBuilder<TenantDbContext>()
+                .UseNpgsql(tenantDatabase.ConnectionString(databaseName)).Options);
+            var branches = await tenantDb.Branches.CountAsync(x => x.IsActive, ct);
+            var users = await tenantDb.Users.CountAsync(x => x.IsActive, ct);
+            return Ok(new RenewalLimitCheck(true, PlanLimits.OverLimits(plan, branches, users)));
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            // Only a warning: an unreachable shop database must not block checking the payment.
+            return Ok(new RenewalLimitCheck(false, []));
+        }
     }
 
     [HttpPost("{id:guid}/confirm")]
@@ -102,6 +141,8 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb, Ren
         return Ok(SubscriptionController.ToResponse(renewal, slips.Exists(renewal.Id)));
     }
 }
+
+public sealed record RenewalLimitCheck(bool Checked, IReadOnlyList<PlanOverLimit> OverLimits);
 
 public sealed record RejectRenewalRequest([StringLength(500)] string? Reason);
 

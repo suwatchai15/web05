@@ -274,4 +274,87 @@ describe('PosPage', () => {
     expect(fixture.nativeElement.querySelector('.receipt-tax-button')).toBeNull();
     expect(fixture.nativeElement.querySelector('.tax-invoice-dialog')).toBeNull();
   });
+
+  it('disables payment once the daily bills reached the plan, and re-reads the count after a sale', async () => {
+    const full = { planName: 'เล็ก', maxBranches: null, maxUsers: null, maxBillsPerDay: 1, branches: 1, users: 1, billsToday: 1 };
+    api['planLimits'] = vi.fn()
+      .mockResolvedValueOnce({ ...full, billsToday: 0 })
+      .mockResolvedValue(full);
+    page.ngOnInit();
+    await fixture.whenStable();
+    expect(store.billLimitMessage).toBe('');
+    page.addPosService(service);
+
+    await page.submitPosSale();
+    page.addPosService(service);
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+
+    expect(api['planLimits']).toHaveBeenCalledTimes(2);
+    const payButton = fixture.nativeElement.querySelector('.pos-pay-button') as HTMLButtonElement;
+    expect(payButton.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('.plan-limit-note')?.textContent).toContain('สูงสุด 1 บิลต่อวัน');
+  });
+
+  it('starts the next bill as a walk-in after a sale, so points never go to the previous customer', async () => {
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership?.pointsBalance).toBe(120));
+
+    await page.submitPosSale();
+    expect(pos.customerId).toBe('');
+    expect(page.customerMembership).toBeNull();
+
+    page.addPosService(service);
+    await page.submitPosSale();
+    expect(api['createSale']).toHaveBeenLastCalledWith(expect.objectContaining({ customerId: null }));
+  });
+
+  it('starts a walk-in bill after paying for an appointment', async () => {
+    pos.startCheckout(appointment, service);
+    await page.submitPosSale();
+    expect(pos.customerId).toBe('');
+  });
+
+  it('goes back to a walk-in when the customer select is cleared', async () => {
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership).not.toBeNull());
+    page.selectCustomer(null);
+    expect(pos.customerId).toBe('');
+    expect(page.customerMembership).toBeNull();
+  });
+
+  it('gives back the appointment customer, therapist and room when its checkout cart is cleared', () => {
+    store.staff = [{ id: 'other-staff', branchId: 'branch-a', name: 'อื่น', email: null, isActive: true }];
+    store.rooms = [{ id: 'other-room', branchId: 'branch-a', name: 'อื่น', isActive: true }];
+    pos.startCheckout(appointment, service);
+
+    page.clearPosCart();
+
+    expect(pos.pendingAppointment).toBeNull();
+    expect(pos.cart).toEqual([]);
+    expect(pos.customerId).toBe('');
+    // The appointment's therapist and room were deactivated, so the first active ones take their place.
+    expect(pos.staffId).toBe('other-staff');
+    expect(pos.roomId).toBe('other-room');
+  });
+
+  it('keeps the chosen customer when an ordinary cart is cleared', () => {
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    page.clearPosCart();
+    expect(pos.cart).toEqual([]);
+    expect(pos.customerId).toBe('customer');
+  });
+
+  it('re-reads the bill count when the API refuses a sale', async () => {
+    api['planLimits'] = vi.fn().mockResolvedValue({ planName: 'เล็ก', maxBranches: null, maxUsers: null, maxBillsPerDay: 1, branches: 1, users: 1, billsToday: 1 });
+    api['createSale'].mockRejectedValue(new Error('refused'));
+    page.addPosService(service);
+
+    await page.submitPosSale();
+
+    expect(api['planLimits']).toHaveBeenCalled();
+    expect(store.billLimitMessage).toContain('สูงสุด 1 บิลต่อวัน');
+  });
 });

@@ -62,7 +62,7 @@
               </td>
               <td class="actions">
                 @if (item.renewal.status === 'Pending') {
-                  <button type="button" class="table-button" [disabled]="store.busy" (click)="confirmTarget = item">ยืนยัน</button>
+                  <button type="button" class="table-button" [disabled]="store.busy" (click)="openConfirm(item)">ยืนยัน</button>
                   <button type="button" class="table-button" [disabled]="store.busy" (click)="openReject(item)">ปฏิเสธ</button>
                 }
               </td>
@@ -91,6 +91,11 @@
     </dl>
     @if (!target.currentEndsAt) {
       <p class="modal-warning" role="note">ร้านนี้ไม่มีวันหมดอายุอยู่แล้ว การยืนยันจะทำให้ร้านมีวันหมดอายุ{{ target.confirmEndsAt ? ' ' + endLabel(target.confirmEndsAt) : '' }}</p>
+    }
+    @if (limitCheck?.overLimits?.length) {
+      <p class="modal-warning limit-warning" role="alert">ร้านใช้งานเกินแพ็กเกจ "{{ target.renewal.planName }}" อยู่แล้ว ({{ overLimitsLabel(limitCheck!.overLimits) }}) ยืนยันได้ แต่ร้านจะเพิ่มสาขาหรือผู้ใช้ใหม่ไม่ได้ จนกว่าจะปิดใช้งานส่วนที่เกินหรือต่ออายุเป็นแพ็กเกจที่ใหญ่ขึ้น</p>
+    } @else if (limitCheck && !limitCheck.checked) {
+      <p class="cell-sub limit-unchecked">ตรวจการใช้งานของร้านเทียบกับแพ็กเกจนี้ไม่ได้ (ร้านถูกระงับหรือเชื่อมต่อฐานข้อมูลร้านไม่ได้)</p>
     }
     <p class="cell-sub">วันหมดอายุใหม่ = วันหมดอายุเดิม + {{ cycleLabel(target.renewal.months) }} (ถ้าหมดอายุไปแล้ว นับจากวันนี้) และร้านจะถูกเปลี่ยนเป็นแพ็กเกจนี้</p>
     <div class="form-actions">

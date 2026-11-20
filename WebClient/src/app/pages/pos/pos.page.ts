@@ -11,6 +11,7 @@ import {
   MassageService,
   Reward,
   Room,
+  Sale,
   StaffMember,
   TenantTaxSettings,
 } from '../../core/models';
@@ -70,7 +71,8 @@ export class PosPage implements OnInit {
     }
     this.ensureStaffAndRoom();
     void this.store.run(async () => {
-      this.taxSettings = await this.api.taxSettings();
+      // Re-read today's bill count on entry: the shell may have loaded it yesterday or before other devices sold.
+      [this.taxSettings] = await Promise.all([this.api.taxSettings(), this.store.reloadPlanLimits()]);
     });
     if (this.pos.customerId) this.selectCustomer(this.pos.customerId);
     // The store has already dropped another branch's checkout and the old staff/room on branch change.
@@ -205,7 +207,18 @@ export class PosPage implements OnInit {
     }
   }
 
-  protected selectCustomer(customerId: string): void {
+  /** Empties the cart; an appointment checkout also gives back its customer, therapist and room. */
+  protected clearPosCart(): void {
+    const hadAppointment = !!this.pos.pendingAppointment;
+    this.pos.clearCart();
+    if (!hadAppointment) return;
+    this.selectCustomer('');
+    this.ensureStaffAndRoom();
+  }
+
+  /** `null` comes from clearing the select, which means a walk-in ("ลูกค้าทั่วไป"). */
+  protected selectCustomer(customerId: string | null): void {
+    customerId = customerId ?? '';
     this.pos.customerId = customerId;
     this.customerMembership = null;
     this.customerRewards = [];
@@ -261,27 +274,38 @@ export class PosPage implements OnInit {
       }
       const paidAppointmentId = pending?.id ?? '';
       const saleCustomerId = this.pos.customerId;
-      const sale = await this.api.createSale({
-        branchId,
-        customerId: saleCustomerId || null,
-        staffId: this.pos.staffId || null,
-        roomId: this.pos.roomId || null,
-        paymentMethod: this.pos.paymentMethod,
-        items: this.pos.cart.map(({ service, quantity }) => ({ serviceId: service.id, quantity })),
-        ...(paidAppointmentId ? { appointmentId: paidAppointmentId } : {}),
-        redeemPoints: this.redeemPoints,
-        ...(this.selectedRewardId ? { rewardId: this.selectedRewardId } : {}),
-      });
+      let sale: Sale;
+      try {
+        sale = await this.api.createSale({
+          branchId,
+          customerId: saleCustomerId || null,
+          staffId: this.pos.staffId || null,
+          roomId: this.pos.roomId || null,
+          paymentMethod: this.pos.paymentMethod,
+          items: this.pos.cart.map(({ service, quantity }) => ({ serviceId: service.id, quantity })),
+          ...(paidAppointmentId ? { appointmentId: paidAppointmentId } : {}),
+          redeemPoints: this.redeemPoints,
+          ...(this.selectedRewardId ? { rewardId: this.selectedRewardId } : {}),
+        });
+      } finally {
+        // Also after a refusal: another device may have used up today's bills since the count was loaded.
+        await this.store.reloadPlanLimits();
+      }
       this.pos.lastSale = sale;
       this.pos.cart = [];
       this.pos.pendingAppointment = null;
+      // The next bill starts as a walk-in, so it can't earn points for this customer by mistake.
+      this.pos.customerId = '';
+      this.customerMembership = null;
+      this.customerRewards = [];
       this.pointsToRedeem = 0;
       this.selectedRewardId = '';
       this.paymentDialogOpen = false;
       this.receiptDialogOpen = true;
-      // Points and reward quotas changed with the sale.
-      if (saleCustomerId && this.pos.customerId === saleCustomerId) await this.loadMember(saleCustomerId);
-      if (paidAppointmentId) await this.store.reloadAppointments();
+      if (paidAppointmentId) {
+        this.ensureStaffAndRoom();
+        await this.store.reloadAppointments();
+      }
     });
   }
 

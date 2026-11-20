@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MassageApi } from './massage-api';
-import { WorkspaceStore } from './workspace.store';
+import { PlanLimitsStatus } from './models';
+import { planLimitReached, WorkspaceStore } from './workspace.store';
+
+const limits = (value: Partial<PlanLimitsStatus> = {}): PlanLimitsStatus => ({
+  planName: 'เล็ก', maxBranches: null, maxUsers: null, maxBillsPerDay: null, branches: 0, users: 0, billsToday: 0, ...value,
+});
 
 describe('WorkspaceStore', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
@@ -111,5 +116,47 @@ describe('WorkspaceStore', () => {
     // 18 Nov 20:00 UTC is still the 18th at the UTC branch but already the 19th in Bangkok.
     expect(store.isOnSelectedDate('2026-11-18T20:00:00Z', 'utc')).toBe(false);
     expect(store.isOnSelectedDate('2026-11-18T20:00:00Z', 'bkk')).toBe(true);
+  });
+
+  it('loads plan limits with the workspace and reports each limit once it is reached', async () => {
+    api['planLimits'] = vi.fn().mockResolvedValue(limits({ maxBranches: 1, branches: 1, maxUsers: 3, users: 2, maxBillsPerDay: 5, billsToday: 5 }));
+
+    await store.loadWorkspace();
+
+    expect(api['planLimits']).toHaveBeenCalledTimes(1);
+    expect(store.branchLimitMessage).toContain('สูงสุด 1 สาขา');
+    expect(store.userLimitMessage).toBe('');
+    expect(store.billLimitMessage).toContain('สูงสุด 5 บิลต่อวัน');
+  });
+
+  it('treats a null limit as unlimited', async () => {
+    api['planLimits'] = vi.fn().mockResolvedValue(limits({ branches: 99, users: 99, billsToday: 999 }));
+    await store.reloadPlanLimits();
+
+    expect([store.branchLimitMessage, store.userLimitMessage, store.billLimitMessage]).toEqual(['', '', '']);
+    expect(planLimitReached(3, null)).toBe(false);
+    expect(planLimitReached(2, 3)).toBe(false);
+    expect(planLimitReached(3, 3)).toBe(true);
+  });
+
+  it('never blocks anything or fails the workspace when plan limits cannot be loaded', async () => {
+    api['planLimits'] = vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 500 }));
+
+    const error = await store.run(() => store.loadWorkspace());
+
+    expect(error).toBeNull();
+    expect(store.workspaceLoaded).toBe(true);
+    expect(store.planLimits).toBeNull();
+    expect(store.branchLimitMessage).toBe('');
+  });
+
+  it('drops plan limits on logout', async () => {
+    api['logout'] = vi.fn();
+    api['planLimits'] = vi.fn().mockResolvedValue(limits({ maxUsers: 1, users: 1 }));
+    await store.reloadPlanLimits();
+
+    store.logout();
+
+    expect(store.planLimits).toBeNull();
   });
 });

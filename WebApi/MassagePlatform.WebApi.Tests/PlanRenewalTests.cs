@@ -45,4 +45,24 @@ public sealed class PlanRenewalTests
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 0, 0, 0, Bangkok), RenewalPeriods.NewEnd(expired, 1, now));
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 0, 0, 0, Bangkok), RenewalPeriods.NewEnd(null, 1, now));
     }
+
+    [Fact]
+    public void A_smaller_plan_reports_the_branches_and_users_already_past_it()
+    {
+        var plan = new MassagePlatform.WebApi.Data.PlatformPlan { MaxBranches = 1, MaxUsers = 5, MaxBillsPerDay = 1 };
+
+        Assert.Equal(
+            [new PlanOverLimit("Branches", 3, 1)],
+            PlanLimits.OverLimits(plan, branches: 3, users: 5));
+        Assert.Equal(
+            [new PlanOverLimit("Branches", 2, 1), new PlanOverLimit("Users", 6, 5)],
+            PlanLimits.OverLimits(plan, branches: 2, users: 6));
+    }
+
+    [Fact]
+    public void Usage_within_or_without_limits_is_not_over()
+    {
+        Assert.Empty(PlanLimits.OverLimits(new MassagePlatform.WebApi.Data.PlatformPlan { MaxBranches = 3, MaxUsers = 3 }, 3, 3));
+        Assert.Empty(PlanLimits.OverLimits(new MassagePlatform.WebApi.Data.PlatformPlan(), 100, 100));
+    }
 }

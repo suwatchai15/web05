@@ -3,7 +3,7 @@ import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 import { dayRange, defaultTimeZone, localDateValue, todayValue } from './format';
 import { MassageApi } from './massage-api';
-import { Appointment, Branch, Customer, DemoDataStatus, MassageService, Room, StaffMember } from './models';
+import { Appointment, Branch, Customer, DemoDataStatus, MassageService, PlanLimitsStatus, Room, StaffMember } from './models';
 import { PosSession } from './pos-session';
 import { SiteInfo, takeHandoffCode } from './shop-host';
 
@@ -41,6 +41,8 @@ export class WorkspaceStore {
   currentUserRole = '';
   subscriptionEndsAt: string | null = null;
   isTrial = false;
+  /** Plan limits and usage; null until loaded (or if loading failed), which never blocks anything. */
+  planLimits: PlanLimitsStatus | null = null;
   selectedDate = todayValue(defaultTimeZone);
   branches: Branch[] = [];
   services: MassageService[] = [];
@@ -253,6 +255,7 @@ export class WorkspaceStore {
     this.currentUserRole = '';
     this.subscriptionEndsAt = null;
     this.isTrial = false;
+    this.planLimits = null;
     this.demoDataStatus = null;
     this.branches = [];
     this.services = [];
@@ -291,6 +294,42 @@ export class WorkspaceStore {
       await this.run(() => this.reloadAppointments());
       this.branchChanged.next(branch.id);
     }
+  }
+
+  /**
+   * Re-reads plan limits and usage, e.g. after adding a branch, a user or a sale. A failure only leaves the
+   * buttons enabled (the API still enforces the limits), so it never fails the surrounding `run`.
+   */
+  async reloadPlanLimits(): Promise<void> {
+    try {
+      this.planLimits = await this.api.planLimits();
+    } catch {
+      this.planLimits = null;
+    }
+  }
+
+  /** Thai message when one more branch would exceed the plan, otherwise ''. */
+  get branchLimitMessage(): string {
+    const limits = this.planLimits;
+    return limits && planLimitReached(limits.branches, limits.maxBranches)
+      ? `แพ็กเกจ ${limits.planName ?? 'ปัจจุบัน'} เปิดได้สูงสุด ${limits.maxBranches} สาขา ต่ออายุเป็นแพ็กเกจที่ใหญ่ขึ้นได้ที่หน้าตั้งค่า`
+      : '';
+  }
+
+  /** Thai message when one more active user would exceed the plan, otherwise ''. */
+  get userLimitMessage(): string {
+    const limits = this.planLimits;
+    return limits && planLimitReached(limits.users, limits.maxUsers)
+      ? `แพ็กเกจ ${limits.planName ?? 'ปัจจุบัน'} มีผู้ใช้ได้สูงสุด ${limits.maxUsers} บัญชี ต่ออายุเป็นแพ็กเกจที่ใหญ่ขึ้นได้ที่หน้าตั้งค่า`
+      : '';
+  }
+
+  /** Thai message when today's bills already reached the plan, otherwise ''. */
+  get billLimitMessage(): string {
+    const limits = this.planLimits;
+    return limits && planLimitReached(limits.billsToday, limits.maxBillsPerDay)
+      ? `แพ็กเกจ ${limits.planName ?? 'ปัจจุบัน'} เปิดบิลได้สูงสุด ${limits.maxBillsPerDay} บิลต่อวัน วันนี้ครบแล้ว`
+      : '';
   }
 
   /** Reloads `appointments` for `selectedDate`, reporting errors in the banner. */
@@ -367,7 +406,7 @@ export class WorkspaceStore {
     this.branchSelectionRequired = activeBranches.length > 1 && !hasSavedBranch;
     this.branchDialogOpen = this.branchSelectionRequired;
     if (activeBranches.length === 1) sessionStorage.setItem(branchStorageKey, branchId);
-    await this.reloadAppointments();
+    await Promise.all([this.reloadAppointments(), this.reloadPlanLimits()]);
     this.demoDataStatus = this.canManage ? await this.api.demoDataStatus() : null;
     this.appointmentsJustLoaded = !this.workspaceLoaded;
     this.workspaceLoaded = true;
@@ -445,6 +484,11 @@ export class WorkspaceStore {
     }
     return error instanceof Error ? error.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';
   }
+}
+
+/** True once `count` meets a limit; a null limit is unlimited (mirrors PlanLimits.Reached in the API). */
+export function planLimitReached(count: number, max: number | null): boolean {
+  return max !== null && count >= max;
 }
 
 /**

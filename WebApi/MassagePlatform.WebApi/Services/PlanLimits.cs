@@ -40,10 +40,25 @@ public sealed class PlanLimits(PlatformDbContext platformDb, TenantDbContext db,
         return Reached(count, max) ? $"แพ็กเกจ {plan.Name} เปิดบิลได้สูงสุด {max} บิลต่อวัน วันนี้ครบแล้ว" : null;
     }
 
+    /// <summary>Today's sales (Bangkok day, all branches). A voided sale gives its slot back.</summary>
     public Task<int> CountBillsTodayAsync(CancellationToken ct)
     {
         var (start, end) = BusinessDay(DateTimeOffset.UtcNow);
-        return db.Sales.CountAsync(x => x.CreatedAt >= start && x.CreatedAt < end, ct);
+        return db.Sales.CountAsync(x => x.CreatedAt >= start && x.CreatedAt < end && x.Status != "Voided", ct);
+    }
+
+    /// <summary>The current plan's limits next to what the shop uses now, so the UI can disable actions up front.</summary>
+    public async Task<PlanLimitsStatus> StatusAsync(CancellationToken ct)
+    {
+        var plan = await CurrentPlanAsync(ct);
+        return new PlanLimitsStatus(
+            plan?.Name,
+            plan?.MaxBranches,
+            plan?.MaxUsers,
+            plan?.MaxBillsPerDay,
+            await db.Branches.CountAsync(x => x.IsActive, ct),
+            await db.Users.CountAsync(x => x.IsActive, ct),
+            await CountBillsTodayAsync(ct));
     }
 
     public async Task<PlatformPlan?> CurrentPlanAsync(CancellationToken ct)
@@ -57,6 +72,18 @@ public sealed class PlanLimits(PlatformDbContext platformDb, TenantDbContext db,
 
     public static bool Reached(int count, int? max) => max.HasValue && count >= max.Value;
 
+    /// <summary>
+    /// Limits of <paramref name="plan"/> that the shop's active branches and users already exceed, e.g. before
+    /// switching a shop to a smaller plan. Bills per day are left out: they start again every day.
+    /// </summary>
+    public static IReadOnlyList<PlanOverLimit> OverLimits(PlatformPlan plan, int branches, int users)
+    {
+        var over = new List<PlanOverLimit>();
+        if (plan.MaxBranches is int maxBranches && branches > maxBranches) over.Add(new("Branches", branches, maxBranches));
+        if (plan.MaxUsers is int maxUsers && users > maxUsers) over.Add(new("Users", users, maxUsers));
+        return over;
+    }
+
     /// <summary>UTC bounds of the Bangkok calendar day containing <paramref name="now"/>.</summary>
     public static (DateTimeOffset Start, DateTimeOffset End) BusinessDay(DateTimeOffset now)
     {
@@ -65,3 +92,16 @@ public sealed class PlanLimits(PlatformDbContext platformDb, TenantDbContext db,
         return (start.ToUniversalTime(), start.AddDays(1).ToUniversalTime());
     }
 }
+
+/// <summary>GET /api/plan-limits: limits of the shop's plan (null = unlimited) and current usage.</summary>
+public sealed record PlanLimitsStatus(
+    string? PlanName,
+    int? MaxBranches,
+    int? MaxUsers,
+    int? MaxBillsPerDay,
+    int Branches,
+    int Users,
+    int BillsToday);
+
+/// <summary>A plan limit the shop is already past: <paramref name="Limit"/> is "Branches" or "Users".</summary>
+public sealed record PlanOverLimit(string Limit, int Used, int Max);
