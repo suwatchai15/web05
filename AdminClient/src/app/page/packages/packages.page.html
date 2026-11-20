@@ -53,9 +53,9 @@
         <label>รายละเอียด<input name="planDescription" [(ngModel)]="planForm.description" maxlength="1000" /></label>
         <label>ราคารายเดือน (บาท)<input name="monthlyPrice" type="number" [(ngModel)]="planForm.monthlyPrice" required min="0" max="99999999.99" step="0.01" /></label>
         <label>สถานะแพ็กเกจ
-          <select name="planActive" [(ngModel)]="planForm.isActive">
-            <option [ngValue]="true">เปิดใช้งาน</option><option [ngValue]="false">ปิดใช้งาน</option>
-          </select>
+          <ng-select name="planActive" [(ngModel)]="planForm.isActive" [clearable]="false" [searchable]="false">
+            <ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option>
+          </ng-select>
         </label>
         <div class="form-actions">
           <button class="primary-button" type="submit" [disabled]="store.busy">{{ editingPlanId ? 'บันทึกการแก้ไข' : 'สร้างแพ็กเกจ' }}</button>
@@ -73,27 +73,25 @@
     </div>
     <form class="form-stack subscription-form" (ngSubmit)="saveSubscription()">
       <label>ร้านสมาชิก
-        <select name="subscriptionTenant" [disabled]="store.busy" [(ngModel)]="subscriptionTenantId" (ngModelChange)="selectSubscriptionTenant()">
-          <option value="">เลือกร้าน</option>
+        <ng-select name="subscriptionTenant" [disabled]="store.busy" [(ngModel)]="subscriptionTenantId" (ngModelChange)="selectSubscriptionTenant()" placeholder="เลือกร้าน" [clearable]="true">
           @for (tenant of store.tenants; track tenant.id) {
-            <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option>
+            <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option>
           }
-        </select>
+        </ng-select>
       </label>
       <label>แพ็กเกจ
-        <select name="subscriptionPlan" [(ngModel)]="subscriptionForm.planId" required>
-          <option value="">เลือกแพ็กเกจ</option>
+        <ng-select name="subscriptionPlan" [(ngModel)]="subscriptionForm.planId" required placeholder="เลือกแพ็กเกจ" [clearable]="false">
           @for (plan of store.plans; track plan.id) {
-            @if (plan.isActive) { <option [value]="plan.id">{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน</option> }
+            @if (plan.isActive) { <ng-option [value]="plan.id">{{ plan.name }} · {{ plan.monthlyPrice | number: '1.2-2' }} ฿/เดือน</ng-option> }
           }
-        </select>
+        </ng-select>
       </label>
       <label>เริ่มวันที่<input name="subscriptionStart" type="date" [(ngModel)]="subscriptionForm.startsAt" required /></label>
       <label>สิ้นสุดวันที่ (ไม่บังคับ)<input name="subscriptionEnd" type="date" [(ngModel)]="subscriptionForm.endsAt" /></label>
       <label>สถานะ
-        <select name="subscriptionStatus" [(ngModel)]="subscriptionForm.status">
-          <option value="Active">Active</option><option value="Cancelled">Cancelled</option>
-        </select>
+        <ng-select name="subscriptionStatus" [(ngModel)]="subscriptionForm.status" [clearable]="false" [searchable]="false">
+          <ng-option value="Active">Active</ng-option><ng-option value="Cancelled">Cancelled</ng-option>
+        </ng-select>
       </label>
       <button class="primary-button" type="submit" [disabled]="store.busy || !subscriptionTenantId || subscriptionLoadedFor !== subscriptionTenantId || !subscriptionForm.planId">บันทึกการกำหนดแพ็กเกจ</button>
     </form>

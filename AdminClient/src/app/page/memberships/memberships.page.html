@@ -5,10 +5,9 @@
   <section class="panel tenant-panel">
     <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>เลือกร้านเพื่อจัดการระดับสมาชิก</p></div></div>
     <label>ร้านสมาชิก
-      <select name="membershipTenant" [disabled]="store.busy" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()">
-        <option value="">เลือกร้าน</option>
-        @for (tenant of store.activeTenants; track tenant.id) { <option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</option> }
-      </select>
+      <ng-select name="membershipTenant" [disabled]="store.busy" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()" placeholder="เลือกร้าน" [clearable]="true">
+        @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
+      </ng-select>
     </label>
   </section>
   @if (selectedMembershipTenantId) {
@@ -37,7 +36,7 @@
           <label>ชื่อระดับ<input name="membershipTierName" [(ngModel)]="membershipTierForm.name" required maxlength="100" /></label>
           <label>แต้มที่ได้รับต่อยอด ฿100<input name="pointsPer100Baht" type="number" [(ngModel)]="membershipTierForm.pointsPer100Baht" required min="0.0001" max="1000" step="0.0001" /></label>
           <label>มูลค่าส่วนลดต่อ 1 แต้ม (บาท)<input name="bahtPerPoint" type="number" [(ngModel)]="membershipTierForm.bahtPerPoint" required min="0.0001" max="1000" step="0.0001" /></label>
-          <label>สถานะ<select name="membershipTierActive" [(ngModel)]="membershipTierForm.isActive"><option [ngValue]="true">เปิดใช้งาน</option><option [ngValue]="false">ปิดใช้งาน</option></select></label>
+          <label>สถานะ<ng-select name="membershipTierActive" [(ngModel)]="membershipTierForm.isActive" [clearable]="false" [searchable]="false"><ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option></ng-select></label>
           <div class="form-actions"><button class="primary-button" type="submit" [disabled]="store.busy">{{ editingMembershipTierId ? 'บันทึก' : 'สร้างระดับ' }}</button>
             @if (editingMembershipTierId) { <button class="primary-button" type="button" (click)="resetMembershipTierForm()">ยกเลิก</button> }</div>
         </form>

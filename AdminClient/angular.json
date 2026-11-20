@@ -29,7 +29,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.scss"]
+            "styles": ["node_modules/@ng-select/ng-select/themes/default.theme.css", "src/styles.scss"]
           },
           "configurations": {
             "production": {

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { PlatformCommissionOptions, PlatformCommissionRule } from '../../models/platform.models';
@@ -8,7 +9,7 @@ import { PlatformCommissionOptions, PlatformCommissionRule } from '../../models/
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-commission-rules-page',
-  imports: [FormsModule],
+  imports: [FormsModule, NgSelectComponent, NgOptionComponent],
   templateUrl: './commission-rules.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',

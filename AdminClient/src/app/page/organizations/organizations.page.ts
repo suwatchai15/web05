@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { AdminStore } from '../../services/admin-store';
 import { bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
 import { PlatformApi } from '../../services/platform-api';
@@ -9,7 +10,7 @@ import { Tenant } from '../../models/platform.models';
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-organizations-page',
-  imports: [FormsModule],
+  imports: [FormsModule, NgSelectComponent, NgOptionComponent],
   templateUrl: './organizations.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',

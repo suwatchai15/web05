@@ -146,11 +146,11 @@
         >
         <label
           >แพ็กเกจ<span class="required-mark">*</span
-          ><select name="tenantPlan" [(ngModel)]="tenantForm.planId" required>
+          ><ng-select name="tenantPlan" [(ngModel)]="tenantForm.planId" required [clearable]="false">
             @for (plan of store.activePlans; track plan.id) {
-              <option [value]="plan.id">{{ plan.name }} ({{ plan.code }})</option>
+              <ng-option [value]="plan.id">{{ plan.name }} ({{ plan.code }})</ng-option>
             }
-          </select>
+          </ng-select>
           @if (!store.activePlans.length) { <small>ยังไม่มีแพ็กเกจที่เปิดใช้งาน กรุณาสร้างแพ็กเกจก่อน</small> }
         </label>
         <label

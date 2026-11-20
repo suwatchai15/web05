@@ -162,6 +162,25 @@ describe('App', () => {
     expect(root.textContent).toContain('สะสม/แลกคะแนน');
   });
 
+  it('renders ng-select pickers with their bound labels and placeholders', async () => {
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true }],
+        plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', monthlyPrice: 990, isActive: true }],
+      },
+    });
+    const fixture = await open('/packages');
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    const picker = (name: string) => root.querySelector(`ng-select[name="${name}"]`);
+    expect(root.querySelector('select')).toBeNull();
+    expect(picker('planActive')?.querySelector('.ng-value-label')?.textContent).toContain('เปิดใช้งาน');
+    expect(picker('subscriptionStatus')?.querySelector('.ng-value-label')?.textContent).toContain('Active');
+    expect(picker('subscriptionPlan')?.querySelector('.ng-value-label')?.textContent).toContain('Starter');
+    expect(picker('subscriptionTenant')?.querySelector('.ng-placeholder')?.textContent).toContain('เลือกร้าน');
+  });
+
   it('keeps an untouched subscription end time and treats a picked end date as inclusive', async () => {
     const assignSubscription = vi.fn().mockResolvedValue(undefined);
     TestBed.overrideProvider(PlatformApi, {

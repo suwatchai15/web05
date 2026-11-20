@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { ActivatedRoute } from '@angular/router';
 import { AdminStore } from '../../services/admin-store';
 import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
@@ -13,7 +14,7 @@ import { PlatformPlan } from '../../models/platform.models';
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-packages-page',
-  imports: [DecimalPipe, FormsModule],
+  imports: [DecimalPipe, FormsModule, NgSelectComponent, NgOptionComponent],
   templateUrl: './packages.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',

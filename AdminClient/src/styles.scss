@@ -38,3 +38,36 @@ body {
   color: inherit;
   cursor: pointer;
 }
+
+/* ng-select (global, unencapsulated): match the admin form inputs. */
+.ng-select .ng-select-container {
+  min-height: 41px;
+  border: 1px solid #e1e6df;
+  border-radius: 9px;
+  color: #26352e;
+  font-family: 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+}
+.ng-select.ng-select-single .ng-select-container {
+  height: 41px;
+}
+.ng-select.ng-select-focused:not(.ng-select-opened) > .ng-select-container {
+  border-color: #749585;
+  box-shadow: 0 0 0 3px rgb(116 149 133 / 15%);
+}
+.ng-select.ng-select-disabled > .ng-select-container {
+  background: #f4f5f2;
+}
+.ng-dropdown-panel {
+  font-family: 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif;
+  font-size: 12px;
+}
+.ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-marked {
+  background: #eef4f0;
+}
+.ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-selected,
+.ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-selected.ng-option-marked {
+  background: #dfeae3;
+  color: #26352e;
+}
