@@ -26,26 +26,6 @@
   gap: 16px;
 }
 
-.crm-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-
-  h1 {
-    margin: 0;
-    color: #243d32;
-    font-size: 26px;
-    font-weight: 700;
-  }
-
-  p {
-    margin: 2px 0 0;
-    color: #7f8c85;
-    font-size: 14px;
-  }
-}
-
 // ── Summary cards ──
 .crm-metrics {
   display: grid;
@@ -93,6 +73,10 @@ strong.tone-other { color: #3f6e57; }
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.crm-add {
+  margin-left: auto;
 }
 
 .crm-search {
@@ -221,6 +205,10 @@ strong.tone-other { color: #3f6e57; }
     color: #8a968f;
     font-size: 13px;
   }
+}
+
+.crm-nowrap {
+  white-space: nowrap;
 }
 
 .crm-muted {
@@ -544,10 +532,6 @@ strong.tone-other { color: #3f6e57; }
 }
 
 @media (max-width: 480px) {
-  .crm-heading h1 {
-    font-size: 22px;
-  }
-
   .crm-metrics article {
     min-height: 80px;
     padding: 14px 16px;
@@ -560,5 +544,9 @@ strong.tone-other { color: #3f6e57; }
   .crm-tools {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .crm-add {
+    margin-left: 0;
   }
 }

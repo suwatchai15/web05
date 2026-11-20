@@ -106,16 +106,13 @@ public sealed class MembershipsController(TenantDbContext db) : ControllerBase
         var entries = db.CustomerPointEntries.AsNoTracking().Where(x => x.CustomerId == customerId);
         var earned = await entries.Where(x => x.Points > 0).SumAsync(x => (long)x.Points, ct);
         var used = await entries.Where(x => x.Points < 0).SumAsync(x => -(long)x.Points, ct);
-        var latest = await entries
-            .OrderByDescending(x => x.CreatedAt).Take(100)
-            .GroupJoin(db.Sales.AsNoTracking(), entry => entry.SaleId, sale => sale.Id,
-                (entry, sales) => new { entry, sales })
-            .SelectMany(x => x.sales.DefaultIfEmpty(), (x, sale) => new CustomerPointEntryResponse(
-                x.entry.Id, x.entry.Points, x.entry.Reason, x.entry.SaleId, sale == null ? null : sale.SaleNumber,
-                x.entry.CreatedAt))
-            .OrderByDescending(x => x.CreatedAt)
-            .ToListAsync(ct);
-        return new CustomerPointsResponse(earned, used, latest);
+        var latest = await entries.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct);
+        var saleIds = latest.Where(x => x.SaleId.HasValue).Select(x => x.SaleId!.Value).Distinct().ToList();
+        var saleNumbers = await db.Sales.AsNoTracking().Where(x => saleIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.SaleNumber, ct);
+        var responses = latest.Select(x => new CustomerPointEntryResponse(x.Id, x.Points, x.Reason, x.SaleId,
+            x.SaleId.HasValue ? saleNumbers.GetValueOrDefault(x.SaleId.Value) : null, x.CreatedAt)).ToList();
+        return new CustomerPointsResponse(earned, used, responses);
     }
 
     private static MembershipTierResponse ToResponse(MembershipTier tier) =>
