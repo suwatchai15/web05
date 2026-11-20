@@ -3,8 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
-import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
-import { TenantSubscription } from '../../models/platform.models';
+import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, hasEnded, todayInput } from '../../bangkok-date';
+import { PlatformPlan, TenantSubscription } from '../../models/platform.models';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { ModalComponent } from '../../shared/modal/modal.component';
@@ -37,6 +37,19 @@ export class SubscriptionPage implements OnInit {
   ngOnInit(): void {
     void this.store.run(() => this.store.loadCatalog());
     void this.selectSubscriptionTenant();
+  }
+
+  /**
+   * Plans the form offers: every active plan, plus the shop's current plan even if it was deactivated,
+   * so its dates or status can still be changed without moving the shop to another plan.
+   */
+  protected get planOptions(): PlatformPlan[] {
+    const currentId = this.current?.planId;
+    return this.store.plans.filter((plan) => plan.isActive || plan.id === currentId);
+  }
+
+  protected hasEnded(subscription: TenantSubscription): boolean {
+    return hasEnded(subscription.endsAt);
   }
 
   protected startDate(subscription: TenantSubscription): string {

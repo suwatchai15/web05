@@ -37,6 +37,7 @@
       <div class="empty-state">
         <span class="empty-icon">Ⅱ</span><strong>ร้านนี้ถูกระงับ</strong>
         <p>ข้อมูลในส่วนนี้อยู่ในฐานข้อมูลของร้าน ซึ่งเปิดได้เฉพาะร้านที่เปิดใช้งาน กด “เปิดใช้งานร้าน” ด้านบนเพื่อจัดการต่อ</p>
+        <a [routerLink]="['/organizations', tenant.id, 'subscription']">ดูแท็บแพ็กเกจ <span>→</span></a>
       </div>
     </section>
   } @else {

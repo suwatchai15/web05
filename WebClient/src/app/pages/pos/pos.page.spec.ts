@@ -75,6 +75,29 @@ describe('PosPage', () => {
     expect(pos.pendingAppointment).toBeNull();
   });
 
+  it('drops the pending appointment when its booked service is removed from the cart', () => {
+    const extra: MassageService = { ...service, id: 'extra', name: 'ประคบ' };
+    pos.startCheckout(appointment, service);
+    page.addPosService(extra);
+    page.removePosService('service');
+    expect(pos.pendingAppointment).toBeNull();
+    expect(pos.cart.map((item) => item.service.id)).toEqual(['extra']);
+  });
+
+  it('keeps the appointment therapist and room at checkout even if they were deactivated', async () => {
+    store.staff = [{ id: 'other-staff', branchId: 'branch-a', name: 'อื่น', email: null, isActive: true }];
+    store.rooms = [{ id: 'other-room', branchId: 'branch-a', name: 'อื่น', isActive: true }];
+    pos.startCheckout(appointment, service);
+    // Re-entering POS (what Booking's "ชำระ" does) must not swap in the first active therapist/room.
+    page.ngOnInit();
+    await fixture.whenStable();
+
+    expect(pos.staffId).toBe('staff');
+    expect(pos.roomId).toBe('room');
+    await page.submitPosSale();
+    expect(api['createSale']).toHaveBeenCalledWith(expect.objectContaining({ staffId: 'staff', roomId: 'room', appointmentId: 'appt' }));
+  });
+
   it('links the sale to the pending appointment of the same branch', async () => {
     pos.startCheckout(appointment, service);
     await page.submitPosSale();

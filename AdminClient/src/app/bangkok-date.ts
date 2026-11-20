@@ -26,3 +26,8 @@ export function todayInput(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
+
+/** True once an exclusive end instant has passed: the shop can no longer use that subscription. */
+export function hasEnded(instant: string | null | undefined, now = new Date()): boolean {
+  return !!instant && new Date(instant).getTime() <= now.getTime();
+}

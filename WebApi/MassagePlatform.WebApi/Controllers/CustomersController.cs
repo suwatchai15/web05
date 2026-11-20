@@ -22,6 +22,28 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
         return customers.OrderBy(x => x.Name).Take(200).ToListAsync(ct);
     }
 
+    /// <summary>Paid-sale totals per customer (voided sales don't count), for the customer list.</summary>
+    [HttpGet("stats")]
+    public Task<List<CustomerStatsResponse>> Stats(CancellationToken ct) =>
+        db.Sales.AsNoTracking()
+            .Where(x => x.CustomerId != null && x.Status == "Paid")
+            .GroupBy(x => x.CustomerId!.Value)
+            .Select(g => new CustomerStatsResponse(g.Key, g.Count(), g.Sum(x => x.Total), g.Max(x => x.CreatedAt)))
+            .ToListAsync(ct);
+
+    /// <summary>The customer's most recent sales, newest first (voided ones included and marked).</summary>
+    [HttpGet("{id:guid}/sales")]
+    public async Task<ActionResult<List<CustomerSaleResponse>>> Sales(Guid id, CancellationToken ct)
+    {
+        if (!await db.Customers.AnyAsync(x => x.Id == id, ct)) return NotFound();
+        var sales = await db.Sales.AsNoTracking().Include(x => x.Items)
+            .Where(x => x.CustomerId == id)
+            .OrderByDescending(x => x.CreatedAt).Take(50)
+            .ToListAsync(ct);
+        return sales.Select(x => new CustomerSaleResponse(x.Id, x.SaleNumber, x.Status, x.Total, x.EarnedPoints,
+            x.RedeemedPoints, x.CreatedAt, x.Items.Select(i => i.ServiceName).ToList())).ToList();
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create(CustomerRequest request, CancellationToken ct)
     {
@@ -57,3 +79,7 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
 public sealed record CustomerRequest([Required, StringLength(160, MinimumLength = 1)] string Name,
     [EmailAddress, StringLength(254)] string? Email, [StringLength(40)] string? Phone, [StringLength(1000)] string? Notes,
     [StringLength(24)] string Type = "\u0e17\u0e31\u0e48\u0e27\u0e44\u0e1b");
+
+public sealed record CustomerStatsResponse(Guid CustomerId, int SaleCount, decimal TotalSpent, DateTimeOffset LastSaleAt);
+public sealed record CustomerSaleResponse(Guid Id, string SaleNumber, string Status, decimal Total, int EarnedPoints,
+    int RedeemedPoints, DateTimeOffset CreatedAt, IReadOnlyList<string> ServiceNames);

@@ -7,6 +7,9 @@ import {
   CurrentUser,
   Customer,
   CustomerMembership,
+  CustomerPoints,
+  CustomerSale,
+  CustomerStats,
   CustomerType,
   DemoDataSeedResult,
   DemoDataStatus,
@@ -155,6 +158,20 @@ export class MassageApi {
     return firstValueFrom(
       this.http.get<CustomerMembership>(`/api/memberships/customers/${customerId}`, this.options()),
     );
+  }
+
+  customerPoints(customerId: string): Promise<CustomerPoints> {
+    return firstValueFrom(
+      this.http.get<CustomerPoints>(`/api/memberships/customers/${customerId}/points`, this.options()),
+    );
+  }
+
+  customerStats(): Promise<CustomerStats[]> {
+    return firstValueFrom(this.http.get<CustomerStats[]>('/api/customers/stats', this.options()));
+  }
+
+  customerSales(customerId: string): Promise<CustomerSale[]> {
+    return firstValueFrom(this.http.get<CustomerSale[]>(`/api/customers/${customerId}/sales`, this.options()));
   }
 
   branches(): Promise<Branch[]> { return firstValueFrom(this.http.get<Branch[]>('/api/branches', this.options())); }

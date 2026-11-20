@@ -95,6 +95,29 @@ public sealed class MembershipsController(TenantDbContext db) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
+    /// <summary>
+    /// The customer's points ledger: lifetime points earned and used (sums of the positive and negative entries) and
+    /// the latest 100 entries, newest first.
+    /// </summary>
+    [HttpGet("customers/{customerId:guid}/points")]
+    public async Task<ActionResult<CustomerPointsResponse>> GetCustomerPoints(Guid customerId, CancellationToken ct)
+    {
+        if (!await db.Customers.AnyAsync(x => x.Id == customerId, ct)) return NotFound();
+        var entries = db.CustomerPointEntries.AsNoTracking().Where(x => x.CustomerId == customerId);
+        var earned = await entries.Where(x => x.Points > 0).SumAsync(x => (long)x.Points, ct);
+        var used = await entries.Where(x => x.Points < 0).SumAsync(x => -(long)x.Points, ct);
+        var latest = await entries
+            .OrderByDescending(x => x.CreatedAt).Take(100)
+            .GroupJoin(db.Sales.AsNoTracking(), entry => entry.SaleId, sale => sale.Id,
+                (entry, sales) => new { entry, sales })
+            .SelectMany(x => x.sales.DefaultIfEmpty(), (x, sale) => new CustomerPointEntryResponse(
+                x.entry.Id, x.entry.Points, x.entry.Reason, x.entry.SaleId, sale == null ? null : sale.SaleNumber,
+                x.entry.CreatedAt))
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(ct);
+        return new CustomerPointsResponse(earned, used, latest);
+    }
+
     private static MembershipTierResponse ToResponse(MembershipTier tier) =>
         new(tier.Id, tier.Name, tier.PointsPer100Baht, tier.BahtPerPoint, tier.IsActive);
 }
@@ -109,3 +132,6 @@ public sealed record MembershipTierResponse(Guid Id, string Name, decimal Points
 public sealed record AssignMembershipTierRequest(Guid TierId);
 public sealed record CustomerMembershipResponse(Guid CustomerId, string CustomerName, Guid TierId,
     string TierName, int PointsBalance, decimal BahtPerPoint);
+public sealed record CustomerPointsResponse(long Earned, long Used, IReadOnlyList<CustomerPointEntryResponse> Entries);
+public sealed record CustomerPointEntryResponse(Guid Id, int Points, string Reason, Guid? SaleId, string? SaleNumber,
+    DateTimeOffset CreatedAt);

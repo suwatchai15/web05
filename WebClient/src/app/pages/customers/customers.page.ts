@@ -2,13 +2,41 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { dateLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
-import { Customer, CustomerMembership, CustomerType, MembershipTier } from '../../core/models';
+import {
+  Customer,
+  CustomerMembership,
+  CustomerPoints,
+  CustomerSale,
+  CustomerStats,
+  CustomerType,
+  MembershipTier,
+} from '../../core/models';
 import { WorkspaceStore } from '../../core/workspace.store';
 import { DATA_TABLE, TableView } from '../../shared/data-table';
 
-type CustomerFilter = 'all' | CustomerType | 'phone' | 'email' | 'today';
+/** `all`, `none` (not a member) or a tier id. */
+type CustomerFilter = string;
+
+/** Badge colour of a tier: named tiers get their metal colour, others a neutral one. */
+export type TierTone = 'platinum' | 'gold' | 'silver' | 'bronze' | 'other';
+
+export function tierTone(name: string): TierTone {
+  const lower = name.toLowerCase();
+  if (lower.includes('platinum') || lower.includes('แพลทินัม')) return 'platinum';
+  if (lower.includes('gold') || lower.includes('ทอง')) return 'gold';
+  if (lower.includes('silver') || lower.includes('เงิน')) return 'silver';
+  if (lower.includes('bronze') || lower.includes('ทองแดง')) return 'bronze';
+  return 'other';
+}
+
+const pointReasonLabels: Record<string, string> = {
+  'Sale accrual': 'ได้แต้มจากการซื้อ',
+  'Sale redemption': 'ใช้แต้มเป็นส่วนลด',
+  'Sale void refund': 'คืนแต้มจากบิลที่ยกเลิก',
+  'Sale void reversal': 'หักแต้มคืนจากบิลที่ยกเลิก',
+  'Demo opening balance': 'แต้มเริ่มต้น (ข้อมูลตัวอย่าง)',
+};
 
 const emptyCustomerForm = (): { name: string; email: string; phone: string; notes: string; type: CustomerType } =>
   ({ name: '', email: '', phone: '', notes: '', type: 'ลูกค้าใหม่' });
@@ -19,16 +47,18 @@ const emptyCustomerForm = (): { name: string; email: string; phone: string; note
   imports: [DecimalPipe, FormsModule, NgSelectModule, ...DATA_TABLE],
   selector: 'app-customers-page',
   styles: ':host { display: contents; }',
-  styleUrl: '../../workspace.scss',
+  styleUrls: ['../../workspace.scss', './customers.page.scss'],
   templateUrl: './customers.page.html',
 })
 export class CustomersPage implements OnInit {
   /** Sort + paging for the customer table. */
   protected readonly customerView = new TableView<Customer>({
     name: (customer) => customer.name,
-    contact: (customer) => customer.phone || customer.email,
-    membership: (customer) => this.membershipFor(customer.id)?.pointsBalance ?? null,
-    visits: (customer) => this.customerAppointmentCount(customer.id),
+    tier: (customer) => this.tierRank(this.membershipFor(customer.id)?.tierId),
+    orders: (customer) => this.statsFor(customer.id)?.saleCount ?? 0,
+    spent: (customer) => this.statsFor(customer.id)?.totalSpent ?? 0,
+    points: (customer) => this.membershipFor(customer.id)?.pointsBalance ?? null,
+    lastVisit: (customer) => this.statsFor(customer.id)?.lastSaleAt ?? null,
   });
   protected customerSearch = '';
   protected customerFilter: CustomerFilter = 'all';
@@ -38,9 +68,20 @@ export class CustomersPage implements OnInit {
   protected customerDeleteTarget: Customer | null = null;
   protected membershipTiers: MembershipTier[] = [];
   protected customerMemberships: CustomerMembership[] = [];
-  protected membershipSelections: Record<string, string> = {};
+  private stats = new Map<string, CustomerStats>();
   private customerSearchResults: Customer[] = [];
   private customerSearchSequence = 0;
+
+  /** The customer shown in the side panel, and its history (loaded when selected). */
+  protected selectedCustomer: Customer | null = null;
+  protected detailTab: 'sales' | 'points' = 'sales';
+  protected detailSales: CustomerSale[] = [];
+  protected detailPoints: CustomerPoints | null = null;
+  protected detailLoading = false;
+  protected membershipSelection = '';
+  private detailSequence = 0;
+
+  protected readonly tierTone = tierTone;
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -48,65 +89,137 @@ export class CustomersPage implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    // The "booked on the selected date" filter and counts read the shared appointment list.
-    void this.store.loadAppointmentsOnEnter();
     void this.store.run(async () => {
-      const [memberships, tiers] = await Promise.all([
+      const [memberships, tiers, stats] = await Promise.all([
         this.api.customerMemberships(),
-        this.store.canManage ? this.api.membershipTiers() : Promise.resolve([]),
+        this.api.membershipTiers(),
+        this.api.customerStats(),
       ]);
       this.customerMemberships = memberships;
       this.membershipTiers = tiers;
-      this.membershipSelections = Object.fromEntries(
-        memberships.map((membership) => [membership.customerId, membership.tierId]),
-      );
+      this.stats = new Map(stats.map((item) => [item.customerId, item]));
     });
   }
 
-  protected get selectedDateLabel(): string {
-    return dateLabel(this.store.selectedDate);
+  /** Active tiers, highest earning rate first (the order of the cards and filter tabs). */
+  protected get rankedTiers(): MembershipTier[] {
+    return this.membershipTiers
+      .filter((tier) => tier.isActive)
+      .sort((a, b) => b.pointsPer100Baht - a.pointsPer100Baht || a.name.localeCompare(b.name, 'th'));
   }
 
   protected get filteredCustomers(): Customer[] {
     const results = this.customerSearch.trim() ? this.customerSearchResults : this.store.customers;
-    return results.filter((customer) => {
-      if (this.customerFilter === 'all') return true;
-      if (this.customerFilter === 'phone') return !!customer.phone?.trim();
-      if (this.customerFilter === 'email') return !!customer.email?.trim();
-      if (this.customerFilter === 'today') return this.store.selectedAppointments.some((appointment) => appointment.customerId === customer.id);
-      return customer.type === this.customerFilter;
-    });
+    if (this.customerFilter === 'all') return results;
+    if (this.customerFilter === 'none') return results.filter((customer) => !this.membershipFor(customer.id));
+    return results.filter((customer) => this.membershipFor(customer.id)?.tierId === this.customerFilter);
   }
 
-  protected get customersWithContact(): number {
-    return this.store.customers.filter((customer) => !!customer.phone?.trim() || !!customer.email?.trim()).length;
+  protected get totalSpent(): number {
+    let total = 0;
+    for (const item of this.stats.values()) total += item.totalSpent;
+    return total;
   }
 
-  protected get customersToday(): number {
-    return new Set(this.store.selectedAppointments.map((appointment) => appointment.customerId)).size;
+  protected get nonMemberCount(): number {
+    return this.store.customers.filter((customer) => !this.membershipFor(customer.id)).length;
   }
 
-  protected customerAppointmentCount(customerId: string): number {
-    return this.store.selectedAppointments.filter((appointment) => appointment.customerId === customerId).length;
+  protected tierMemberCount(tierId: string): number {
+    return this.customerMemberships.filter((membership) => membership.tierId === tierId).length;
+  }
+
+  protected setFilter(filter: CustomerFilter): void {
+    this.customerFilter = filter;
+    this.customerView.firstPage();
   }
 
   protected membershipFor(customerId: string): CustomerMembership | undefined {
     return this.customerMemberships.find((membership) => membership.customerId === customerId);
   }
 
-  protected async assignMembership(customerId: string): Promise<void> {
-    const tierId = this.membershipSelections[customerId];
-    if (!tierId) return;
-    await this.store.run(async () => {
-      await this.api.assignCustomerMembership(customerId, tierId);
-      this.customerMemberships = await this.api.customerMemberships();
-      this.membershipSelections[customerId] = tierId;
-    });
+  protected statsFor(customerId: string): CustomerStats | undefined {
+    return this.stats.get(customerId);
+  }
+
+  protected averageSpent(customerId: string): number | null {
+    const stats = this.statsFor(customerId);
+    return stats?.saleCount ? stats.totalSpent / stats.saleCount : null;
   }
 
   protected customerInitial(name: string): string {
-    return name.trim().slice(0, 1) || 'ล';
+    return name.trim().replace(/^คุณ\s*/, '').slice(0, 1) || 'ล';
   }
+
+  protected dateLabel(value: string | null | undefined): string {
+    if (!value) return '-';
+    return new Date(value).toLocaleDateString('th-TH', {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: this.store.timeZone,
+    });
+  }
+
+  protected dateTimeLabel(value: string): string {
+    return new Date(value).toLocaleString('th-TH', {
+      day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: this.store.timeZone,
+    });
+  }
+
+  protected pointReasonLabel(reason: string): string {
+    return pointReasonLabels[reason] ?? reason;
+  }
+
+  // --- Side panel -------------------------------------------------------------------------------------------------
+
+  protected async selectCustomer(customer: Customer): Promise<void> {
+    if (this.selectedCustomer?.id === customer.id) return;
+    this.selectedCustomer = customer;
+    this.membershipSelection = this.membershipFor(customer.id)?.tierId ?? '';
+    this.detailSales = [];
+    this.detailPoints = null;
+    await this.store.run(() => this.loadDetail(customer.id));
+  }
+
+  protected closeDetail(): void {
+    this.selectedCustomer = null;
+    this.detailSequence++;
+  }
+
+  protected async assignMembership(): Promise<void> {
+    const customer = this.selectedCustomer;
+    const tierId = this.membershipSelection;
+    if (!customer || !tierId) return;
+    await this.store.run(async () => {
+      await this.api.assignCustomerMembership(customer.id, tierId);
+      this.customerMemberships = await this.api.customerMemberships();
+      await this.loadDetail(customer.id);
+    });
+  }
+
+  /** Loads the selected customer's sales and points; a response for a customer no longer selected is dropped. */
+  private async loadDetail(customerId: string): Promise<void> {
+    const sequence = ++this.detailSequence;
+    this.detailLoading = true;
+    try {
+      const [sales, points] = await Promise.all([
+        this.api.customerSales(customerId),
+        this.api.customerPoints(customerId),
+      ]);
+      if (sequence !== this.detailSequence) return;
+      this.detailSales = sales;
+      this.detailPoints = points;
+    } finally {
+      if (sequence === this.detailSequence) this.detailLoading = false;
+    }
+  }
+
+  private tierRank(tierId: string | undefined): number {
+    if (!tierId) return -1;
+    const ranked = this.rankedTiers;
+    const index = ranked.findIndex((tier) => tier.id === tierId);
+    return index < 0 ? 0 : ranked.length - index;
+  }
+
+  // --- Add / edit / delete ----------------------------------------------------------------------------------------
 
   protected async searchCustomers(query: string): Promise<void> {
     this.customerSearch = query;
@@ -149,6 +262,8 @@ export class CustomersPage implements OnInit {
       this.editingCustomerId = '';
       await this.store.reloadCustomers();
       await this.refreshSearchResults();
+      this.customerMemberships = await this.api.customerMemberships();
+      this.refreshSelectedCustomer();
       this.customerCreateOpen = false;
     });
   }
@@ -169,8 +284,17 @@ export class CustomersPage implements OnInit {
       await this.api.deleteCustomer(customer.id);
       await this.store.reloadCustomers();
       await this.refreshSearchResults();
+      this.customerMemberships = await this.api.customerMemberships();
+      if (this.selectedCustomer?.id === customer.id) this.closeDetail();
     });
     if (error === null) this.customerDeleteTarget = null;
+  }
+
+  /** Points the side panel at the reloaded copy of the selected customer (after an edit). */
+  private refreshSelectedCustomer(): void {
+    if (!this.selectedCustomer) return;
+    const id = this.selectedCustomer.id;
+    this.selectedCustomer = this.store.customers.find((customer) => customer.id === id) ?? null;
   }
 
   /** Re-runs the current search; responses that arrive after a newer search are dropped. */

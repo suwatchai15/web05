@@ -5,6 +5,7 @@ export interface Tenant {
   isActive: boolean;
   /** Null when the shop has never been given a subscription. */
   planName?: string | null;
+  planId?: string | null;
   subscriptionStatus?: 'Active' | 'Cancelled' | null;
   subscriptionStartsAt?: string | null;
   subscriptionEndsAt?: string | null;

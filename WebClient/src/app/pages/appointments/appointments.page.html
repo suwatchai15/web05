@@ -10,7 +10,7 @@
 <section class="panel appointment-panel">
   <div class="panel-heading">
     <div><h2>รายการนัดหมาย</h2><p>เลือกวันที่เพื่อดูคิวของสาขาที่ใช้งาน</p></div>
-    <label class="appointment-date-filter">วันที่<input aria-label="กรองวันที่" type="date" [(ngModel)]="store.selectedDate" (ngModelChange)="loadAppointments()"></label>
+    <label class="appointment-date-filter">วันที่<input aria-label="กรองวันที่" type="date" [ngModel]="store.selectedDate" (ngModelChange)="setDate($event)"></label>
   </div>
   @if (!hasAppointmentResources) {
     <div class="empty-state">ต้องตั้งค่าสาขา บริการ หมอนวด ห้อง และลูกค้าก่อนสร้างนัดหมาย</div>

@@ -16,74 +16,187 @@
         </form>
       </section>
     </div>
-  }            <div class="customer-metrics">
-    <article><span class="customer-metric-icon sage"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20v-1.4a5.4 5.4 0 0 1 10.8 0V20M16 5.2a3.2 3.2 0 0 1 0 6.2M17 15a4 4 0 0 1 4 4v1"></path></svg></span><small>ลูกค้าทั้งหมด</small><strong>{{ store.customers.length | number }}</strong><span class="customer-metric-caption">รายชื่อในระบบ</span></article>
-    <article><span class="customer-metric-icon blue"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"></rect><path d="M9 6h6M10 18h4"></path></svg></span><small>มีช่องทางติดต่อ</small><strong>{{ customersWithContact | number }}</strong><span class="customer-metric-caption">มีเบอร์โทรหรืออีเมล</span></article>
-    <article><span class="customer-metric-icon lavender"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span><small>นัดหมายตามวันที่เลือก</small><strong>{{ customersToday | number }}</strong><span class="customer-metric-caption">{{ selectedDateLabel }}</span></article>
-  </div>
-  <section class="customer-directory panel">
-    <div class="customer-directory-heading"><div><h2>รายชื่อลูกค้า</h2><p>จัดการข้อมูลและประวัติของลูกค้า</p></div><button class="customer-add-button" type="button" (click)="openCustomerCreate()"><span>＋</span> เพิ่มลูกค้า</button></div>
-    <div class="customer-tools">
-      <label class="customer-search"><span aria-hidden="true">⌕</span><input name="customerSearch" [ngModel]="customerSearch" (ngModelChange)="searchCustomers($event)" placeholder="ค้นหาชื่อ เบอร์โทร หรืออีเมล..." aria-label="ค้นหาลูกค้า"></label>
-      <div class="customer-filters" role="group" aria-label="กรองรายชื่อลูกค้า">
-        <button type="button" [class.active]="customerFilter === 'all'" (click)="customerFilter = 'all'; customerView.firstPage()">ทั้งหมด</button>
-        <button type="button" [class.active]="customerFilter === 'phone'" (click)="customerFilter = 'phone'; customerView.firstPage()">มีเบอร์โทร</button>
-        <button type="button" [class.active]="customerFilter === 'email'" (click)="customerFilter = 'email'; customerView.firstPage()">มีอีเมล</button>
-        <button type="button" [class.active]="customerFilter === 'today'" (click)="customerFilter = 'today'; customerView.firstPage()">มีนัดวันที่เลือก</button>
+  }
+
+  <div class="crm-layout" [class.has-detail]="selectedCustomer">
+    <div class="crm-main">
+      <header class="crm-heading">
+        <div><h1>ลูกค้า</h1><p>ข้อมูลลูกค้า ระดับสมาชิก และแต้มสะสม</p></div>
+        <button class="customer-add-button" type="button" (click)="openCustomerCreate()"><span>＋</span> เพิ่มลูกค้า</button>
+      </header>
+
+      <div class="crm-metrics">
+        <article><strong class="tone-total">{{ store.customers.length | number }}</strong><span>ลูกค้าทั้งหมด</span></article>
+        @for (tier of rankedTiers; track tier.id) {
+          <article><strong [class]="'tone-' + tierTone(tier.name)">{{ tierMemberCount(tier.id) | number }}</strong><span>{{ tier.name }}</span></article>
+        }
+        <article><strong class="tone-money">฿{{ totalSpent | number:'1.0-0' }}</strong><span>ยอดรวมสะสม</span></article>
       </div>
-      <span>{{ filteredCustomers.length }} รายการ</span>
-    </div>
-      <div class="data-table-card">
+
+      <div class="crm-tools">
+        <label class="crm-search">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"></circle><path d="m20 20-4.2-4.2"></path></svg>
+          <input name="customerSearch" [ngModel]="customerSearch" (ngModelChange)="searchCustomers($event)" placeholder="ค้นหาชื่อ, เบอร์โทร..." aria-label="ค้นหาลูกค้า">
+        </label>
+        <div class="crm-tabs" role="group" aria-label="กรองตามระดับสมาชิก">
+          <button type="button" [class.active]="customerFilter === 'all'" (click)="setFilter('all')">ทั้งหมด</button>
+          @for (tier of rankedTiers; track tier.id) {
+            <button type="button" [class.active]="customerFilter === tier.id" (click)="setFilter(tier.id)">{{ tier.name }}</button>
+          }
+          @if (rankedTiers.length) {
+            <button type="button" [class.active]="customerFilter === 'none'" (click)="setFilter('none')">ไม่เป็นสมาชิก <small>{{ nonMemberCount }}</small></button>
+          }
+        </div>
+      </div>
+
+      <div class="data-table-card crm-table-card">
         <div class="data-table-scroll">
-        <table class="data-table customer-table" aria-label="รายชื่อลูกค้า">
-          <thead>
-            <tr>
-              <th appSortHeader="name" [view]="customerView">ลูกค้า</th><th appSortHeader="contact" [view]="customerView">ติดต่อ</th>
-              <th appSortHeader="membership" [view]="customerView">สมาชิก / คะแนน</th><th appSortHeader="visits" [view]="customerView">นัดหมายวันที่เลือก</th>
-              <th>หมายเหตุ</th><th>จัดการ</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (customer of customerView.rows(filteredCustomers); track customer.id) {
+          <table class="data-table crm-table" aria-label="รายชื่อลูกค้า">
+            <thead>
               <tr>
-                <td><span class="customer-name-cell"><i>{{ customerInitial(customer.name) }}</i><strong>{{ customer.name }}</strong></span></td>
-                <td class="customer-contact-cell"><strong>{{ customer.phone || '—' }}</strong><span>{{ customer.email || '—' }}</span></td>
-                <td>
-                  @if (membershipFor(customer.id); as membership) {
-                    <strong>{{ membership.tierName }}</strong><br><small>{{ membership.pointsBalance | number }} คะแนน</small>
-                  } @else {
-                    <span>ยังไม่เป็นสมาชิก</span>
-                  }
-                  @if (store.canManage && membershipTiers.length) {
-                    <div class="membership-actions">
-                      <ng-select [name]="'membership-' + customer.id" [(ngModel)]="membershipSelections[customer.id]" placeholder="เลือกระดับสมาชิก" aria-label="เลือกระดับสมาชิก" [clearable]="false">
-                        @for (tier of membershipTiers; track tier.id) {
-                          @if (tier.isActive) { <ng-option [value]="tier.id">{{ tier.name }}</ng-option> }
-                        }
-                      </ng-select>
-                      <button type="button" (click)="assignMembership(customer.id)" [disabled]="store.busy || !membershipSelections[customer.id]">
-                        {{ membershipFor(customer.id) ? 'เปลี่ยนระดับ' : 'สมัครสมาชิก' }}
-                      </button>
-                    </div>
-                  }
-                </td>
-                <td><span class="customer-visit-count">{{ customerAppointmentCount(customer.id) }}</span> คิว</td>
-                <td class="customer-note">{{ customer.notes || '—' }}</td>
-                <td><div class="resource-actions"><button type="button" (click)="editCustomer(customer)">แก้ไข</button><button type="button" (click)="openCustomerDeleteConfirm(customer)" [disabled]="store.busy">ลบ</button></div></td>
+                <th appSortHeader="name" [view]="customerView">ลูกค้า</th>
+                <th appSortHeader="tier" [view]="customerView">ระดับ</th>
+                <th appSortHeader="orders" [view]="customerView" class="num">ออเดอร์</th>
+                <th appSortHeader="spent" [view]="customerView" class="num">ยอดสะสม</th>
+                <th appSortHeader="points" [view]="customerView" class="num">คะแนน</th>
+                <th appSortHeader="lastVisit" [view]="customerView">เยี่ยมล่าสุด</th>
+                <th><span class="visually-hidden">จัดการ</span></th>
               </tr>
-            } @empty {
-              <tr class="data-table-empty-row"><td colspan="6">
-                <app-empty-data [message]="store.customers.length ? 'ไม่พบลูกค้าที่ตรงกับคำค้นหา' : 'ยังไม่มีข้อมูลลูกค้า'"
-                                [hint]="store.customers.length ? '' : 'เพิ่มรายชื่อแรกของร้านได้เลย'" />
-              </td></tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (customer of customerView.rows(filteredCustomers); track customer.id) {
+                <tr [class.selected]="selectedCustomer?.id === customer.id" (click)="selectCustomer(customer)">
+                  <td>
+                    <button class="crm-person" type="button" (click)="$event.stopPropagation(); selectCustomer(customer)">
+                      <i aria-hidden="true">{{ customerInitial(customer.name) }}</i>
+                      <span><strong>{{ customer.name }}</strong><small>{{ customer.phone || customer.email || '—' }}</small></span>
+                    </button>
+                  </td>
+                  <td>
+                    @if (membershipFor(customer.id); as membership) {
+                      <span class="tier-badge" [class]="'tier-badge tone-' + tierTone(membership.tierName)">{{ membership.tierName }}</span>
+                    } @else {
+                      <span class="crm-muted">ไม่เป็นสมาชิก</span>
+                    }
+                  </td>
+                  <td class="num">{{ statsFor(customer.id)?.saleCount ?? 0 | number }}</td>
+                  <td class="num crm-money">฿{{ statsFor(customer.id)?.totalSpent ?? 0 | number:'1.0-2' }}</td>
+                  <td class="num">
+                    @if (membershipFor(customer.id); as membership) { <span class="crm-points">★ {{ membership.pointsBalance | number }}</span> }
+                    @else { <span class="crm-muted">-</span> }
+                  </td>
+                  <td>{{ dateLabel(statsFor(customer.id)?.lastSaleAt) }}</td>
+                  <td>
+                    <div class="crm-row-actions">
+                      <button type="button" aria-label="แก้ไข" title="แก้ไข" (click)="$event.stopPropagation(); editCustomer(customer)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"></path></svg></button>
+                      <button type="button" class="danger" aria-label="ลบ" title="ลบ" [disabled]="store.busy" (click)="$event.stopPropagation(); openCustomerDeleteConfirm(customer)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="data-table-empty-row"><td colspan="7">
+                  <app-empty-data [message]="store.customers.length ? 'ไม่พบลูกค้าที่ตรงกับเงื่อนไข' : 'ยังไม่มีข้อมูลลูกค้า'"
+                                  [hint]="store.customers.length ? '' : 'เพิ่มรายชื่อแรกของร้านได้เลย'" />
+                </td></tr>
+              }
+            </tbody>
+          </table>
         </div>
         <app-pager [page]="customerView.pageFor(filteredCustomers.length)" [pageSize]="customerView.pageSize" [totalCount]="filteredCustomers.length"
                    (pageChange)="customerView.goPage($event)" (pageSizeChange)="customerView.setPageSize($event)" />
       </div>
-  </section>
+    </div>
+
+    @if (selectedCustomer; as customer) {
+      <aside class="crm-detail" aria-label="รายละเอียดลูกค้า">
+        <button class="crm-detail-close" type="button" (click)="closeDetail()">← ปิด</button>
+        <div class="crm-detail-head">
+          <i aria-hidden="true">{{ customerInitial(customer.name) }}</i>
+          <h2>{{ customer.name }}</h2>
+          @if (membershipFor(customer.id); as membership) {
+            <span class="tier-badge" [class]="'tier-badge tone-' + tierTone(membership.tierName)">{{ membership.tierName }} Member</span>
+          } @else {
+            <span class="tier-badge tone-none">ยังไม่เป็นสมาชิก</span>
+          }
+        </div>
+
+        <ul class="crm-contact">
+          <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"></path></svg><span>{{ customer.phone || '-' }}</span></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg><span>{{ customer.email || '-' }}</span></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16l-7-4-7 4z"></path></svg><span>{{ customer.notes || '-' }}</span></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg><span>เยี่ยมล่าสุด {{ dateLabel(statsFor(customer.id)?.lastSaleAt) }}</span></li>
+        </ul>
+
+        @if (store.canManage && rankedTiers.length) {
+          <div class="crm-assign">
+            <ng-select name="membershipTier" [(ngModel)]="membershipSelection" placeholder="เลือกระดับสมาชิก" aria-label="เลือกระดับสมาชิก" [clearable]="false">
+              @for (tier of rankedTiers; track tier.id) { <ng-option [value]="tier.id">{{ tier.name }}</ng-option> }
+            </ng-select>
+            <button type="button" (click)="assignMembership()"
+                    [disabled]="store.busy || !membershipSelection || membershipSelection === membershipFor(customer.id)?.tierId">
+              {{ membershipFor(customer.id) ? 'เปลี่ยนระดับ' : 'สมัครสมาชิก' }}
+            </button>
+          </div>
+        }
+
+        <div class="crm-stat-grid">
+          <div><strong>{{ statsFor(customer.id)?.saleCount ?? 0 | number }}</strong><span>ออเดอร์</span></div>
+          <div><strong>฿{{ statsFor(customer.id)?.totalSpent ?? 0 | number:'1.0-0' }}</strong><span>ยอดรวม</span></div>
+          <div><strong>{{ membershipFor(customer.id)?.pointsBalance ?? 0 | number }}</strong><span>คะแนน</span></div>
+          <div>
+            @if (averageSpent(customer.id); as average) { <strong>฿{{ average | number:'1.0-0' }}</strong> } @else { <strong>-</strong> }
+            <span>เฉลี่ย/ครั้ง</span>
+          </div>
+        </div>
+
+        <div class="crm-points-card">
+          <div><span>แต้มคงเหลือ</span><strong>{{ membershipFor(customer.id)?.pointsBalance ?? 0 | number }}</strong></div>
+          <div class="crm-points-sub">
+            <span>ได้มาทั้งหมด {{ detailPoints?.earned ?? 0 | number }}</span>
+            <span>ใช้ไป {{ detailPoints?.used ?? 0 | number }}</span>
+          </div>
+          @if (membershipFor(customer.id); as membership) {
+            <small>มูลค่าแลกได้ ≈ ฿{{ membership.pointsBalance * membership.bahtPerPoint | number:'1.0-2' }} (1 แต้ม = ฿{{ membership.bahtPerPoint | number:'1.0-2' }})</small>
+          }
+        </div>
+
+        <div class="crm-detail-tabs" role="tablist">
+          <button type="button" role="tab" [attr.aria-selected]="detailTab === 'sales'" [class.active]="detailTab === 'sales'" (click)="detailTab = 'sales'">ประวัติการซื้อ</button>
+          <button type="button" role="tab" [attr.aria-selected]="detailTab === 'points'" [class.active]="detailTab === 'points'" (click)="detailTab = 'points'">ประวัติแต้ม</button>
+        </div>
+
+        @if (detailLoading && !detailPoints) {
+          <p class="crm-empty">กำลังโหลด…</p>
+        } @else if (detailTab === 'sales') {
+          <ul class="crm-history">
+            @for (sale of detailSales; track sale.id) {
+              <li [class.voided]="sale.status === 'Voided'">
+                <div><strong>{{ sale.saleNumber }}</strong><small>{{ dateTimeLabel(sale.createdAt) }}</small><small>{{ sale.serviceNames.join(', ') }}</small></div>
+                <div class="crm-history-amount">
+                  <strong>฿{{ sale.total | number:'1.0-2' }}</strong>
+                  @if (sale.status === 'Voided') { <small>ยกเลิกแล้ว</small> }
+                  @else if (sale.earnedPoints) { <small class="plus">+{{ sale.earnedPoints | number }} แต้ม</small> }
+                </div>
+              </li>
+            } @empty {
+              <li class="crm-empty">ยังไม่มีบิลที่ผูกกับลูกค้ารายนี้</li>
+            }
+          </ul>
+        } @else {
+          <ul class="crm-history">
+            @for (entry of detailPoints?.entries ?? []; track entry.id) {
+              <li>
+                <div><strong>{{ pointReasonLabel(entry.reason) }}</strong><small>{{ dateTimeLabel(entry.createdAt) }}@if (entry.saleNumber) { · {{ entry.saleNumber }} }</small></div>
+                <div class="crm-history-amount"><strong [class.plus]="entry.points > 0" [class.minus]="entry.points < 0">{{ entry.points > 0 ? '+' : '' }}{{ entry.points | number }}</strong></div>
+              </li>
+            } @empty {
+              <li class="crm-empty">ยังไม่มีความเคลื่อนไหวของแต้ม</li>
+            }
+          </ul>
+        }
+      </aside>
+    }
+  </div>
 </section>
 @if (customerDeleteTarget; as deleteTarget) {
   <div class="user-dialog-backdrop" (click)="cancelCustomerDelete()">

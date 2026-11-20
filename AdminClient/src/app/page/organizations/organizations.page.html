@@ -52,7 +52,7 @@
         <tbody>
           @for (tenant of filteredTenants; track tenant.id) {
             <tr>
-              <td><a class="cell-title cell-link" [routerLink]="['/organizations', tenant.id]">{{ tenant.name }}</a></td>
+              <td><a class="cell-title cell-link" [routerLink]="shopLink(tenant)">{{ tenant.name }}</a></td>
               <td>{{ tenant.slug }}</td>
               <td [class.cell-muted]="!tenant.planName">{{ store.tenantPlanLabel(tenant) }}</td>
               <td>
@@ -61,7 +61,7 @@
                 >
               </td>
               <td class="actions">
-                <a class="table-button" [routerLink]="['/organizations', tenant.id]">จัดการ</a>
+                <a class="table-button" [routerLink]="shopLink(tenant)">จัดการ</a>
                 <button class="table-button" type="button" (click)="editingTenant = tenant">แก้ไข</button>
                 <button class="table-button" [class.danger]="tenant.isActive" type="button" (click)="store.toggleTenantActive(tenant)" [disabled]="store.busy">
                   {{ tenant.isActive ? 'ระงับร้าน' : 'เปิดใช้งาน' }}

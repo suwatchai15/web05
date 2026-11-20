@@ -156,7 +156,11 @@ export class PosPage implements OnInit {
 
   protected removePosService(serviceId: string): void {
     this.pos.cart = this.pos.cart.filter((item) => item.service.id !== serviceId);
-    if (!this.pos.cart.length) this.pos.pendingAppointment = null;
+    // Without the booked service the bill no longer matches the appointment, so the server would reject the link.
+    if (this.pos.pendingAppointment && (!this.pos.cart.length || this.pos.pendingAppointment.serviceId === serviceId)) {
+      this.pos.pendingAppointment = null;
+      this.ensureStaffAndRoom();
+    }
   }
 
   protected selectCustomer(customerId: string): void {
@@ -246,6 +250,8 @@ export class PosPage implements OnInit {
 
   /** Defaults the therapist and room to the first active ones of the branch, as the original selectors did. */
   private ensureStaffAndRoom(): void {
+    // A booking checkout must keep the appointment's own therapist and room, even if one was deactivated since.
+    if (this.pos.pendingAppointment) return;
     if (!this.posStaff.some((member) => member.id === this.pos.staffId)) this.pos.staffId = this.posStaff[0]?.id ?? '';
     if (!this.posRooms.some((room) => room.id === this.pos.roomId)) this.pos.roomId = this.posRooms[0]?.id ?? '';
   }

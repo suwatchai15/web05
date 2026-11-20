@@ -71,6 +71,20 @@ describe('AppointmentsPage', () => {
       .toBe(appointmentFormFrom(appointment, 'Asia/Bangkok').date);
   });
 
+  it('ignores a cleared date filter instead of breaking the shared date', async () => {
+    const store = TestBed.inject(WorkspaceStore);
+    const before = store.selectedDate;
+    api['appointments'].mockClear();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.appointment-date-filter input')!;
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    expect(store.selectedDate).toBe(before);
+    expect(api['appointments']).not.toHaveBeenCalled();
+    expect(store.errorMessage).toBe('');
+  });
+
   it('opens the add modal from the page action', () => {
     const root = fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>('.appointment-toolbar .primary-button')!.click();

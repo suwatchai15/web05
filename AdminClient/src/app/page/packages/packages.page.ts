@@ -5,6 +5,7 @@ import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { PlatformPlan } from '../../models/platform.models';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
+import { ToastService } from '../../services/toast.service';
 import { ModalComponent } from '../../shared/modal/modal.component';
 
 /** Platform plan catalog: create, edit and delete plans. Assigning a plan to a shop is an organization tab. */
@@ -22,21 +23,23 @@ export class PackagesPage implements OnInit {
   protected readonly trialCode = 'TRIAL';
   protected readonly store = inject(AdminStore);
   private readonly api = inject(PlatformApi);
+  private readonly toast = inject(ToastService);
 
   protected planForm = this.emptyPlanForm();
   protected planModalOpen = false;
   protected editingPlanId = '';
 
   ngOnInit(): void {
-    // Re-read on entry so the list reflects changes made since the page was last open.
+    // Re-read on entry so plans and the per-plan shop counts reflect changes made elsewhere.
     void this.store.run(async () => {
-      await Promise.all([this.store.loadCatalog(), this.store.reloadPlans()]);
+      await this.store.loadCatalog();
+      await Promise.all([this.store.reloadPlans(), this.store.reloadTenants()]);
     });
   }
 
-  /** Shops whose current plan has this name (the tenant list carries plan names, not ids). */
+  /** Shops whose subscription (active or cancelled) points at this plan; such plans can't be deleted. */
   protected shopCount(plan: PlatformPlan): number {
-    return this.store.tenants.filter((tenant) => tenant.planName === plan.name).length;
+    return this.store.tenants.filter((tenant) => tenant.planId === plan.id).length;
   }
 
   protected openPlanCreate(): void {
@@ -74,10 +77,16 @@ export class PackagesPage implements OnInit {
   /** The API refuses plans a shop still uses and says how many; deactivating is the alternative. */
   protected async deletePlan(plan: PlatformPlan): Promise<void> {
     if (!confirm(`ลบแพ็กเกจ “${plan.name}” (${plan.code})?`)) return;
-    await this.store.run(async () => {
+    const deleted = await this.store.run(async () => {
       await this.api.deletePlan(plan.id);
       await this.store.reloadPlans();
     });
+    // The delete button may sit far below the page banner, so show the refusal where the admin is looking.
+    // (An expired session keeps its message for the login page.)
+    if (!deleted && this.store.isAuthenticated && this.store.errorMessage) {
+      this.toast.show('error', this.store.errorMessage);
+      this.store.errorMessage = '';
+    }
   }
 
   private emptyPlanForm() {

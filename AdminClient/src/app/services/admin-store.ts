@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { bangkokEndDate } from '../bangkok-date';
+import { bangkokEndDate, hasEnded } from '../bangkok-date';
 import { PlatformApi } from './platform-api';
 import { PlatformPlan, Tenant } from '../models/platform.models';
 
@@ -114,6 +114,7 @@ export class AdminStore {
   tenantPlanLabel(tenant: Tenant): string {
     if (!tenant.planName) return 'ไม่มีแพ็กเกจ';
     if (tenant.subscriptionStatus === 'Cancelled') return `${tenant.planName} · ยกเลิกแล้ว`;
+    if (hasEnded(tenant.subscriptionEndsAt)) return `${tenant.planName} · หมดอายุ ${bangkokEndDate(tenant.subscriptionEndsAt!)}`;
     return tenant.subscriptionEndsAt
       ? `${tenant.planName} · ถึง ${bangkokEndDate(tenant.subscriptionEndsAt)}`
       : `${tenant.planName} · ไม่มีวันหมดอายุ`;

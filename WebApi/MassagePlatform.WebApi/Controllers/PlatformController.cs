@@ -59,7 +59,8 @@ public sealed class PlatformController(
                     Status = "Active"
                 }, cancellationToken);
             return Created($"/api/platform/tenants/{tenant.Id}", new TenantResponse(tenant.Id, tenant.Name, tenant.Slug,
-                tenant.IsActive, plan.Name, "Active", request.StartsAt.ToUniversalTime(), request.EndsAt?.ToUniversalTime()));
+                tenant.IsActive, plan.Name, "Active", request.StartsAt.ToUniversalTime(), request.EndsAt?.ToUniversalTime(),
+                plan.Id));
         }
         catch (ArgumentException exception) { return BadRequest(new { error = exception.Message }); }
         catch (InvalidOperationException exception) { return Conflict(new { error = exception.Message }); }
@@ -130,7 +131,7 @@ public sealed class PlatformController(
             var subscription = subscriptions.GetValueOrDefault(tenant.Id);
             return new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive,
                 subscription is null ? null : planNames.GetValueOrDefault(subscription.PlanId),
-                subscription?.Status, subscription?.StartsAt, subscription?.EndsAt);
+                subscription?.Status, subscription?.StartsAt, subscription?.EndsAt, subscription?.PlanId);
         }).ToList();
         return Ok(tenants);
     }
@@ -235,12 +236,13 @@ public sealed class PlatformController(
             return BadRequest(new { error = "สถานะต้องเป็นใช้งานอยู่หรือยกเลิก" });
         if (!await platformDb.Tenants.AnyAsync(x => x.Id == tenantId, cancellationToken))
             return NotFound(new { error = "ไม่พบร้าน" });
+        var subscription = await platformDb.Subscriptions.FindAsync([tenantId], cancellationToken);
+        var keepsCurrentPlan = subscription?.PlanId == request.PlanId;
         var plan = await platformDb.Plans.SingleOrDefaultAsync(
-            x => x.Id == request.PlanId && x.IsActive, cancellationToken);
+            x => x.Id == request.PlanId && (x.IsActive || keepsCurrentPlan), cancellationToken);
         if (plan is null)
             return BadRequest(new { error = "ไม่พบแพ็กเกจนี้ หรือแพ็กเกจถูกปิดใช้งาน" });
 
-        var subscription = await platformDb.Subscriptions.FindAsync([tenantId], cancellationToken);
         if (subscription is null)
         {
             subscription = new TenantSubscription { TenantId = tenantId };
@@ -487,7 +489,7 @@ public sealed class PlatformController(
             : await platformDb.Plans.AsNoTracking().Where(x => x.Id == subscription.PlanId)
                 .Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
         return new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive, planName,
-            subscription?.Status, subscription?.StartsAt, subscription?.EndsAt);
+            subscription?.Status, subscription?.StartsAt, subscription?.EndsAt, subscription?.PlanId);
     }
 
     private static bool IsValidPlanCode(string code) =>
@@ -506,7 +508,7 @@ public sealed record CreateTenantRequest([Required, StringLength(160, MinimumLen
 /// <summary>Plan/subscription fields are null for a shop that has never been given a subscription.</summary>
 public sealed record TenantResponse(Guid Id, string Name, string Slug, bool IsActive, string? PlanName = null,
     string? SubscriptionStatus = null, DateTimeOffset? SubscriptionStartsAt = null,
-    DateTimeOffset? SubscriptionEndsAt = null);
+    DateTimeOffset? SubscriptionEndsAt = null, Guid? PlanId = null);
 public sealed record SetTenantActiveRequest(bool IsActive);
 public sealed record UpdateTenantRequest([Required, StringLength(160, MinimumLength = 2)] string Name);
 public sealed record TokenResponse(string AccessToken);

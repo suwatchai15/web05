@@ -66,8 +66,11 @@ export class AppointmentsPage implements OnInit {
     return this.store.activeRoomsIn(this.appointmentForm.branchId);
   }
 
-  protected loadAppointments(): Promise<void> {
-    return this.store.loadAppointments();
+  /** Clearing the date input yields '', which would break the shared date and the day-range query. */
+  protected async setDate(value: string): Promise<void> {
+    if (!value) return;
+    this.store.selectedDate = value;
+    await this.store.loadAppointments();
   }
 
   protected openCreateAppointment(): void {

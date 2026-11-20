@@ -69,6 +69,42 @@ export interface CustomerMembership {
   bahtPerPoint: number;
 }
 
+/** Paid-sale totals for one customer (customers with no paid sale are left out). */
+export interface CustomerStats {
+  customerId: string;
+  saleCount: number;
+  totalSpent: number;
+  lastSaleAt: string;
+}
+
+export interface CustomerSale {
+  id: string;
+  saleNumber: string;
+  status: 'Paid' | 'Voided';
+  total: number;
+  earnedPoints: number;
+  redeemedPoints: number;
+  createdAt: string;
+  serviceNames: string[];
+}
+
+export interface CustomerPointEntry {
+  id: string;
+  points: number;
+  /** `Sale accrual`, `Sale redemption`, `Sale void refund`, `Sale void reversal` or `Demo opening balance`. */
+  reason: string;
+  saleId: string | null;
+  saleNumber: string | null;
+  createdAt: string;
+}
+
+/** Lifetime points earned/used and the latest ledger entries. */
+export interface CustomerPoints {
+  earned: number;
+  used: number;
+  entries: CustomerPointEntry[];
+}
+
 export interface TenantTaxSettings {
   vatEnabled: boolean;
   vatRate: number;
