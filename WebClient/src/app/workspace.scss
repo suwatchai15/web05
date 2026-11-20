@@ -30,6 +30,11 @@ button:disabled { cursor: wait; opacity: .65; }
   color: #f7f5ed;
 }
 
+// The login card is white; the cream color above is for the dark sidebar.
+.auth-brand {
+  color: #244b3c;
+}
+
 .brand-mark {
   border-radius: 13px 4px 13px 4px;
   background: #d8b97f;
