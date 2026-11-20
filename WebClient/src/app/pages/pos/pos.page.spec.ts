@@ -41,6 +41,7 @@ describe('PosPage', () => {
         bahtPerPoint: 0.5,
         tierIsActive: true,
       }),
+      rewards: vi.fn().mockResolvedValue([]),
       taxSettings: vi.fn().mockResolvedValue({
         vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
         sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
@@ -148,6 +149,72 @@ describe('PosPage', () => {
     expect(page.canRedeemPoints).toBe(false);
     page.pointsToRedeem = 0;
     expect(page.canRedeemPoints).toBe(true);
+  });
+
+  describe('rewards', () => {
+    const foot: MassageService = { id: 'foot', name: 'นวดเท้า', durationMinutes: 45, price: 400, isActive: true };
+    const reward = (overrides: Record<string, unknown> = {}) => ({
+      id: 'free-foot', name: 'นวดเท้าฟรี', description: '', kind: 'FreeService', pointCost: 100, discountAmount: 0,
+      serviceId: 'foot', serviceName: 'นวดเท้า', value: 400, maxRedemptions: 0, redeemedCount: 0, remaining: null,
+      minimumTierId: null, minimumTierName: null, isActive: true, unavailableReason: null, ...overrides,
+    });
+
+    async function withRewards(rewards: unknown[]) {
+      store.services = [service, foot];
+      api['rewards'].mockResolvedValue(rewards);
+      page.addPosService(service);
+      page.selectCustomer('customer');
+      await vi.waitFor(() => expect(page.customerRewards.length).toBe(rewards.length));
+    }
+
+    it('lists the member\'s rewards and puts a free service in the cart when it is chosen', async () => {
+      await withRewards([reward()]);
+      expect(api['rewards']).toHaveBeenCalledWith({ customerId: 'customer' });
+
+      page.chooseReward('free-foot');
+
+      expect(pos.cart.map((item) => item.service.id)).toEqual(['service', 'foot']);
+      expect(page.rewardDiscount).toBe(400);
+      expect(page.posTotal).toBe(500);
+      expect(page.canPay).toBe(true);
+      await page.submitPosSale();
+      expect(api['createSale']).toHaveBeenCalledWith(expect.objectContaining({ rewardId: 'free-foot', redeemPoints: 0 }));
+      expect(page.selectedRewardId).toBe('');
+    });
+
+    it('drops a free-service reward when its service leaves the cart', async () => {
+      await withRewards([reward()]);
+      page.chooseReward('free-foot');
+
+      page.removePosService('foot');
+
+      expect(page.selectedRewardId).toBe('');
+      expect(page.rewardDiscount).toBe(0);
+    });
+
+    it('adds a discount reward on top of points, within the points balance', async () => {
+      await withRewards([reward({ id: 'minus-100', kind: 'Discount', discountAmount: 100, serviceId: null, serviceName: null, value: 100 })]);
+      page.chooseReward('minus-100');
+      page.pointsToRedeem = 20; // worth ฿10 at 0.5 baht per point
+
+      expect(pos.cart.map((item) => item.service.id)).toEqual(['service']);
+      expect(page.pointsDiscount).toBe(10);
+      expect(page.posTotal).toBe(390);
+      expect(page.canPay).toBe(true);
+
+      page.pointsToRedeem = 30; // 100 for the reward + 30 > the 120 points the member has
+      expect(page.rewardProblem).toContain('แต้มไม่พอ');
+      expect(page.canPay).toBe(false);
+    });
+
+    it('will not take payment for a reward the member cannot redeem', async () => {
+      await withRewards([reward({ unavailableReason: 'ของรางวัลนี้สำหรับสมาชิกระดับ Gold ขึ้นไป' })]);
+      page.chooseReward('free-foot');
+
+      expect(pos.cart.map((item) => item.service.id)).toEqual(['service']);
+      expect(page.rewardProblem).toContain('Gold ขึ้นไป');
+      expect(page.canPay).toBe(false);
+    });
   });
 
   it('adds VAT to the discounted subtotal when the shop has enabled VAT', async () => {

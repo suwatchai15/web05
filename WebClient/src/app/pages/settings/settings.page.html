@@ -39,7 +39,7 @@
   </nav>
 
   <div class="settings-content">
-    @if (store.errorMessage && !tierForm && !ruleForm && !ruleDeleteTarget) {
+    @if (store.errorMessage && !tierForm && !ruleForm && !ruleDeleteTarget && !rewardForm && !rewardDeleteTarget) {
       <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
     }
 
@@ -132,6 +132,42 @@
           </div>
           <app-pager [page]="tierView.pageFor(tiers.length)" [pageSize]="tierView.pageSize" [totalCount]="tiers.length"
                      (pageChange)="tierView.goPage($event)" (pageSizeChange)="tierView.setPageSize($event)" />
+        </div>
+      }
+
+      @case ('rewards') {
+        <div class="settings-title-row">
+          <h2 class="settings-title">ของรางวัล</h2>
+          <button class="primary-button" type="button" (click)="openRewardCreate()">＋ เพิ่มของรางวัล</button>
+        </div>
+        <div class="settings-note" role="note">
+          พนักงานแลกให้ลูกค้าได้ที่หน้า POS เฉพาะบิลที่เลือกลูกค้าที่เป็นสมาชิก แลกได้ 1 ชิ้นต่อบิล
+          และถ้ายกเลิกบิล ทั้งแต้มและจำนวนที่แลกได้จะคืนให้อัตโนมัติ
+        </div>
+        <div class="reward-list">
+          @for (reward of rewards; track reward.id) {
+            <article class="reward-card" [class.inactive]="!reward.isActive">
+              <div class="reward-card-body">
+                <strong>{{ reward.name }}</strong>
+                <span>{{ rewardValueLabel(reward) }}</span>
+                @if (reward.description) { <small>{{ reward.description }}</small> }
+                <small>
+                  {{ reward.pointCost | number }} แต้ม
+                  @if (reward.minimumTierName) { · ระดับ {{ reward.minimumTierName }} ขึ้นไป }
+                  @if (reward.remaining !== null) { · เหลือ {{ reward.remaining | number }}/{{ reward.maxRedemptions | number }} }
+                  @else { · ไม่จำกัดจำนวน }
+                  @if (reward.redeemedCount > 0) { · แลกไปแล้ว {{ reward.redeemedCount | number }} }
+                </small>
+              </div>
+              <div class="reward-card-actions">
+                <span class="status" [class.confirmed]="reward.isActive">{{ reward.isActive ? 'เปิด' : 'ปิด' }}</span>
+                <button class="users-manage-button" type="button" (click)="editReward(reward)" [disabled]="store.busy">แก้ไข</button>
+                <button class="users-manage-button danger" type="button" (click)="openRewardDelete(reward)" [disabled]="store.busy">ลบ</button>
+              </div>
+            </article>
+          } @empty {
+            <div class="data-table-card"><app-empty-data message="ยังไม่มีของรางวัล" hint="เพิ่มของรางวัลแรก เช่น นวดฝ่าเท้าฟรี หรือส่วนลด ฿100" /></div>
+          }
         </div>
       }
 
@@ -453,6 +489,72 @@
           <button class="customer-cancel-button" type="button" (click)="closeRuleForm()" [disabled]="store.busy">ยกเลิก</button>
         </div>
       </form>
+    </section>
+  </div>
+}
+
+<!-- ฟอร์มเพิ่ม/แก้ไขของรางวัล -->
+@if (rewardForm; as form) {
+  <div class="user-dialog-backdrop" (click)="closeRewardForm()">
+    <section class="user-dialog" role="dialog" aria-modal="true" aria-labelledby="reward-dialog-title" (click)="$event.stopPropagation()">
+      <button class="dialog-close" type="button" aria-label="ปิด" (click)="closeRewardForm()">×</button>
+      <p class="eyebrow">REWARD</p>
+      <h2 id="reward-dialog-title">{{ editingReward ? 'แก้ไข: ' + editingReward.name : 'เพิ่มของรางวัล' }}</h2>
+      <form class="form-stack" (ngSubmit)="saveReward()">
+        <label>ชื่อของรางวัล<input name="rewardName" [(ngModel)]="form.name" required maxlength="100" placeholder="เช่น นวดฝ่าเท้าฟรี 45 นาที"></label>
+        <label>คำอธิบาย<input name="rewardDescription" [(ngModel)]="form.description" maxlength="300" placeholder="อธิบายเงื่อนไขให้พนักงานอ่าน..."></label>
+        <label>ประเภท
+          <ng-select name="rewardKind" [items]="rewardKinds" bindValue="value" bindLabel="label" [(ngModel)]="form.kind"
+                     [clearable]="false" [searchable]="false" aria-label="ประเภทของรางวัล" />
+        </label>
+        <!-- ช่องมูลค่าเปลี่ยนตามประเภท: บริการฟรีคิดราคาจากบริการตอนแลก จึงไม่มีช่องให้กรอกมูลค่าเอง -->
+        @if (form.kind === 'Discount') {
+          <label>ส่วนลด (บาท)<input name="rewardDiscount" type="number" min="1" step="0.01" [(ngModel)]="form.discountAmount" required></label>
+        } @else {
+          <label>บริการที่แจกฟรี
+            <ng-select name="rewardService" [(ngModel)]="form.serviceId" placeholder="— เลือกบริการ —" notFoundText="ไม่พบบริการ" aria-label="บริการที่แจกฟรี">
+              @for (service of rewardServices; track service.id) {
+                <ng-option [value]="service.id">{{ service.name }} (฿{{ service.price | number:'1.0-2' }})</ng-option>
+              }
+            </ng-select>
+          </label>
+          <p class="settings-hint">ส่วนลดคิดจากราคาบริการ ณ วันที่แลก ถ้าขึ้นราคาทีหลัง ของรางวัลก็ยังฟรีจริง (POS จะใส่บริการนี้ลงบิลให้ตอนเลือกแลก)</p>
+        }
+        <div class="form-grid">
+          <label>แต้มที่ใช้แลก<input name="rewardPointCost" type="number" min="1" step="1" [(ngModel)]="form.pointCost" required></label>
+          <label>จำนวนที่แลกได้ทั้งหมด<input name="rewardMax" type="number" min="0" step="1" [(ngModel)]="form.maxRedemptions" required></label>
+        </div>
+        <p class="settings-hint">จำนวนที่แลกได้ใส่ 0 = ไม่จำกัดจำนวน</p>
+        <label>ระดับสมาชิกขั้นต่ำ
+          <ng-select name="rewardMinimumTier" [(ngModel)]="form.minimumTierId" placeholder="ทุกระดับ" [searchable]="false" aria-label="ระดับสมาชิกขั้นต่ำ">
+            @for (tier of tiers; track tier.id) {
+              <ng-option [value]="tier.id">{{ tier.name }} ขึ้นไป@if (!tier.isActive) { (ปิดใช้งาน)}</ng-option>
+            }
+          </ng-select>
+        </label>
+        <p class="settings-hint">ระดับเรียงตามอัตราได้แต้ม: ระดับที่ได้แต้มต่อ ฿100 เท่ากันหรือมากกว่าระดับที่เลือกแลกได้</p>
+        <label class="settings-check"><input name="rewardActive" type="checkbox" [(ngModel)]="form.isActive"> เปิดให้แลก</label>
+        @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="store.busy || rewardFormInvalid">{{ store.busy ? 'กำลังบันทึก…' : editingReward ? 'บันทึก' : 'เพิ่มของรางวัล' }}</button>
+          <button class="customer-cancel-button" type="button" (click)="closeRewardForm()" [disabled]="store.busy">ยกเลิก</button>
+        </div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (rewardDeleteTarget; as target) {
+  <div class="user-dialog-backdrop" (click)="cancelRewardDelete()">
+    <section class="user-delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="reward-delete-title" (click)="$event.stopPropagation()">
+      <span class="user-delete-icon" aria-hidden="true">!</span>
+      <h2 id="reward-delete-title">ยืนยันการลบของรางวัล</h2>
+      <p>ต้องการลบ <strong>{{ target.name }}</strong> หรือไม่? ของรางวัลที่เคยถูกแลกแล้วลบไม่ได้ ให้ปิดใช้งานแทน</p>
+      @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+      <div class="user-delete-actions">
+        <button class="customer-cancel-button" type="button" (click)="cancelRewardDelete()" [disabled]="store.busy">ยกเลิก</button>
+        <button class="user-delete-confirm-button" type="button" (click)="confirmRewardDelete()" [disabled]="store.busy">{{ store.busy ? 'กำลังลบ…' : 'ยืนยันลบ' }}</button>
+      </div>
     </section>
   </div>
 }

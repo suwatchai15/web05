@@ -43,6 +43,45 @@ export interface MembershipTier {
 
 export type MembershipTierRequest = Omit<MembershipTier, 'id'>;
 
+/** `FreeService`: a service given free (worth its price when redeemed). `Discount`: baht off the bill. */
+export type RewardKind = 'FreeService' | 'Discount';
+
+/** A reward members exchange points for at POS, one per bill. */
+export interface Reward {
+  id: string;
+  name: string;
+  description: string;
+  kind: RewardKind;
+  pointCost: number;
+  discountAmount: number;
+  serviceId: string | null;
+  serviceName: string | null;
+  /** Baht it takes off: the service's current price, or the fixed discount. */
+  value: number;
+  /** 0 = unlimited. */
+  maxRedemptions: number;
+  redeemedCount: number;
+  /** Left to redeem; null when unlimited. */
+  remaining: number | null;
+  minimumTierId: string | null;
+  minimumTierName: string | null;
+  isActive: boolean;
+  /** Only when listed for a customer: why they can't redeem it now (null = they can). */
+  unavailableReason: string | null;
+}
+
+export interface RewardRequest {
+  name: string;
+  description: string;
+  kind: RewardKind;
+  pointCost: number;
+  discountAmount: number | null;
+  serviceId: string | null;
+  maxRedemptions: number;
+  minimumTierId: string | null;
+  isActive: boolean;
+}
+
 /** Pays a therapist per sale line: `Percent` of the line total, or a `Fixed` baht amount per unit sold. */
 export interface CommissionRule {
   id: string;
@@ -145,6 +184,7 @@ export interface CustomerSale {
   redeemedPoints: number;
   createdAt: string;
   serviceNames: string[];
+  rewardName: string | null;
 }
 
 export interface CustomerPointEntry {
@@ -251,6 +291,11 @@ export interface Sale {
   total: number;
   redeemedPoints: number;
   earnedPoints: number;
+  /** The reward redeemed on this bill, if any; its value is part of `discount`. */
+  rewardId?: string | null;
+  rewardName?: string | null;
+  rewardDiscount?: number;
+  rewardPoints?: number;
   createdAt: string;
   items: SaleItem[];
   /** The stored receipt document; returned when a sale is created or fetched by id. */

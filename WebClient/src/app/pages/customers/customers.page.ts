@@ -36,6 +36,8 @@ const pointReasonLabels: Record<string, string> = {
   'Sale void refund': 'คืนแต้มจากบิลที่ยกเลิก',
   'Sale void reversal': 'หักแต้มคืนจากบิลที่ยกเลิก',
   'Demo opening balance': 'แต้มเริ่มต้น (ข้อมูลตัวอย่าง)',
+  'Reward redemption': 'แลกของรางวัล',
+  'Reward void refund': 'คืนแต้มของรางวัลจากบิลที่ยกเลิก',
 };
 
 const emptyCustomerForm = (): { name: string; email: string; phone: string; notes: string; type: CustomerType } =>

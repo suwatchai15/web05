@@ -10,6 +10,11 @@ describe('SettingsPage', () => {
     sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
   };
   const gold = { id: 'gold', name: 'Gold', pointsPer100Baht: 2, bahtPerPoint: 1, isActive: true };
+  const footReward = {
+    id: 'foot', name: 'นวดเท้าฟรี', description: '', kind: 'FreeService' as const, pointCost: 300, discountAmount: 0,
+    serviceId: 'thai', serviceName: 'นวดไทย', value: 500, maxRedemptions: 10, redeemedCount: 3, remaining: 7,
+    minimumTierId: 'gold', minimumTierName: 'Gold', isActive: true, unavailableReason: null,
+  };
   const rule = {
     id: 'rule', name: 'นวดไทย 10%', branchId: null, serviceId: 'thai', staffId: null,
     calculationType: 'Percent' as const, value: 10, priority: 0, isActive: true,
@@ -39,6 +44,10 @@ describe('SettingsPage', () => {
       membershipTiers: vi.fn().mockResolvedValue([gold]),
       createMembershipTier: vi.fn(async (value) => ({ id: 'silver', ...value })),
       updateMembershipTier: vi.fn(async (id, value) => ({ id, ...value })),
+      rewards: vi.fn().mockResolvedValue([footReward]),
+      createReward: vi.fn(async (value) => ({ id: 'new', ...value })),
+      updateReward: vi.fn(async (id, value) => ({ id, ...value })),
+      deleteReward: vi.fn().mockResolvedValue(undefined),
       commissionRules: vi.fn().mockResolvedValue([rule]),
       createCommissionRule: vi.fn(),
       updateCommissionRule: vi.fn(),
@@ -56,7 +65,7 @@ describe('SettingsPage', () => {
       subscriptionEndsAt: null,
       site: null,
       branches: [],
-      services: [{ id: 'thai', name: 'นวดไทย' }],
+      services: [{ id: 'thai', name: 'นวดไทย', price: 500, isActive: true }],
       staff: [],
       subscriptionWarning: () => '',
       branchName: () => '',
@@ -126,6 +135,63 @@ describe('SettingsPage', () => {
     expect(api['createMembershipTier']).toHaveBeenCalledWith({ name: 'Silver', pointsPer100Baht: 1, bahtPerPoint: 0.5, isActive: true });
     expect(page.tiers.map((tier: { id: string }) => tier.id)).toEqual(['gold', 'silver']);
     expect(page.tierForm).toBeNull();
+  });
+
+  it('lists rewards with their value, quota and minimum tier', async () => {
+    const fixture = create('rewards');
+    await loaded();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    expect(api['rewards']).toHaveBeenCalledWith({ includeInactive: true });
+    expect(text).toContain('นวดเท้าฟรี');
+    expect(text).toContain('นวดไทย ฟรี (มูลค่า ฿500)');
+    expect(text).toContain('ระดับ Gold ขึ้นไป');
+    expect(text).toContain('เหลือ 7/10');
+  });
+
+  it('saves a discount reward without a service, and a free-service reward without an amount', async () => {
+    const fixture = create('rewards');
+    await loaded();
+    const page = fixture.componentInstance as any;
+
+    page.openRewardCreate();
+    Object.assign(page.rewardForm, { name: ' ลด 100 ', kind: 'Discount', discountAmount: 100, serviceId: 'thai' });
+    await page.saveReward();
+    expect(api['createReward']).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'ลด 100', kind: 'Discount', discountAmount: 100, serviceId: null,
+    }));
+    expect(page.rewardForm).toBeNull();
+
+    page.editReward(footReward);
+    await page.saveReward();
+    expect(api['updateReward']).toHaveBeenCalledWith('foot', expect.objectContaining({
+      kind: 'FreeService', serviceId: 'thai', discountAmount: null, minimumTierId: 'gold', maxRedemptions: 10,
+    }));
+  });
+
+  it('keeps the reward form open while it is incomplete', async () => {
+    const fixture = create('rewards');
+    await loaded();
+    const page = fixture.componentInstance as any;
+
+    page.openRewardCreate();
+    Object.assign(page.rewardForm, { name: 'บริการฟรี', kind: 'FreeService', serviceId: null });
+    expect(page.rewardFormInvalid).toBe(true);
+    await page.saveReward();
+    expect(api['createReward']).not.toHaveBeenCalled();
+  });
+
+  it('deletes a reward after confirmation', async () => {
+    const fixture = create('rewards');
+    await loaded();
+    const page = fixture.componentInstance as any;
+
+    page.openRewardDelete(footReward);
+    await page.confirmRewardDelete();
+    expect(api['deleteReward']).toHaveBeenCalledWith('foot');
+    expect(page.rewards).toEqual([]);
+    expect(page.rewardDeleteTarget).toBeNull();
   });
 
   it('deletes a commission rule after confirmation', async () => {

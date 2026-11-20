@@ -12,6 +12,7 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<MembershipTier> MembershipTiers => Set<MembershipTier>();
     public DbSet<CustomerMembership> CustomerMemberships => Set<CustomerMembership>();
     public DbSet<CustomerPointEntry> CustomerPointEntries => Set<CustomerPointEntry>();
+    public DbSet<Reward> Rewards => Set<Reward>();
     public DbSet<TenantTaxSettings> TaxSettings => Set<TenantTaxSettings>();
     public DbSet<FinancialDocument> FinancialDocuments => Set<FinancialDocument>();
     public DbSet<Room> Rooms => Set<Room>();
@@ -163,6 +164,26 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
             e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.StartsAt);
         });
+        modelBuilder.Entity<Reward>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(24).IsRequired();
+            e.Property(x => x.DiscountAmount).HasPrecision(10, 2);
+            e.HasOne<MassageService>().WithMany().HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<MembershipTier>().WithMany().HasForeignKey(x => x.MinimumTierId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_rewards_kind", "\"Kind\" IN ('FreeService', 'Discount')");
+                // Each kind keeps only its own value: a free service names the service, a discount has an amount.
+                t.HasCheckConstraint("ck_rewards_value",
+                    "(\"Kind\" = 'FreeService' AND \"ServiceId\" IS NOT NULL AND \"DiscountAmount\" = 0) OR " +
+                    "(\"Kind\" = 'Discount' AND \"ServiceId\" IS NULL AND \"DiscountAmount\" > 0)");
+                t.HasCheckConstraint("ck_rewards_counts",
+                    "\"PointCost\" > 0 AND \"MaxRedemptions\" >= 0 AND \"RedeemedCount\" >= 0");
+            });
+        });
         modelBuilder.Entity<PosSale>(e =>
         {
             e.HasKey(x => x.Id);
@@ -179,11 +200,19 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
             // A voided sale keeps its appointment link for history; only one *paid* sale may hold it.
             e.HasIndex(x => x.AppointmentId).IsUnique().HasFilter("\"Status\" = 'Paid'");
             e.Property(x => x.VoidReason).HasMaxLength(500);
+            e.Property(x => x.RewardName).HasMaxLength(100);
+            e.Property(x => x.RewardDiscount).HasPrecision(10, 2);
+            e.HasOne<Reward>().WithMany().HasForeignKey(x => x.RewardId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("ck_sales_amounts", "\"Subtotal\" >= 0 AND \"Discount\" >= 0 AND \"TaxRate\" BETWEEN 0 AND 100 AND \"TaxAmount\" >= 0 AND \"Total\" >= 0 AND \"Total\" = \"Subtotal\" - \"Discount\" + \"TaxAmount\"");
                 t.HasCheckConstraint("ck_sales_payment_method", "\"PaymentMethod\" IN ('Cash', 'BankTransfer', 'Card')");
                 t.HasCheckConstraint("ck_sales_status", "\"Status\" IN ('Paid', 'Voided')");
+                // Discount is the bill's whole discount; the reward's part of it is recorded separately.
+                t.HasCheckConstraint("ck_sales_reward",
+                    "\"RewardDiscount\" >= 0 AND \"RewardPoints\" >= 0 AND \"RewardDiscount\" <= \"Discount\" AND " +
+                    "(\"RewardId\" IS NULL) = (\"RewardName\" IS NULL) AND " +
+                    "(\"RewardId\" IS NOT NULL OR (\"RewardDiscount\" = 0 AND \"RewardPoints\" = 0))");
                 t.HasCheckConstraint("ck_sales_void",
                     "(\"Status\" = 'Voided') = (\"VoidedAt\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
             });
@@ -330,6 +359,38 @@ public sealed class CustomerPointEntry
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>
+/// A reward members exchange points for at POS: a free service (worth the service's price on the day it is
+/// redeemed) or a baht discount. Redeeming happens with the sale (<c>POST /api/sales</c>), one per bill.
+/// </summary>
+public sealed class Reward
+{
+    public const string FreeService = "FreeService";
+    public const string Discount = "Discount";
+
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Kind { get; set; } = Discount;
+    public int PointCost { get; set; }
+    /// <summary>Baht off, for <see cref="Discount"/> rewards only.</summary>
+    public decimal DiscountAmount { get; set; }
+    /// <summary>The service given free, for <see cref="FreeService"/> rewards only.</summary>
+    public Guid? ServiceId { get; set; }
+    /// <summary>How many may be redeemed in total; 0 = unlimited.</summary>
+    public int MaxRedemptions { get; set; }
+    /// <summary>
+    /// Redemptions so far, net of voided bills. Kept as a counter (updated under the sales lock) so the quota can't
+    /// be overrun by two sales at once.
+    /// </summary>
+    public int RedeemedCount { get; set; }
+    /// <summary>Lowest tier that may redeem (tiers rank by their earning rate); null = every member.</summary>
+    public Guid? MinimumTierId { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class TenantTaxSettings
 {
     public int Id { get; set; } = 1;
@@ -407,6 +468,11 @@ public sealed class PosSale
     public decimal Total { get; set; }
     public int RedeemedPoints { get; set; }
     public int EarnedPoints { get; set; }
+    /// <summary>The reward redeemed on this bill (at most one), its name then, and what it took off and cost.</summary>
+    public Guid? RewardId { get; set; }
+    public string? RewardName { get; set; }
+    public decimal RewardDiscount { get; set; }
+    public int RewardPoints { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? VoidedAt { get; set; }
     public string? VoidReason { get; set; }

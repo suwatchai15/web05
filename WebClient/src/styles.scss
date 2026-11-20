@@ -450,6 +450,28 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     font-size: 12px;
   }
 
+  .pos-membership label.pos-reward {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    justify-content: stretch;
+    gap: 5px;
+  }
+
+  .pos-membership .pos-reward ng-select {
+    width: 100%;
+  }
+
+  // ng-select's own search box must not pick up the points input's look.
+  .pos-membership .pos-reward input {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+  }
+
   .pos-selectors label {
     display: grid;
     min-width: 0;

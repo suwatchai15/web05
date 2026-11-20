@@ -24,6 +24,8 @@ import {
   CommissionRuleRequest,
   MembershipTier,
   MembershipTierRequest,
+  Reward,
+  RewardRequest,
   Room,
   Sale,
   StaffMember,
@@ -121,6 +123,26 @@ export class MassageApi {
 
   updateMembershipTier(id: string, value: MembershipTierRequest): Promise<MembershipTier> {
     return firstValueFrom(this.http.put<MembershipTier>(`/api/memberships/tiers/${id}`, value, this.options()));
+  }
+
+  /** Rewards; `customerId` adds why that customer can't redeem each one, `includeInactive` lists switched-off ones. */
+  rewards(options: { includeInactive?: boolean; customerId?: string } = {}): Promise<Reward[]> {
+    const params: Record<string, string> = {};
+    if (options.includeInactive) params['includeInactive'] = 'true';
+    if (options.customerId) params['customerId'] = options.customerId;
+    return firstValueFrom(this.http.get<Reward[]>('/api/rewards', { ...this.options(), params }));
+  }
+
+  createReward(value: RewardRequest): Promise<Reward> {
+    return firstValueFrom(this.http.post<Reward>('/api/rewards', value, this.options()));
+  }
+
+  updateReward(id: string, value: RewardRequest): Promise<Reward> {
+    return firstValueFrom(this.http.put<Reward>(`/api/rewards/${id}`, value, this.options()));
+  }
+
+  deleteReward(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/rewards/${id}`, this.options()));
   }
 
   subscription(): Promise<SubscriptionOverview> {
@@ -299,6 +321,7 @@ export class MassageApi {
     items: { serviceId: string; quantity: number }[];
     appointmentId?: string;
     redeemPoints?: number;
+    rewardId?: string;
   }): Promise<Sale> {
     return firstValueFrom(this.http.post<Sale>('/api/sales', value, this.options()));
   }

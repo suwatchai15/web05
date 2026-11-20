@@ -80,6 +80,20 @@
               [(ngModel)]="pointsToRedeem" [disabled]="!pos.cart.length">
           </label>
           @if (!canRedeemPoints) { <small>คะแนนที่ใช้ต้องไม่เกินยอดคงเหลือและมูลค่าส่วนลดต้องไม่เกินยอดขาย</small> }
+          @if (customerRewards.length) {
+            <label class="pos-reward">แลกของรางวัล
+              <ng-select name="posReward" [ngModel]="selectedRewardId || null" (ngModelChange)="chooseReward($event)"
+                         placeholder="ไม่แลก" notFoundText="ไม่มีของรางวัล" [searchable]="false" aria-label="แลกของรางวัล">
+                @for (reward of customerRewards; track reward.id) {
+                  <!-- Unavailable ones stay pickable: choosing one shows the full reason below and blocks payment. -->
+                  <ng-option [value]="reward.id">
+                    {{ rewardOptionLabel(reward) }}@if (reward.unavailableReason) { · แลกไม่ได้ }
+                  </ng-option>
+                }
+              </ng-select>
+            </label>
+            @if (rewardProblem) { <small class="pos-reward-problem" role="alert">{{ rewardProblem }}</small> }
+          }
         } @else {
           <small>ระดับสมาชิกนี้ถูกปิดใช้งาน จึงใช้และสะสมคะแนนไม่ได้ เปลี่ยนระดับได้ที่หน้าลูกค้า</small>
         }
@@ -110,11 +124,14 @@
     <div class="pos-summary">
       <div><span>ยอดรวม</span><strong>฿{{ posSubtotal | number:'1.0-2' }}</strong></div>
       <div class="pos-discount"><span>ส่วนลดสมาชิก</span><strong>฿{{ pointsDiscount | number:'1.0-2' }}</strong></div>
+      @if (selectedReward; as reward) {
+        <div class="pos-discount"><span>ของรางวัล: {{ reward.name }} ({{ reward.pointCost | number }} แต้ม)</span><strong>฿{{ rewardDiscount | number:'1.0-2' }}</strong></div>
+      }
       @if (taxSettings.vatEnabled) {
         <div class="pos-discount"><span>VAT ({{ taxSettings.vatRate | number:'1.0-2' }}%)</span><strong>฿{{ posTaxAmount | number:'1.0-2' }}</strong></div>
       }
       <div class="pos-total"><span>ยอดสุทธิ</span><strong>฿{{ posTotal | number:'1.0-2' }}</strong></div>
-      <button class="pos-pay-button" type="button" [disabled]="store.busy || !pos.cart.length || !store.selectedBranchId || !canRedeemPoints" (click)="paymentDialogOpen = true">
+      <button class="pos-pay-button" type="button" [disabled]="store.busy || !pos.cart.length || !store.selectedBranchId || !canPay" (click)="paymentDialogOpen = true">
         ชำระเงิน <span>฿{{ posTotal | number:'1.0-2' }}</span>
       </button>
       <p class="pos-payment-note">เลือกวิธีชำระเงินก่อนบันทึกการขาย</p>
@@ -149,7 +166,7 @@
           </button>
         </div>
         <p class="payment-note">บันทึกยอดขายและวิธีชำระเงินเท่านั้น ไม่มีการตัดเงินจริงผ่านระบบ</p>
-        <button class="payment-confirm-button" type="button" [disabled]="store.busy || !canRedeemPoints" (click)="submitPosSale()">{{ store.busy ? 'กำลังบันทึก...' : 'ยืนยันชำระเงิน' }} <span>฿{{ posTotal | number:'1.0-2' }}</span></button>
+        <button class="payment-confirm-button" type="button" [disabled]="store.busy || !canPay" (click)="submitPosSale()">{{ store.busy ? 'กำลังบันทึก...' : 'ยืนยันชำระเงิน' }} <span>฿{{ posTotal | number:'1.0-2' }}</span></button>
       </section>
     </div>
   }
@@ -186,6 +203,7 @@
             <div><span>ส่วนลด</span><strong>฿{{ sale.discount | number:'1.0-2' }}</strong></div>
             @if (sale.taxRate > 0) { <div><span>VAT ({{ sale.taxRate | number:'1.0-2' }}%)</span><strong>฿{{ sale.taxAmount | number:'1.0-2' }}</strong></div> }
             <div class="receipt-grand-total"><span>ยอดสุทธิ</span><strong>฿{{ sale.total | number:'1.0-2' }}</strong></div>
+            @if (sale.rewardName) { <div><span>แลกของรางวัล: {{ sale.rewardName }}</span><strong>-฿{{ sale.rewardDiscount | number:'1.0-2' }} · {{ sale.rewardPoints }} แต้ม</strong></div> }
             @if (sale.redeemedPoints) { <div><span>ใช้คะแนน</span><strong>{{ sale.redeemedPoints }}</strong></div> }
             @if (sale.earnedPoints) { <div><span>คะแนนที่ได้รับ</span><strong>{{ sale.earnedPoints }}</strong></div> }
           </div>

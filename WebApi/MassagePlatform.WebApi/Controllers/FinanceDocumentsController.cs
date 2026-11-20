@@ -300,7 +300,11 @@ public sealed class FinanceDocumentsController(TenantDbContext db) : ControllerB
                 x.UnitPrice, x.LineTotal, x.CommissionAmount))
             .ToList(),
         VoidedAt: sale.VoidedAt,
-        VoidReason: sale.VoidReason);
+        VoidReason: sale.VoidReason,
+        RewardId: sale.RewardId,
+        RewardName: sale.RewardName,
+        RewardDiscount: sale.RewardDiscount,
+        RewardPoints: sale.RewardPoints);
 }
 
 public sealed record IssueFinancialDocumentRequest(

@@ -10,6 +10,9 @@ import {
   CommissionRuleRequest,
   MembershipTier,
   MembershipTierRequest,
+  Reward,
+  RewardKind,
+  RewardRequest,
   RenewalPaymentMethod,
   RenewalRequestInfo,
   RenewalStatus,
@@ -21,7 +24,7 @@ import { daysLeft, renewalEnd } from '../../core/renewal-dates';
 import { subscriptionEndLabel, WorkspaceStore } from '../../core/workspace.store';
 import { DATA_TABLE, TableView } from '../../shared/data-table';
 
-export type SettingsTab = 'vat' | 'seller' | 'membership' | 'commission' | 'plan' | 'renew';
+export type SettingsTab = 'vat' | 'seller' | 'membership' | 'rewards' | 'commission' | 'plan' | 'renew';
 
 interface NavItem {
   id: string;
@@ -42,7 +45,15 @@ const NAV: NavItem[] = [
       { id: 'seller', label: 'ข้อมูลผู้ขายบนเอกสาร' },
     ],
   },
-  { id: 'membership', label: 'สมาชิกและแต้ม', icon: 'sparkles' },
+  {
+    id: 'loyalty',
+    label: 'สมาชิกและแต้ม',
+    icon: 'sparkles',
+    children: [
+      { id: 'membership', label: 'ระดับสมาชิก' },
+      { id: 'rewards', label: 'ของรางวัล' },
+    ],
+  },
   { id: 'commission', label: 'ค่าคอมมิชชัน', icon: 'users' },
   {
     id: 'package',
@@ -55,7 +66,7 @@ const NAV: NavItem[] = [
   },
 ];
 
-const TABS: readonly SettingsTab[] = ['vat', 'seller', 'membership', 'commission', 'plan', 'renew'];
+const TABS: readonly SettingsTab[] = ['vat', 'seller', 'membership', 'rewards', 'commission', 'plan', 'renew'];
 /** Warn on the plan tab when this few days are left. */
 const EXPIRY_WARNING_DAYS = 30;
 const MAX_RENEWAL_CYCLES = 24;
@@ -68,6 +79,10 @@ const PAYMENT_METHODS: { id: RenewalPaymentMethod; label: string; hint: string }
 ];
 
 const emptyTierForm = (): MembershipTierRequest => ({ name: '', pointsPer100Baht: 1, bahtPerPoint: 1, isActive: true });
+const emptyRewardForm = (): RewardRequest => ({
+  name: '', description: '', kind: 'Discount', pointCost: 100, discountAmount: 50,
+  serviceId: null, maxRedemptions: 0, minimumTierId: null, isActive: true,
+});
 const emptyRuleForm = (): CommissionRuleRequest => ({
   name: '', branchId: null, serviceId: null, staffId: null,
   calculationType: 'Percent', value: 10, priority: 0, isActive: true,
@@ -110,6 +125,15 @@ export class SettingsPage implements OnInit, OnDestroy {
   protected tierForm: MembershipTierRequest | null = null;
   protected editingTierId = '';
 
+  protected rewards: Reward[] = [];
+  protected readonly rewardKinds: { value: RewardKind; label: string }[] = [
+    { value: 'FreeService', label: 'บริการฟรี' },
+    { value: 'Discount', label: 'ส่วนลดเป็นเงิน' },
+  ];
+  protected rewardForm: RewardRequest | null = null;
+  protected editingReward: Reward | null = null;
+  protected rewardDeleteTarget: Reward | null = null;
+
   protected rules: CommissionRule[] = [];
   protected readonly ruleView = new TableView<CommissionRule>({
     name: (rule) => rule.name,
@@ -136,9 +160,10 @@ export class SettingsPage implements OnInit, OnDestroy {
     if (tab && TABS.includes(tab)) this.active = tab;
     this.openGroupOf(this.active);
     void this.store.run(async () => {
-      [this.settings, this.tiers, this.rules, this.subscription] = await Promise.all([
+      [this.settings, this.tiers, this.rewards, this.rules, this.subscription] = await Promise.all([
         this.api.taxSettings(),
         this.api.membershipTiers(),
+        this.api.rewards({ includeInactive: true }),
         this.api.commissionRules(),
         this.api.subscription(),
       ]);
@@ -225,6 +250,92 @@ export class SettingsPage implements OnInit, OnDestroy {
       }
     });
     if (!error) this.tierForm = null;
+  }
+
+  // ── Rewards (redeemed at POS; one that was ever redeemed is switched off instead of deleted) ──
+
+  /** Services a free-service reward may give: on sale now, plus the one already chosen even if it was switched off. */
+  protected get rewardServices() {
+    const chosen = this.rewardForm?.serviceId;
+    return this.store.services.filter((service) => service.isActive || service.id === chosen);
+  }
+
+  protected rewardValueLabel(reward: Reward): string {
+    return reward.kind === 'FreeService'
+      ? `${reward.serviceName ?? 'ไม่พบบริการ'} ฟรี (มูลค่า ฿${reward.value.toLocaleString('th-TH')})`
+      : `ลด ฿${reward.discountAmount.toLocaleString('th-TH')}`;
+  }
+
+  protected openRewardCreate(): void {
+    this.store.errorMessage = '';
+    this.editingReward = null;
+    this.rewardForm = emptyRewardForm();
+  }
+
+  protected editReward(reward: Reward): void {
+    this.store.errorMessage = '';
+    this.editingReward = reward;
+    this.rewardForm = {
+      name: reward.name, description: reward.description, kind: reward.kind, pointCost: reward.pointCost,
+      discountAmount: reward.kind === 'Discount' ? reward.discountAmount : 50, serviceId: reward.serviceId,
+      maxRedemptions: reward.maxRedemptions, minimumTierId: reward.minimumTierId, isActive: reward.isActive,
+    };
+  }
+
+  protected closeRewardForm(): void {
+    if (this.store.busy) return;
+    this.rewardForm = null;
+    this.editingReward = null;
+    this.store.errorMessage = '';
+  }
+
+  protected get rewardFormInvalid(): boolean {
+    const form = this.rewardForm;
+    if (!form) return true;
+    return !form.name.trim() || !(form.pointCost >= 1) || !(form.maxRedemptions >= 0) ||
+      (form.kind === 'Discount' ? !((form.discountAmount ?? 0) > 0) : !form.serviceId);
+  }
+
+  protected async saveReward(): Promise<void> {
+    const form = this.rewardForm;
+    if (!form || this.rewardFormInvalid) return;
+    // Send only the chosen kind's value; the API clears the other one anyway.
+    const request: RewardRequest = {
+      ...form,
+      name: form.name.trim(),
+      description: form.description.trim(),
+      discountAmount: form.kind === 'Discount' ? form.discountAmount : null,
+      serviceId: form.kind === 'FreeService' ? form.serviceId : null,
+    };
+    const editing = this.editingReward;
+    const error = await this.store.run(async () => {
+      if (editing) await this.api.updateReward(editing.id, request);
+      else await this.api.createReward(request);
+      this.rewards = await this.api.rewards({ includeInactive: true });
+    });
+    if (!error) {
+      this.rewardForm = null;
+      this.editingReward = null;
+    }
+  }
+
+  protected openRewardDelete(reward: Reward): void {
+    this.store.errorMessage = '';
+    this.rewardDeleteTarget = reward;
+  }
+
+  protected cancelRewardDelete(): void {
+    if (!this.store.busy) this.rewardDeleteTarget = null;
+  }
+
+  protected async confirmRewardDelete(): Promise<void> {
+    const reward = this.rewardDeleteTarget;
+    if (!reward) return;
+    const error = await this.store.run(async () => {
+      await this.api.deleteReward(reward.id);
+      this.rewards = this.rewards.filter((item) => item.id !== reward.id);
+    });
+    if (!error) this.rewardDeleteTarget = null;
   }
 
   // ── Commission rules ───────────────────────────────────────────────────────

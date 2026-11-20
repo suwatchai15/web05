@@ -172,7 +172,7 @@
           <ul class="crm-history">
             @for (sale of detailSales; track sale.id) {
               <li [class.voided]="sale.status === 'Voided'">
-                <div><strong>{{ sale.saleNumber }}</strong><small>{{ dateTimeLabel(sale.createdAt) }}</small><small>{{ sale.serviceNames.join(', ') }}</small></div>
+                <div><strong>{{ sale.saleNumber }}</strong><small>{{ dateTimeLabel(sale.createdAt) }}</small><small>{{ sale.serviceNames.join(', ') }}</small>@if (sale.rewardName) { <small>แลกของรางวัล: {{ sale.rewardName }}</small> }</div>
                 <div class="crm-history-amount">
                   <strong>฿{{ sale.total | number:'1.0-2' }}</strong>
                   @if (sale.status === 'Voided') { <small>ยกเลิกแล้ว</small> }

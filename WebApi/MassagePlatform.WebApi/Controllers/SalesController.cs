@@ -155,6 +155,42 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
                 membershipTier = await db.MembershipTiers.SingleOrDefaultAsync(x => x.Id == membership.TierId && x.IsActive, ct);
         }
 
+        // One reward per bill, checked under the sales lock so its quota and the member's points can't be overrun.
+        Reward? reward = null;
+        var rewardDiscount = 0m;
+        if (request.RewardId.HasValue)
+        {
+            if (!request.CustomerId.HasValue)
+                return BadRequest(new { error = "กรุณาเลือกลูกค้าก่อนแลกของรางวัล" });
+            reward = await db.Rewards.SingleOrDefaultAsync(x => x.Id == request.RewardId.Value, ct);
+            if (reward is null)
+                return BadRequest(new { error = "ไม่พบของรางวัล" });
+            membership ??= await db.CustomerMemberships.SingleOrDefaultAsync(
+                x => x.CustomerId == request.CustomerId.Value, ct);
+            var memberTier = membership is null
+                ? null
+                : await db.MembershipTiers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == membership.TierId, ct);
+            var minimumTier = reward.MinimumTierId is { } minimumTierId
+                ? await db.MembershipTiers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == minimumTierId, ct)
+                : null;
+            var freeService = reward.ServiceId is { } freeServiceId
+                ? await db.Services.AsNoTracking().SingleOrDefaultAsync(x => x.Id == freeServiceId, ct)
+                : null;
+            if (RewardRules.Unavailable(reward, membership, memberTier, minimumTier, freeService, request.RedeemPoints)
+                is { } unavailable)
+                return Conflict(new { error = unavailable });
+            // The free service is sold on the bill at its price and taken off again, so commission and VAT see the
+            // real service; the cashier must add it to the cart.
+            if (freeService is not null && !serviceIds.Contains(freeService.Id))
+                return BadRequest(new { error = $"กรุณาเพิ่มบริการ \"{freeService.Name}\" ลงในบิลก่อนแลกของรางวัลนี้" });
+            rewardDiscount = RewardRules.Value(reward, freeService);
+            if (discount + rewardDiscount > subtotal)
+                return BadRequest(new { error = "ส่วนลดจากของรางวัลและคะแนนรวมกันต้องไม่เกินยอดรวมก่อนหักส่วนลด" });
+            membershipTier = memberTier;
+            discount += rewardDiscount;
+        }
+        var rewardPoints = reward?.PointCost ?? 0;
+
         var taxSettings = await db.TaxSettings.AsNoTracking().SingleAsync(x => x.Id == 1, ct);
         var amounts = VatCalculator.Calculate(subtotal, discount, taxSettings.VatEnabled, taxSettings.VatRate);
         if (amounts.Total > 99_999_999.99m)
@@ -163,7 +199,8 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
         var earnedPoints = membershipTier is null
             ? 0
             : MembershipPointsCalculator.EarnedPoints(amounts.TaxableAmount, membershipTier);
-        if (membership is not null && (long)membership.PointsBalance - request.RedeemPoints + earnedPoints > int.MaxValue)
+        if (membership is not null &&
+            (long)membership.PointsBalance - request.RedeemPoints - rewardPoints + earnedPoints > int.MaxValue)
             return BadRequest(new { error = "คะแนนสะสมของลูกค้าเกินจำนวนที่ระบบรองรับ" });
 
         var commissionRules = await db.CommissionRules.AsNoTracking()
@@ -200,6 +237,10 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
             Total = total,
             RedeemedPoints = request.RedeemPoints,
             EarnedPoints = earnedPoints,
+            RewardId = reward?.Id,
+            RewardName = reward?.Name,
+            RewardDiscount = rewardDiscount,
+            RewardPoints = rewardPoints,
             Items = items
         };
         if (appointment is not null)
@@ -239,7 +280,16 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
         db.FinancialDocuments.Add(receipt);
         if (membership is not null)
         {
-            membership.PointsBalance = membership.PointsBalance - request.RedeemPoints + earnedPoints;
+            membership.PointsBalance = membership.PointsBalance - request.RedeemPoints - rewardPoints + earnedPoints;
+            if (reward is not null)
+            {
+                reward.RedeemedCount++;
+                db.CustomerPointEntries.Add(new CustomerPointEntry
+                {
+                    CustomerId = membership.CustomerId, SaleId = sale.Id,
+                    Points = -rewardPoints, Reason = "Reward redemption"
+                });
+            }
             if (request.RedeemPoints > 0)
                 db.CustomerPointEntries.Add(new CustomerPointEntry
                 {
@@ -301,19 +351,31 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
             document.CancellationReason = $"ยกเลิกบิล: {reason}";
         }
 
-        if (sale.CustomerId.HasValue && (sale.RedeemedPoints > 0 || sale.EarnedPoints > 0))
+        // The reward goes back on the shelf whether or not the customer is still a member.
+        if (sale.RewardId is { } rewardId &&
+            await db.Rewards.SingleOrDefaultAsync(x => x.Id == rewardId, ct) is { } reward)
+            reward.RedeemedCount = Math.Max(reward.RedeemedCount - 1, 0);
+
+        if (sale.CustomerId.HasValue && (sale.RedeemedPoints > 0 || sale.RewardPoints > 0 || sale.EarnedPoints > 0))
         {
             var membership = await db.CustomerMemberships
                 .SingleOrDefaultAsync(x => x.CustomerId == sale.CustomerId.Value, ct);
             if (membership is not null)
             {
-                var (refund, clawback, newBalance) = MembershipPointsCalculator.VoidReversal(
-                    membership.PointsBalance, sale.RedeemedPoints, sale.EarnedPoints);
-                if (refund > 0)
+                // Points spent on the discount and on the reward both come back in full.
+                var (_, clawback, newBalance) = MembershipPointsCalculator.VoidReversal(
+                    membership.PointsBalance, sale.RedeemedPoints + sale.RewardPoints, sale.EarnedPoints);
+                if (sale.RedeemedPoints > 0)
                     db.CustomerPointEntries.Add(new CustomerPointEntry
                     {
                         CustomerId = membership.CustomerId, SaleId = sale.Id,
-                        Points = refund, Reason = "Sale void refund"
+                        Points = sale.RedeemedPoints, Reason = "Sale void refund"
+                    });
+                if (sale.RewardPoints > 0)
+                    db.CustomerPointEntries.Add(new CustomerPointEntry
+                    {
+                        CustomerId = membership.CustomerId, SaleId = sale.Id,
+                        Points = sale.RewardPoints, Reason = "Reward void refund"
                     });
                 if (clawback > 0)
                     db.CustomerPointEntries.Add(new CustomerPointEntry
@@ -377,7 +439,11 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
             : new SaleReceiptResponse(receipt.DocumentNumber, receipt.SellerName, receipt.SellerTaxId,
                 receipt.SellerAddress, receipt.SellerPhone, receipt.SellerBranchCode),
         sale.VoidedAt,
-        sale.VoidReason);
+        sale.VoidReason,
+        sale.RewardId,
+        sale.RewardName,
+        sale.RewardDiscount,
+        sale.RewardPoints);
 }
 
 public sealed record CreateSaleRequest(
@@ -388,7 +454,8 @@ public sealed record CreateSaleRequest(
     [Required, StringLength(24)] string PaymentMethod,
     [Required, MinLength(1), MaxLength(50)] IReadOnlyList<SaleItemRequest> Items,
     Guid? AppointmentId = null,
-    [Range(0, 100000000)] int RedeemPoints = 0);
+    [Range(0, 100000000)] int RedeemPoints = 0,
+    Guid? RewardId = null);
 
 public sealed record SaleItemRequest(Guid ServiceId, [Range(1, 99)] int Quantity);
 
@@ -412,7 +479,11 @@ public sealed record SaleResponse(
     IReadOnlyList<SaleItemResponse> Items,
     SaleReceiptResponse? Receipt = null,
     DateTimeOffset? VoidedAt = null,
-    string? VoidReason = null);
+    string? VoidReason = null,
+    Guid? RewardId = null,
+    string? RewardName = null,
+    decimal RewardDiscount = 0,
+    int RewardPoints = 0);
 
 public sealed record VoidSaleRequest([Required, StringLength(500)] string Reason);
 

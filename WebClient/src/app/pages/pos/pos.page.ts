@@ -9,6 +9,7 @@ import { MassageApi } from '../../core/massage-api';
 import {
   CustomerMembership,
   MassageService,
+  Reward,
   Room,
   StaffMember,
   TenantTaxSettings,
@@ -50,6 +51,10 @@ export class PosPage implements OnInit {
   protected customerMembership: CustomerMembership | null = null;
   /** Bound to a number input, so clearing the field yields null. */
   protected pointsToRedeem: number | null = 0;
+  /** The member's rewards, each saying why it can't be redeemed (if so); empty for non-members. */
+  protected customerRewards: Reward[] = [];
+  /** At most one reward per bill; '' = none. */
+  protected selectedRewardId = '';
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -97,6 +102,39 @@ export class PosPage implements OnInit {
     return this.pos.cart.reduce((total, item) => total + item.service.price * item.quantity, 0);
   }
 
+  protected get selectedReward(): Reward | null {
+    return this.customerRewards.find((reward) => reward.id === this.selectedRewardId) ?? null;
+  }
+
+  /**
+   * What the chosen reward takes off: a free service's price as sold in the cart (the server takes it at the
+   * current price too), or the fixed discount.
+   */
+  protected get rewardDiscount(): number {
+    const reward = this.selectedReward;
+    if (!reward) return 0;
+    if (reward.kind === 'Discount') return reward.discountAmount;
+    return this.pos.cart.find((item) => item.service.id === reward.serviceId)?.service.price ?? 0;
+  }
+
+  /** Why the chosen reward can't go on this bill, or '' when it can. */
+  protected get rewardProblem(): string {
+    const reward = this.selectedReward;
+    if (!reward) return '';
+    if (reward.unavailableReason) return reward.unavailableReason;
+    if (reward.kind === 'FreeService' && !this.pos.cart.some((item) => item.service.id === reward.serviceId))
+      return `ต้องมีบริการ "${reward.serviceName}" ในตะกร้า`;
+    if (reward.pointCost + this.redeemPoints > (this.customerMembership?.pointsBalance ?? 0))
+      return 'แต้มไม่พอสำหรับของรางวัลและแต้มที่ใช้เป็นส่วนลดรวมกัน';
+    if (this.rewardDiscount > this.posSubtotal) return 'มูลค่าของรางวัลเกินยอดรวมของบิล';
+    return '';
+  }
+
+  /** Whether the bill can be paid as it stands (points and reward both valid). */
+  protected get canPay(): boolean {
+    return this.canRedeemPoints && !this.rewardProblem;
+  }
+
   /** Discount the redeemed points are worth, unclamped — the server rejects it if it exceeds the subtotal. */
   private get requestedPointsDiscount(): number {
     const membership = this.customerMembership;
@@ -106,7 +144,7 @@ export class PosPage implements OnInit {
   }
 
   protected get pointsDiscount(): number {
-    return Math.min(this.posSubtotal, this.requestedPointsDiscount);
+    return Math.min(Math.max(this.posSubtotal - this.rewardDiscount, 0), this.requestedPointsDiscount);
   }
 
   protected get posTotal(): number {
@@ -114,7 +152,7 @@ export class PosPage implements OnInit {
   }
 
   protected get posTaxableAmount(): number {
-    return this.posSubtotal - this.pointsDiscount;
+    return Math.max(this.posSubtotal - this.rewardDiscount - this.pointsDiscount, 0);
   }
 
   protected get posTaxAmount(): number {
@@ -133,7 +171,7 @@ export class PosPage implements OnInit {
       // A switched-off tier can't redeem; the server would reject the sale.
       (points === 0 || this.customerMembership?.tierIsActive !== false) &&
       points <= (this.customerMembership?.pointsBalance ?? 0) &&
-      this.requestedPointsDiscount <= this.posSubtotal;
+      this.requestedPointsDiscount + this.rewardDiscount <= this.posSubtotal;
   }
 
   protected addPosService(service: MassageService): void {
@@ -158,6 +196,8 @@ export class PosPage implements OnInit {
 
   protected removePosService(serviceId: string): void {
     this.pos.cart = this.pos.cart.filter((item) => item.service.id !== serviceId);
+    // A free-service reward goes with its service.
+    if (this.selectedReward?.kind === 'FreeService' && this.selectedReward.serviceId === serviceId) this.selectedRewardId = '';
     // Without the booked service the bill no longer matches the appointment, so the server would reject the link.
     if (this.pos.pendingAppointment && (!this.pos.cart.length || this.pos.pendingAppointment.serviceId === serviceId)) {
       this.pos.pendingAppointment = null;
@@ -168,19 +208,45 @@ export class PosPage implements OnInit {
   protected selectCustomer(customerId: string): void {
     this.pos.customerId = customerId;
     this.customerMembership = null;
+    this.customerRewards = [];
+    this.selectedRewardId = '';
     this.pointsToRedeem = 0;
     if (!customerId) return;
-    void this.store.run(async () => {
-      try {
-        const membership = await this.api.customerMembership(customerId);
-        // Ignore a slow response for a customer the cashier has already switched away from.
-        if (this.pos.customerId === customerId) this.customerMembership = membership;
-      } catch (error) {
-        if (this.pos.customerId !== customerId) return;
-        if (error instanceof HttpErrorResponse && error.status === 404) return;
-        throw error;
+    void this.store.run(() => this.loadMember(customerId));
+  }
+
+  /** Picks a reward; a free-service one also puts its service in the cart (the bill must sell it to give it). */
+  protected chooseReward(rewardId: string | null): void {
+    this.selectedRewardId = rewardId ?? '';
+    const reward = this.selectedReward;
+    if (reward?.kind !== 'FreeService' || reward.unavailableReason) return;
+    if (this.pos.cart.some((item) => item.service.id === reward.serviceId)) return;
+    const service = this.store.services.find((item) => item.id === reward.serviceId);
+    if (service) this.addPosService(service);
+  }
+
+  /** Short enough for the narrow cart column; the summary shows the reward's value once chosen. */
+  protected rewardOptionLabel(reward: Reward): string {
+    return `${reward.name} (${reward.pointCost.toLocaleString('th-TH')} แต้ม)`;
+  }
+
+  /** Loads the customer's membership and rewards; a response for a customer no longer selected is dropped. */
+  private async loadMember(customerId: string): Promise<void> {
+    let membership: CustomerMembership | null = null;
+    try {
+      membership = await this.api.customerMembership(customerId);
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse && error.status === 404)) {
+        if (this.pos.customerId === customerId) throw error;
+        return;
       }
-    });
+    }
+    const rewards = membership ? await this.api.rewards({ customerId }) : [];
+    // Ignore a slow response for a customer the cashier has already switched away from.
+    if (this.pos.customerId !== customerId) return;
+    this.customerMembership = membership;
+    this.customerRewards = rewards;
+    if (!rewards.some((reward) => reward.id === this.selectedRewardId)) this.selectedRewardId = '';
   }
 
   protected async submitPosSale(): Promise<void> {
@@ -204,21 +270,17 @@ export class PosPage implements OnInit {
         items: this.pos.cart.map(({ service, quantity }) => ({ serviceId: service.id, quantity })),
         ...(paidAppointmentId ? { appointmentId: paidAppointmentId } : {}),
         redeemPoints: this.redeemPoints,
+        ...(this.selectedRewardId ? { rewardId: this.selectedRewardId } : {}),
       });
       this.pos.lastSale = sale;
       this.pos.cart = [];
       this.pos.pendingAppointment = null;
       this.pointsToRedeem = 0;
+      this.selectedRewardId = '';
       this.paymentDialogOpen = false;
       this.receiptDialogOpen = true;
-      if (saleCustomerId && this.pos.customerId === saleCustomerId) {
-        try {
-          this.customerMembership = await this.api.customerMembership(saleCustomerId);
-        } catch (error) {
-          if (error instanceof HttpErrorResponse && error.status === 404) this.customerMembership = null;
-          else throw error;
-        }
-      }
+      // Points and reward quotas changed with the sale.
+      if (saleCustomerId && this.pos.customerId === saleCustomerId) await this.loadMember(saleCustomerId);
       if (paidAppointmentId) await this.store.reloadAppointments();
     });
   }

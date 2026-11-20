@@ -456,6 +456,20 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                     b.Property<int>("RedeemedPoints")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("RewardDiscount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("RewardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RewardName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("RewardPoints")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("RoomId")
                         .HasColumnType("uuid");
 
@@ -507,6 +521,8 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("RewardId");
+
                     b.HasIndex("RoomId");
 
                     b.HasIndex("SaleNumber")
@@ -519,6 +535,8 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                             t.HasCheckConstraint("ck_sales_amounts", "\"Subtotal\" >= 0 AND \"Discount\" >= 0 AND \"TaxRate\" BETWEEN 0 AND 100 AND \"TaxAmount\" >= 0 AND \"Total\" >= 0 AND \"Total\" = \"Subtotal\" - \"Discount\" + \"TaxAmount\"");
 
                             t.HasCheckConstraint("ck_sales_payment_method", "\"PaymentMethod\" IN ('Cash', 'BankTransfer', 'Card')");
+
+                            t.HasCheckConstraint("ck_sales_reward", "\"RewardDiscount\" >= 0 AND \"RewardPoints\" >= 0 AND \"RewardDiscount\" <= \"Discount\" AND (\"RewardId\" IS NULL) = (\"RewardName\" IS NULL) AND (\"RewardId\" IS NOT NULL OR (\"RewardDiscount\" = 0 AND \"RewardPoints\" = 0))");
 
                             t.HasCheckConstraint("ck_sales_status", "\"Status\" IN ('Paid', 'Voided')");
 
@@ -569,6 +587,71 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                             t.HasCheckConstraint("ck_sale_items_amounts", "\"UnitPrice\" >= 0 AND \"LineTotal\" = \"UnitPrice\" * \"Quantity\" AND \"CommissionAmount\" >= 0");
 
                             t.HasCheckConstraint("ck_sale_items_quantity", "\"Quantity\" BETWEEN 1 AND 99");
+                        });
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.Reward", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<int>("MaxRedemptions")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("MinimumTierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PointCost")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RedeemedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ServiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MinimumTierId");
+
+                    b.HasIndex("ServiceId");
+
+                    b.ToTable("Rewards", t =>
+                        {
+                            t.HasCheckConstraint("ck_rewards_counts", "\"PointCost\" > 0 AND \"MaxRedemptions\" >= 0 AND \"RedeemedCount\" >= 0");
+
+                            t.HasCheckConstraint("ck_rewards_kind", "\"Kind\" IN ('FreeService', 'Discount')");
+
+                            t.HasCheckConstraint("ck_rewards_value", "(\"Kind\" = 'FreeService' AND \"ServiceId\" IS NOT NULL AND \"DiscountAmount\" = 0) OR (\"Kind\" = 'Discount' AND \"ServiceId\" IS NULL AND \"DiscountAmount\" > 0)");
                         });
                 });
 
@@ -952,6 +1035,11 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("MassagePlatform.WebApi.Data.Reward", null)
+                        .WithMany()
+                        .HasForeignKey("RewardId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MassagePlatform.WebApi.Data.Room", null)
                         .WithMany()
                         .HasForeignKey("RoomId")
@@ -975,6 +1063,19 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .WithMany()
                         .HasForeignKey("ServiceId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.Reward", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.MembershipTier", null)
+                        .WithMany()
+                        .HasForeignKey("MinimumTierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MassagePlatform.WebApi.Data.MassageService", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MassagePlatform.WebApi.Data.Room", b =>

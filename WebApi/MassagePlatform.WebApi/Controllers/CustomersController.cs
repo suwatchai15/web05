@@ -41,7 +41,7 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
             .OrderByDescending(x => x.CreatedAt).Take(50)
             .ToListAsync(ct);
         return sales.Select(x => new CustomerSaleResponse(x.Id, x.SaleNumber, x.Status, x.Total, x.EarnedPoints,
-            x.RedeemedPoints, x.CreatedAt, x.Items.Select(i => i.ServiceName).ToList())).ToList();
+            x.RedeemedPoints, x.CreatedAt, x.Items.Select(i => i.ServiceName).ToList(), x.RewardName)).ToList();
     }
 
     [HttpPost]
@@ -82,4 +82,4 @@ public sealed record CustomerRequest([Required, StringLength(160, MinimumLength 
 
 public sealed record CustomerStatsResponse(Guid CustomerId, int SaleCount, decimal TotalSpent, DateTimeOffset LastSaleAt);
 public sealed record CustomerSaleResponse(Guid Id, string SaleNumber, string Status, decimal Total, int EarnedPoints,
-    int RedeemedPoints, DateTimeOffset CreatedAt, IReadOnlyList<string> ServiceNames);
+    int RedeemedPoints, DateTimeOffset CreatedAt, IReadOnlyList<string> ServiceNames, string? RewardName);

@@ -729,3 +729,93 @@
     gap: 2px;
   }
 }
+
+// ── Rewards ──
+.settings-note {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #c9dcef;
+  border-radius: 12px;
+  background: #eef5fc;
+  color: #2f5b82;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.reward-list {
+  display: grid;
+  gap: 10px;
+}
+
+.reward-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid #e2e7e1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+
+  &.inactive {
+    background: #fafbf9;
+  }
+
+  &.inactive .reward-card-body > strong {
+    color: #8a968f;
+  }
+}
+
+.reward-card-body {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+
+  > strong {
+    color: #243d32;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  > span {
+    color: #475e51;
+    font-size: 14px;
+  }
+
+  > small {
+    color: #8a968f;
+    font-size: 13px;
+  }
+}
+
+.reward-card-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+
+  .danger {
+    color: #c0453a;
+  }
+}
+
+@media (max-width: 560px) {
+  .reward-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+// Two fields side by side in the tier and reward dialogs.
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
