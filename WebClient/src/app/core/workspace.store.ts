@@ -84,7 +84,7 @@ export class WorkspaceStore {
     const msLeft = endsAt.getTime() - now.getTime();
     if (msLeft <= 0 || msLeft > subscriptionWarningDays * 24 * 60 * 60 * 1000) return '';
     const what = this.isTrial ? 'ช่วงทดลองใช้' : 'แพ็กเกจของร้าน';
-    const when = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(endsAt);
+    const when = subscriptionEndLabel(endsAt);
     const hoursLeft = Math.ceil(msLeft / (60 * 60 * 1000));
     const remaining = hoursLeft <= 24 ? `อีก ${hoursLeft} ชั่วโมง` : `อีก ${Math.ceil(hoursLeft / 24)} วัน`;
     return `${what}จะหมดใน${remaining} (${when}) หลังจากนั้นจะใช้งานระบบไม่ได้ กรุณาติดต่อผู้ดูแลแพลตฟอร์มเพื่อต่ออายุ`;
@@ -411,4 +411,17 @@ export class WorkspaceStore {
     }
     return error instanceof Error ? error.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';
   }
+}
+
+/**
+ * Thai label for when the plan ends. An end at exactly Bangkok midnight means "through the end of the previous
+ * day" (how the platform admin saves an inclusive end date), so it reads as that day rather than "00:00" the next.
+ */
+export function subscriptionEndLabel(endsAt: Date): string {
+  const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium', hourCycle: 'h23', timeZone: 'Asia/Bangkok' }).format(endsAt);
+  if (time === '00:00:00' && endsAt.getMilliseconds() === 0) {
+    const lastDay = new Date(endsAt.getTime() - 1);
+    return `สิ้นวันที่ ${new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeZone: 'Asia/Bangkok' }).format(lastDay)}`;
+  }
+  return new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(endsAt);
 }

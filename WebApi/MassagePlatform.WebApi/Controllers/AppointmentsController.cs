@@ -52,6 +52,11 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, AppointmentRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Same lock as paying: otherwise an edit read before a payment could overwrite the paid appointment's
+        // staff/room/service after the sale was checked against them.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock({SalesController.SaleNumberLockKey})", ct);
         var appointment = await db.Appointments.FindAsync([id], ct);
         if (appointment is null) return NotFound();
         if (appointment.Status == "Cancelled" || appointment.Status == "Completed")
@@ -65,7 +70,9 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
         appointment.StaffId = request.StaffId; appointment.CustomerId = request.CustomerId;
         appointment.RoomId = request.RoomId; appointment.StartsAt = request.StartsAt;
         appointment.EndsAt = request.StartsAt.AddMinutes(service.DurationMinutes); appointment.Notes = request.Notes?.Trim();
-        return await SaveWithOverlapResponse(appointment, created: false, ct);
+        var result = await SaveWithOverlapResponse(appointment, created: false, ct);
+        if (result is OkObjectResult) await transaction.CommitAsync(ct);
+        return result;
     }
 
     [HttpPatch("{id:guid}/status")]

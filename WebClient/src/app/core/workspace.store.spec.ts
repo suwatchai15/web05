@@ -78,6 +78,16 @@ describe('WorkspaceStore', () => {
     expect(store.subscriptionWarning(now)).toBe('');
   });
 
+  it('shows an end at Bangkok midnight as the end of the previous day', () => {
+    const now = new Date('2026-11-19T03:00:00Z');
+    store.isTrial = false;
+    // 2026-11-21 00:00 Bangkok = access through 20 Nov.
+    store.subscriptionEndsAt = '2026-11-20T17:00:00Z';
+    const warning = store.subscriptionWarning(now);
+    expect(warning).toContain('สิ้นวันที่ 20 พ.ย.');
+    expect(warning).not.toContain('00:00');
+  });
+
   it('keeps Staff out of manager-only sections', () => {
     store.currentUserRole = 'Staff';
     expect(store.canView('pos')).toBe(true);
