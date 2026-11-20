@@ -1,50 +1,81 @@
-  <section class="welcome">
-    <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p><h1>Commission Rules</h1>
-      <p class="subtitle">กำหนดคอมมิชชันต่อรายการขาย; กฎที่เจาะจงกว่าชนะ และ Priority ใช้ตัดสินกรณีระดับเท่ากัน</p></div>
-  </section>
+<section class="welcome">
+  <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p><h1>Commission Rules</h1>
+    <p class="subtitle">กำหนดคอมมิชชันต่อรายการขาย; กฎที่เจาะจงกว่าชนะ และ Priority ใช้ตัดสินกรณีระดับเท่ากัน</p></div>
+</section>
+<section class="panel tenant-panel">
+  <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>กฎคอมมิชชันแยกตามร้าน</p></div></div>
+  <label>ร้านสมาชิก
+    <ng-select name="commissionTenant" [disabled]="store.busy" [(ngModel)]="selectedCommissionTenantId" (ngModelChange)="selectCommissionTenant()" placeholder="เลือกร้าน" [clearable]="true">
+      @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
+    </ng-select>
+  </label>
+</section>
+@if (selectedCommissionTenantId) {
   <section class="panel tenant-panel">
-    <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>กฎคอมมิชชันแยกตามร้าน</p></div></div>
-    <label>ร้านสมาชิก
-      <ng-select name="commissionTenant" [disabled]="store.busy" [(ngModel)]="selectedCommissionTenantId" (ngModelChange)="selectCommissionTenant()" placeholder="เลือกร้าน" [clearable]="true">
-        @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
-      </ng-select>
-    </label>
-  </section>
-  @if (selectedCommissionTenantId) {
-    <div class="content-grid">
-      <section class="panel tenant-panel">
-        <div class="panel-heading"><div><h2>กฎคอมมิชชัน</h2><p>เปอร์เซ็นต์คิดจากยอดสุทธิที่จัดสรรตามรายการ; จำนวนคงที่คิดต่อหน่วย</p></div><span class="tenant-count">{{ commissionRules.length }}</span></div>
-        @if (!commissionRules.length) { <div class="empty-state"><strong>ยังไม่มีกฎคอมมิชชัน</strong><p>สร้างกฎเพื่อเริ่มคำนวณยอดคอมมิชชันใน POS</p></div> }
-        @else {
-          <div class="tenant-list">
-            @for (rule of commissionRules; track rule.id) {
-              <article class="tenant-row">
-                <span class="tenant-avatar" [class.inactive]="!rule.isActive">฿</span>
-                <span class="tenant-copy"><strong>{{ rule.name }} · {{ rule.calculationType === 'Percent' ? rule.value + '%' : '฿' + rule.value }}</strong>
-                  <small>{{ commissionScope(rule) }} · Priority {{ rule.priority }}</small></span>
-                <span class="status" [class.confirmed]="rule.isActive" [class.suspended]="!rule.isActive"><i></i>{{ rule.isActive ? 'เปิด' : 'ปิด' }}</span>
-                <button class="primary-button" type="button" (click)="editCommissionRule(rule)">แก้ไข</button>
-                <button class="primary-button" type="button" (click)="deleteCommissionRule(rule)" [disabled]="store.busy">ลบ</button>
-              </article>
-            }
-          </div>
-        }
-      </section>
-      <section class="panel create-panel">
-        <div class="panel-heading"><div><p class="form-kicker">{{ editingCommissionRuleId ? 'EDIT RULE' : 'NEW RULE' }}</p>
-          <h2>{{ editingCommissionRuleId ? 'แก้ไขกฎ' : 'สร้างกฎ' }}</h2><p>เว้นตัวกรองว่างเพื่อใช้ได้กับทุกรายการ</p></div></div>
-        <form class="form-stack" (ngSubmit)="saveCommissionRule()">
-          <label>ชื่อกฎ<input name="commissionRuleName" [(ngModel)]="commissionRuleForm.name" required maxlength="120" /></label>
-          <label>สาขา<ng-select name="commissionBranch" [(ngModel)]="commissionRuleForm.branchId" (ngModelChange)="commissionBranchChanged()" placeholder="ทุกสาขา" [clearable]="true">@for (option of commissionOptions.branches; track option.id) { <ng-option [value]="option.id">{{ option.name }}</ng-option> }</ng-select></label>
-          <label>บริการ<ng-select name="commissionService" [(ngModel)]="commissionRuleForm.serviceId" placeholder="ทุกบริการ" [clearable]="true">@for (option of commissionOptions.services; track option.id) { <ng-option [value]="option.id">{{ option.name }}</ng-option> }</ng-select></label>
-          <label>พนักงาน<ng-select name="commissionStaff" [(ngModel)]="commissionRuleForm.staffId" placeholder="ทุกคน" [clearable]="true">@for (option of commissionStaffOptions; track option.id) { <ng-option [value]="option.id">{{ option.name }}</ng-option> }</ng-select></label>
-          <label>รูปแบบ<ng-select name="commissionType" [(ngModel)]="commissionRuleForm.calculationType" [clearable]="false" [searchable]="false"><ng-option value="Percent">เปอร์เซ็นต์</ng-option><ng-option value="Fixed">จำนวนคงที่ต่อหน่วย</ng-option></ng-select></label>
-          <label>ค่า<input name="commissionValue" type="number" [(ngModel)]="commissionRuleForm.value" required min="0" [max]="commissionRuleForm.calculationType === 'Percent' ? 100 : 99999999.99" step="0.01" /></label>
-          <label>Priority (เลขมากกว่าชนะเมื่อความเจาะจงเท่ากัน)<input name="commissionPriority" type="number" [(ngModel)]="commissionRuleForm.priority" min="-10000" max="10000" /></label>
-          <label>สถานะ<ng-select name="commissionActive" [(ngModel)]="commissionRuleForm.isActive" [clearable]="false" [searchable]="false"><ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option></ng-select></label>
-          <div class="form-actions"><button class="primary-button" type="submit" [disabled]="store.busy">{{ editingCommissionRuleId ? 'บันทึก' : 'สร้างกฎ' }}</button>
-            @if (editingCommissionRuleId) { <button class="primary-button" type="button" (click)="resetCommissionRuleForm()">ยกเลิก</button> }</div>
-        </form>
-      </section>
+    <div class="panel-heading">
+      <div><h2>กฎคอมมิชชัน</h2><p>เปอร์เซ็นต์คิดจากยอดสุทธิที่จัดสรรตามรายการ; จำนวนคงที่คิดต่อหน่วย</p></div>
+      <div class="panel-heading-actions">
+        <span class="tenant-count">{{ commissionRules.length }}</span>
+        <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มกฎ</button>
+      </div>
     </div>
-  }
+    @if (!commissionRules.length) {
+      <div class="empty-state"><strong>ยังไม่มีกฎคอมมิชชัน</strong><p>สร้างกฎเพื่อเริ่มคำนวณยอดคอมมิชชันใน POS</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>กฎ</th><th class="num">ค่า</th><th>สาขา</th><th>บริการ</th><th>พนักงาน</th><th class="num">Priority</th><th>สถานะ</th>
+              <th class="actions"><span class="sr-only">จัดการ</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (rule of commissionRules; track rule.id) {
+              <tr>
+                <td><span class="cell-title">{{ rule.name }}</span></td>
+                <td class="num">{{ rule.calculationType === 'Percent' ? rule.value + '%' : '฿' + rule.value }}</td>
+                <td [class.cell-muted]="!rule.branchId">{{ optionName(commissionOptions.branches, rule.branchId) }}</td>
+                <td [class.cell-muted]="!rule.serviceId">{{ optionName(commissionOptions.services, rule.serviceId) }}</td>
+                <td [class.cell-muted]="!rule.staffId">{{ optionName(commissionOptions.staff, rule.staffId) }}</td>
+                <td class="num">{{ rule.priority }}</td>
+                <td><span class="status" [class.confirmed]="rule.isActive" [class.suspended]="!rule.isActive"><i></i>{{ rule.isActive ? 'เปิด' : 'ปิด' }}</span></td>
+                <td class="actions">
+                  <button class="table-button" type="button" (click)="editCommissionRule(rule)">แก้ไข</button>
+                  <button class="table-button danger" type="button" (click)="deleteCommissionRule(rule)" [disabled]="store.busy">ลบ</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
+
+@if (modalOpen) {
+  <app-modal
+    [kicker]="editingCommissionRuleId ? 'EDIT RULE' : 'NEW RULE'"
+    [title]="editingCommissionRuleId ? 'แก้ไขกฎ' : 'สร้างกฎ'"
+    description="เว้นตัวกรองว่างเพื่อใช้ได้กับทุกรายการ"
+    (closed)="closeModal()"
+  >
+    <form class="form-stack" (ngSubmit)="saveCommissionRule()">
+      <label>ชื่อกฎ<input name="commissionRuleName" [(ngModel)]="commissionRuleForm.name" required maxlength="120" /></label>
+      <label>สาขา<ng-select name="commissionBranch" appendTo="body" [(ngModel)]="commissionRuleForm.branchId" (ngModelChange)="commissionBranchChanged()" placeholder="ทุกสาขา" [clearable]="true">
+        @for (option of commissionOptions.branches; track option.id) { <ng-option [value]="option.id">{{ option.name }}</ng-option> }</ng-select></label>
+      <label>บริการ<ng-select name="commissionService" appendTo="body" [(ngModel)]="commissionRuleForm.serviceId" placeholder="ทุกบริการ" [clearable]="true">
+        @for (option of commissionOptions.services; track option.id) { <ng-option [value]="option.id">{{ option.name }}</ng-option> }</ng-select></label>
+      <label>พนักงาน<ng-select name="commissionStaff" appendTo="body" [(ngModel)]="commissionRuleForm.staffId" placeholder="ทุกคน" [clearable]="true">
+        @for (option of commissionStaffOptions; track option.id) { <ng-option [value]="option.id">{{ option.name }}</ng-option> }</ng-select></label>
+      <label>รูปแบบ<ng-select name="commissionType" appendTo="body" [(ngModel)]="commissionRuleForm.calculationType" [clearable]="false" [searchable]="false"><ng-option value="Percent">เปอร์เซ็นต์</ng-option><ng-option value="Fixed">จำนวนคงที่ต่อหน่วย</ng-option></ng-select></label>
+      <label>ค่า<input name="commissionValue" type="number" [(ngModel)]="commissionRuleForm.value" required min="0" [max]="commissionRuleForm.calculationType === 'Percent' ? 100 : 99999999.99" step="0.01" /></label>
+      <label>Priority (เลขมากกว่าชนะเมื่อความเจาะจงเท่ากัน)<input name="commissionPriority" type="number" [(ngModel)]="commissionRuleForm.priority" min="-10000" max="10000" /></label>
+      <label>สถานะ<ng-select name="commissionActive" appendTo="body" [(ngModel)]="commissionRuleForm.isActive" [clearable]="false" [searchable]="false"><ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option></ng-select></label>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" (click)="closeModal()">ยกเลิก</button>
+        <button class="primary-button" type="submit" [disabled]="store.busy">{{ editingCommissionRuleId ? 'บันทึก' : 'สร้างกฎ' }}</button>
+      </div>
+    </form>
+  </app-modal>
+}

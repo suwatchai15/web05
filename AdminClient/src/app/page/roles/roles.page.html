@@ -1,16 +1,23 @@
-  <section class="welcome">
-    <div>
-      <p class="eyebrow">USERS &amp; ACCESS · PLATFORM ADMIN</p>
-      <h1>{{ title }}</h1>
-      <p class="subtitle">บทบาทมาตรฐานที่บังคับใช้โดย API; ยังไม่รองรับ custom roles</p>
-    </div>
-  </section>
-  <section class="panel role-matrix">
-    <div class="panel-heading"><div><h2>สิทธิ์ตามบทบาท</h2><p>Tenant API ตรวจ role ฝั่ง server ทุกคำขอ</p></div></div>
-    <div class="summary-grid">
-      <article class="summary-card"><span class="summary-icon green">O</span><span class="summary-label">Owner</span><strong>เจ้าของร้าน</strong><small>จัดการผู้ใช้ บริการ ทีม ห้อง สาขา และข้อมูลร้านทั้งหมด</small></article>
-      <article class="summary-card"><span class="summary-icon green">M</span><span class="summary-label">Manager</span><strong>ผู้จัดการ</strong><small>จัดการผู้ใช้ บริการ ทีม ห้อง และตารางทำงาน</small></article>
-      <article class="summary-card"><span class="summary-icon muted">S</span><span class="summary-label">Staff</span><strong>พนักงาน</strong><small>ทำงานกับนัดหมาย ลูกค้า และการขาย; ไม่มีสิทธิ์แก้ค่าร้าน</small></article>
-    </div>
-    <section class="security-note"><span class="security-icon">⌑</span><div><strong>Role เป็นค่ามาตรฐานตายตัว</strong><p>ระบบยังไม่รองรับการเพิ่ม role หรือกำหนด permission เอง</p></div></section>
-  </section>
+<section class="welcome">
+  <div>
+    <p class="eyebrow">USERS &amp; ACCESS · PLATFORM ADMIN</p>
+    <h1>{{ title }}</h1>
+    <p class="subtitle">บทบาทมาตรฐานที่บังคับใช้โดย API; ยังไม่รองรับ custom roles</p>
+  </div>
+</section>
+<section class="panel role-matrix">
+  <div class="panel-heading"><div><h2>สิทธิ์ตามบทบาท</h2><p>Tenant API ตรวจ role ฝั่ง server ทุกคำขอ</p></div></div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Role</th><th>ตำแหน่ง</th><th>สิทธิ์</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="cell-title">Owner</span></td><td>เจ้าของร้าน</td><td>จัดการผู้ใช้ บริการ ทีม ห้อง สาขา และข้อมูลร้านทั้งหมด</td></tr>
+        <tr><td><span class="cell-title">Manager</span></td><td>ผู้จัดการ</td><td>จัดการผู้ใช้ บริการ ทีม ห้อง และตารางทำงาน</td></tr>
+        <tr><td><span class="cell-title">Staff</span></td><td>พนักงาน</td><td>ทำงานกับนัดหมาย ลูกค้า และการขาย; ไม่มีสิทธิ์แก้ค่าร้าน</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <section class="security-note"><span class="security-icon">⌑</span><div><strong>Role เป็นค่ามาตรฐานตายตัว</strong><p>ระบบยังไม่รองรับการเพิ่ม role หรือกำหนด permission เอง</p></div></section>
+</section>

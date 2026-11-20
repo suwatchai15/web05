@@ -4,7 +4,7 @@
       <h1>ภาพรวมแพลตฟอร์ม</h1>
       <p class="subtitle">จัดการร้านสมาชิกและบัญชีผู้ดูแลได้จากที่เดียว</p>
     </div>
-    <button type="button" class="primary-button" routerLink="/organizations">
+    <button type="button" class="primary-button" routerLink="/organizations" [queryParams]="{ new: 1 }">
       <span>＋</span> สร้างร้านใหม่
     </button>
   </section>

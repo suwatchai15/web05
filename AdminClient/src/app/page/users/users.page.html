@@ -1,71 +1,86 @@
-  <section class="welcome">
-    <div>
-      <p class="eyebrow">USERS &amp; ACCESS · {{ store.todayLabel }}</p>
-      <h1>บัญชีผู้ใช้ร้าน</h1>
-      <p class="subtitle">จัดการบัญชีภายใน tenant; role Owner ถูกสงวนไว้ให้บัญชีเจ้าของร้าน</p>
-    </div>
-  </section>
-  <section class="panel tenant-panel user-admin-panel">
+<section class="welcome">
+  <div>
+    <p class="eyebrow">USERS &amp; ACCESS · {{ store.todayLabel }}</p>
+    <h1>บัญชีผู้ใช้ร้าน</h1>
+    <p class="subtitle">จัดการบัญชีภายใน tenant; role Owner ถูกสงวนไว้ให้บัญชีเจ้าของร้าน</p>
+  </div>
+</section>
+<section class="panel tenant-panel user-admin-panel">
+  <div class="panel-heading">
+    <div><h2>เลือกร้านสมาชิก</h2><p>แสดงเฉพาะร้านที่เปิดใช้งาน</p></div>
+  </div>
+  <label>ร้านสมาชิก
+    <ng-select name="userTenant" [disabled]="store.busy" [(ngModel)]="selectedUserTenantId" (ngModelChange)="selectUserTenant()" placeholder="เลือกร้าน" [clearable]="true">
+      @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
+    </ng-select>
+  </label>
+</section>
+@if (selectedUserTenantId) {
+  <section class="panel tenant-panel">
     <div class="panel-heading">
-      <div><h2>เลือกร้านสมาชิก</h2><p>แสดงเฉพาะร้านที่เปิดใช้งาน</p></div>
+      <div><h2>ผู้ใช้ร้าน</h2><p>การปิดบัญชีจะตัดสิทธิ์ token ทันที; Owner ปิดจากหน้านี้ไม่ได้</p></div>
+      <div class="panel-heading-actions">
+        <span class="tenant-count">{{ tenantUsers.length }}</span>
+        <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มผู้ใช้</button>
+      </div>
     </div>
-    <label>ร้านสมาชิก
-      <ng-select name="userTenant" [disabled]="store.busy" [(ngModel)]="selectedUserTenantId" (ngModelChange)="selectUserTenant()" placeholder="เลือกร้าน" [clearable]="true">
-        @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
-      </ng-select>
-    </label>
-  </section>
-  @if (selectedUserTenantId) {
-    <div class="content-grid">
-      <section class="panel tenant-panel">
-        <div class="panel-heading">
-          <div><h2>ผู้ใช้ร้าน</h2><p>การปิดบัญชีจะตัดสิทธิ์ token ทันที; Owner ปิดจากหน้านี้ไม่ได้</p></div>
-          <span class="tenant-count">{{ tenantUsers.length }}</span>
-        </div>
-        @if (!tenantUsers.length) {
-          <div class="empty-state"><strong>ไม่พบผู้ใช้</strong><p>ตรวจสอบร้านที่เลือกหรือสร้างบัญชีใหม่</p></div>
-        } @else {
-          <div class="tenant-list">
+    @if (!tenantUsers.length) {
+      <div class="empty-state"><strong>ไม่พบผู้ใช้</strong><p>ตรวจสอบร้านที่เลือกหรือสร้างบัญชีใหม่</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>ผู้ใช้</th><th>เบอร์โทร</th><th>Role</th><th>สถานะ</th><th class="actions"><span class="sr-only">จัดการ</span></th></tr>
+          </thead>
+          <tbody>
             @for (user of tenantUsers; track user.id) {
-              <article class="tenant-row">
-                <span class="tenant-avatar" [class.inactive]="!user.isActive">{{ user.role.slice(0, 1) }}</span>
-                <span class="tenant-copy"><strong>{{ user.fullName || user.email }}</strong><small>{{ user.email }} · {{ user.phoneNumber || 'ไม่ระบุเบอร์โทร' }} · {{ user.role }}</small></span>
-                <span class="status" [class.confirmed]="user.isActive" [class.suspended]="!user.isActive">
-                  <i></i>{{ user.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
-                </span>
-                <button class="primary-button" type="button" (click)="editTenantUser(user)">แก้ไข</button>
-                <button class="primary-button" type="button" [disabled]="user.role === 'Owner' && user.isActive" (click)="toggleTenantUser(user)">
-                  {{ user.isActive ? 'ปิดบัญชี' : 'เปิดบัญชี' }}
-                </button>
-              </article>
+              <tr>
+                <td><span class="cell-title">{{ user.fullName || user.email }}</span><span class="cell-sub">{{ user.email }}</span></td>
+                <td [class.cell-muted]="!user.phoneNumber">{{ user.phoneNumber || 'ไม่ระบุ' }}</td>
+                <td>{{ user.role }}</td>
+                <td>
+                  <span class="status" [class.confirmed]="user.isActive" [class.suspended]="!user.isActive">
+                    <i></i>{{ user.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+                  </span>
+                </td>
+                <td class="actions">
+                  <button class="table-button" type="button" (click)="editTenantUser(user)">แก้ไข</button>
+                  <button class="table-button" type="button" [class.danger]="user.isActive" [disabled]="store.busy || (user.role === 'Owner' && user.isActive)" (click)="toggleTenantUser(user)">
+                    {{ user.isActive ? 'ปิดบัญชี' : 'เปิดบัญชี' }}
+                  </button>
+                </td>
+              </tr>
             }
-          </div>
-        }
-      </section>
-      <section class="panel create-panel">
-        <div class="panel-heading">
-          <div><p class="form-kicker">{{ editingTenantUserId ? 'EDIT ACCOUNT' : 'NEW ACCOUNT' }}</p>
-            <h2>{{ editingTenantUserId ? 'แก้ไขบัญชี' : 'สร้างบัญชีผู้ใช้' }}</h2>
-            <p>รหัสผ่านต้องมีอย่างน้อย 12 ตัวอักษร</p>
-          </div>
-        </div>
-        <form class="form-stack" (ngSubmit)="saveTenantUser()">
-          <label>อีเมล<input name="tenantUserEmail" type="email" [(ngModel)]="tenantUserForm.email" required maxlength="254" /></label>
-          <label>Role
-            <ng-select name="tenantUserRole" [(ngModel)]="tenantUserForm.role" [disabled]="editingTenantUserId && tenantUserForm.role === 'Owner'" [clearable]="false" [searchable]="false">
-              @if (editingTenantUserId) { <ng-option value="Owner">Owner</ng-option> }
-              <ng-option value="Manager">Manager</ng-option><ng-option value="Staff">Staff</ng-option>
-            </ng-select>
-          </label>
-          <label>รหัสผ่าน{{ editingTenantUserId ? ' (เว้นว่างหากไม่เปลี่ยน)' : '' }}
-            <input name="tenantUserPassword" type="password" [(ngModel)]="tenantUserForm.password"
-              [required]="!editingTenantUserId" minlength="12" autocomplete="new-password" />
-          </label>
-          <div class="form-actions">
-            <button class="primary-button" type="submit" [disabled]="store.busy">{{ editingTenantUserId ? 'บันทึกบัญชี' : 'สร้างบัญชี' }}</button>
-            @if (editingTenantUserId) { <button class="primary-button" type="button" (click)="resetTenantUserForm()">ยกเลิก</button> }
-          </div>
-        </form>
-      </section>
-    </div>
-  }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
+
+@if (modalOpen) {
+  <app-modal
+    [kicker]="editingTenantUserId ? 'EDIT ACCOUNT' : 'NEW ACCOUNT'"
+    [title]="editingTenantUserId ? 'แก้ไขบัญชี' : 'สร้างบัญชีผู้ใช้'"
+    description="รหัสผ่านต้องมีอย่างน้อย 12 ตัวอักษร"
+    (closed)="closeModal()"
+  >
+    <form class="form-stack" (ngSubmit)="saveTenantUser()">
+      <label>อีเมล<input name="tenantUserEmail" type="email" [(ngModel)]="tenantUserForm.email" required maxlength="254" /></label>
+      <label>Role
+        <ng-select name="tenantUserRole" appendTo="body" [(ngModel)]="tenantUserForm.role" [disabled]="editingTenantUserId && tenantUserForm.role === 'Owner'" [clearable]="false" [searchable]="false">
+          @if (editingTenantUserId) { <ng-option value="Owner">Owner</ng-option> }
+          <ng-option value="Manager">Manager</ng-option><ng-option value="Staff">Staff</ng-option>
+        </ng-select>
+      </label>
+      <label>รหัสผ่าน{{ editingTenantUserId ? ' (เว้นว่างหากไม่เปลี่ยน)' : '' }}
+        <input name="tenantUserPassword" type="password" [(ngModel)]="tenantUserForm.password"
+          [required]="!editingTenantUserId" minlength="12" autocomplete="new-password" />
+      </label>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" (click)="closeModal()">ยกเลิก</button>
+        <button class="primary-button" type="submit" [disabled]="store.busy">{{ editingTenantUserId ? 'บันทึกบัญชี' : 'สร้างบัญชี' }}</button>
+      </div>
+    </form>
+  </app-modal>
+}

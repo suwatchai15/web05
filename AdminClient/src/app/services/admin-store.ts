@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { bangkokEndDate } from '../bangkok-date';
 import { PlatformApi } from './platform-api';
 import { PlatformPlan, Tenant } from '../models/platform.models';
 
@@ -95,11 +96,22 @@ export class AdminStore {
     this.errorMessage = '';
   }
 
-  async run(action: () => Promise<void>): Promise<void> {
+  /** Plan summary for tenant tables; a shop without a subscription has no limits, so it is flagged. */
+  tenantPlanLabel(tenant: Tenant): string {
+    if (!tenant.planName) return 'ไม่มีแพ็กเกจ';
+    if (tenant.subscriptionStatus === 'Cancelled') return `${tenant.planName} · ยกเลิกแล้ว`;
+    return tenant.subscriptionEndsAt
+      ? `${tenant.planName} · ถึง ${bangkokEndDate(tenant.subscriptionEndsAt)}`
+      : `${tenant.planName} · ไม่มีวันหมดอายุ`;
+  }
+
+  /** Resolves true when the action succeeded, so a modal can close only after a successful save. */
+  async run(action: () => Promise<void>): Promise<boolean> {
     this.pending++;
     this.errorMessage = '';
     try {
       await action();
+      return true;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 401 && this.isAuthenticated) {
         // The admin token expired (or was rejected) mid-session: send the admin back to the login form.
@@ -113,6 +125,7 @@ export class AdminStore {
       } else {
         this.errorMessage = errorText(error);
       }
+      return false;
     } finally {
       this.pending--;
       this.view?.markForCheck();

@@ -4,17 +4,18 @@ import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
 import { ActivatedRoute } from '@angular/router';
+import { ModalComponent } from '../../shared/modal/modal.component';
 import { AdminStore } from '../../services/admin-store';
 import { bangkokDate, bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
 import { PlatformApi } from '../../services/platform-api';
-import { PlatformPlan } from '../../models/platform.models';
+import { PlatformPlan, Tenant } from '../../models/platform.models';
 
 /** Plan catalog plus per-tenant subscription assignment; serves both the Packages and the Service Pricing menu. */
 @Component({
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-packages-page',
-  imports: [DecimalPipe, FormsModule, NgSelectComponent, NgOptionComponent],
+  imports: [DecimalPipe, FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent],
   templateUrl: './packages.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',
@@ -25,7 +26,10 @@ export class PackagesPage implements OnInit {
   protected readonly title: string = inject(ActivatedRoute).snapshot.data['title'] ?? 'Packages';
 
   protected planForm = { code: '', name: '', description: '', monthlyPrice: 0, isActive: true };
+  protected planModalOpen = false;
   protected editingPlanId = '';
+  protected subscriptionModalOpen = false;
+  protected subscriptionTenantName = '';
   protected subscriptionTenantId = '';
   /** Tenant whose subscription the form currently holds; saving is blocked until it matches the selection. */
   protected subscriptionLoadedFor = '';
@@ -41,7 +45,18 @@ export class PackagesPage implements OnInit {
     });
   }
 
+  protected openPlanCreate(): void {
+    this.resetPlanForm();
+    this.planModalOpen = true;
+  }
+
+  protected closePlanModal(): void {
+    this.planModalOpen = false;
+    this.resetPlanForm();
+  }
+
   protected editPlan(plan: PlatformPlan): void {
+    this.planModalOpen = true;
     this.editingPlanId = plan.id;
     this.planForm = {
       code: plan.code,
@@ -58,13 +73,24 @@ export class PackagesPage implements OnInit {
   }
 
   protected async savePlan(): Promise<void> {
-    await this.store.run(async () => {
+    const saved = await this.store.run(async () => {
       const value = { ...this.planForm, code: this.planForm.code.trim().toUpperCase(), name: this.planForm.name.trim() };
       if (this.editingPlanId) await this.api.updatePlan(this.editingPlanId, value);
       else await this.api.createPlan(value);
-      this.resetPlanForm();
       await this.store.reloadPlans();
     });
+    if (saved) this.closePlanModal();
+  }
+
+  protected async openSubscription(tenant: Tenant): Promise<void> {
+    this.subscriptionTenantId = tenant.id;
+    this.subscriptionTenantName = tenant.name;
+    this.subscriptionModalOpen = true;
+    await this.selectSubscriptionTenant();
+  }
+
+  protected closeSubscriptionModal(): void {
+    this.subscriptionModalOpen = false;
   }
 
   protected async selectSubscriptionTenant(): Promise<void> {
@@ -97,7 +123,7 @@ export class PackagesPage implements OnInit {
   protected async saveSubscription(): Promise<void> {
     if (!this.subscriptionTenantId || this.subscriptionLoadedFor !== this.subscriptionTenantId) return;
     const loaded = this.loadedSubscriptionDates;
-    await this.store.run(async () => {
+    const saved = await this.store.run(async () => {
       await this.api.assignSubscription(this.subscriptionTenantId, {
         planId: this.subscriptionForm.planId,
         // An untouched date keeps its exact instant: a trial ending at 13:23 must not be cut back to midnight.
@@ -107,7 +133,10 @@ export class PackagesPage implements OnInit {
             : bangkokEndOfDay(this.subscriptionForm.endsAt),
         status: this.subscriptionForm.status,
       });
+      // The tenant table shows each shop's plan, so refresh it with the new assignment.
+      await this.store.reloadTenants();
     });
+    if (saved) this.closeSubscriptionModal();
   }
 
   private emptySubscriptionForm() {

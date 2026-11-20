@@ -102,15 +102,15 @@ describe('App', () => {
     search.value = 'spa';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(root.querySelectorAll('.tenant-row')).toHaveLength(1);
-    expect(root.querySelector('.tenant-row')?.textContent).toContain('สปาร่มเย็น');
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(root.querySelector('tbody tr')?.textContent).toContain('สปาร่มเย็น');
 
     search.value = '';
     search.dispatchEvent(new Event('input'));
     root.querySelectorAll<HTMLButtonElement>('.tenant-filters button')[2].click();
     fixture.detectChanges();
-    expect(root.querySelectorAll('.tenant-row')).toHaveLength(1);
-    expect(root.querySelector('.tenant-row')?.textContent).toContain('สปาร่มเย็น');
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(root.querySelector('tbody tr')?.textContent).toContain('สปาร่มเย็น');
   });
 
   it('should expose account, subscription, membership, and commission management', async () => {
@@ -162,23 +162,69 @@ describe('App', () => {
     expect(root.textContent).toContain('สะสม/แลกคะแนน');
   });
 
-  it('renders ng-select pickers with their bound labels and placeholders', async () => {
+  it('lists plans and shops in tables and edits them in modals', async () => {
+    const createPlan = vi.fn().mockResolvedValue(undefined);
     TestBed.overrideProvider(PlatformApi, {
       useValue: {
         hasSession: true,
-        tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true }],
+        tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Starter' }],
         plans: async () => [{ id: 'p1', code: 'STARTER', name: 'Starter', monthlyPrice: 990, isActive: true }],
+        subscription: async () => ({ planId: 'p1', startsAt: '2026-11-19T17:00:00Z', endsAt: null, status: 'Active' }),
+        createPlan,
       },
     });
     const fixture = await open('/packages');
     await settle(fixture);
     const root = fixture.nativeElement as HTMLElement;
+    const button = (text: string) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.includes(text))!;
     const picker = (name: string) => root.querySelector(`ng-select[name="${name}"]`);
+
     expect(root.querySelector('select')).toBeNull();
+    expect(root.querySelectorAll('.data-table')).toHaveLength(2);
+    expect(root.querySelector('.data-table tbody')?.textContent).toContain('STARTER');
+    expect(root.querySelector('app-modal')).toBeNull();
+
+    button('เพิ่มแพ็กเกจ').click();
+    await settle(fixture);
+    expect(root.querySelector('app-modal h2')?.textContent).toContain('สร้างแพ็กเกจ');
     expect(picker('planActive')?.querySelector('.ng-value-label')?.textContent).toContain('เปิดใช้งาน');
-    expect(picker('subscriptionStatus')?.querySelector('.ng-value-label')?.textContent).toContain('Active');
+    root.querySelector<HTMLFormElement>('app-modal form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(createPlan).toHaveBeenCalled();
+    // A successful save closes the modal.
+    expect(root.querySelector('app-modal')).toBeNull();
+
+    button('กำหนดแพ็กเกจ').click();
+    await settle(fixture);
+    await settle(fixture);
+    expect(root.querySelector('app-modal h2')?.textContent).toContain('บ้านสบาย');
     expect(picker('subscriptionPlan')?.querySelector('.ng-value-label')?.textContent).toContain('Starter');
-    expect(picker('subscriptionTenant')?.querySelector('.ng-placeholder')?.textContent).toContain('เลือกร้าน');
+    expect(picker('subscriptionStatus')?.querySelector('.ng-value-label')?.textContent).toContain('Active');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await settle(fixture);
+    expect(root.querySelector('app-modal')).toBeNull();
+  });
+
+  it('keeps a modal open with the error when saving fails', async () => {
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [],
+        plans: async () => [],
+        createPlan: async () => { throw new HttpErrorResponse({ status: 409, error: { error: 'มีรหัสแพ็กเกจนี้แล้ว' } }); },
+      },
+    });
+    const fixture = await open('/packages');
+    const root = fixture.nativeElement as HTMLElement;
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.includes('เพิ่มแพ็กเกจ'))!.click();
+    await settle(fixture);
+    root.querySelector<HTMLFormElement>('app-modal form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(root.querySelector('app-modal')).not.toBeNull();
+    expect(root.querySelector('app-modal .modal-error')?.textContent).toContain('มีรหัสแพ็กเกจนี้แล้ว');
   });
 
   it('keeps an untouched subscription end time and treats a picked end date as inclusive', async () => {

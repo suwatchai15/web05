@@ -1,0 +1,18 @@
+<div class="modal-backdrop" (click)="closed.emit()">
+  <section class="modal-card" role="dialog" aria-modal="true" [attr.aria-labelledby]="titleId" (click)="$event.stopPropagation()">
+    <header class="modal-header">
+      <div>
+        @if (kicker()) { <p class="modal-kicker">{{ kicker() }}</p> }
+        <h2 [id]="titleId">{{ title() }}</h2>
+        @if (description()) { <p class="modal-description">{{ description() }}</p> }
+      </div>
+      <button type="button" class="modal-close" aria-label="ปิด" (click)="closed.emit()">×</button>
+    </header>
+    @if (store.errorMessage) {
+      <div class="modal-error" role="alert">{{ store.errorMessage }}</div>
+    }
+    <div class="modal-body">
+      <ng-content />
+    </div>
+  </section>
+</div>

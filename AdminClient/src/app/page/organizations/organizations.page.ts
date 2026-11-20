@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
+import { ActivatedRoute } from '@angular/router';
+import { ModalComponent } from '../../shared/modal/modal.component';
 import { AdminStore } from '../../services/admin-store';
-import { bangkokEndDate, bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
+import { bangkokEndOfDay, bangkokMidnight, todayInput } from '../../bangkok-date';
 import { PlatformApi } from '../../services/platform-api';
 import { Tenant } from '../../models/platform.models';
 
@@ -10,7 +12,7 @@ import { Tenant } from '../../models/platform.models';
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-organizations-page',
-  imports: [FormsModule, NgSelectComponent, NgOptionComponent],
+  imports: [FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent],
   templateUrl: './organizations.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',
@@ -22,6 +24,8 @@ export class OrganizationsPage implements OnInit {
   protected tenantSearch = '';
   protected tenantFilter: 'all' | 'active' | 'suspended' = 'all';
   protected tenantForm = this.emptyTenantForm();
+  /** Dashboard's "create shop" links here with ?new=1 to open the form straight away. */
+  protected modalOpen = inject(ActivatedRoute).snapshot.queryParamMap.has('new');
 
   ngOnInit(): void {
     void this.store.run(async () => {
@@ -45,13 +49,13 @@ export class OrganizationsPage implements OnInit {
     });
   }
 
-  /** Plan summary for the tenant list; a shop without a subscription has no limits, so it is flagged. */
-  protected tenantPlanLabel(tenant: Tenant): string {
-    if (!tenant.planName) return 'ไม่มีแพ็กเกจ';
-    if (tenant.subscriptionStatus === 'Cancelled') return `${tenant.planName} · ยกเลิกแล้ว`;
-    return tenant.subscriptionEndsAt
-      ? `${tenant.planName} · ถึง ${bangkokEndDate(tenant.subscriptionEndsAt)}`
-      : `${tenant.planName} · ไม่มีวันหมดอายุ`;
+  protected openCreate(): void {
+    this.tenantForm = this.emptyTenantForm();
+    this.modalOpen = true;
+  }
+
+  protected closeModal(): void {
+    this.modalOpen = false;
   }
 
   protected async createTenant(): Promise<void> {
@@ -59,7 +63,7 @@ export class OrganizationsPage implements OnInit {
       this.store.errorMessage = 'กรุณาเลือกแพ็กเกจของร้าน';
       return;
     }
-    await this.store.run(async () => {
+    const created = await this.store.run(async () => {
       await this.api.createTenant({
         name: this.tenantForm.name,
         slug: this.tenantForm.slug.trim().toLowerCase(),
@@ -72,6 +76,7 @@ export class OrganizationsPage implements OnInit {
       this.tenantForm = this.emptyTenantForm();
       await this.store.reloadTenants();
     });
+    if (created) this.closeModal();
   }
 
   protected async toggleTenantActive(tenant: Tenant): Promise<void> {

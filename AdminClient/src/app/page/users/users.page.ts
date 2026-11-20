@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
+import { ModalComponent } from '../../shared/modal/modal.component';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { PlatformTenantUser } from '../../models/platform.models';
@@ -9,7 +10,7 @@ import { PlatformTenantUser } from '../../models/platform.models';
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-users-page',
-  imports: [FormsModule, NgSelectComponent, NgOptionComponent],
+  imports: [FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent],
   templateUrl: './users.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',
@@ -20,6 +21,7 @@ export class UsersPage implements OnInit {
 
   protected selectedUserTenantId = '';
   protected tenantUsers: PlatformTenantUser[] = [];
+  protected modalOpen = false;
   protected editingTenantUserId = '';
   protected tenantUserForm = { email: '', password: '', role: 'Staff' as PlatformTenantUser['role'] };
 
@@ -29,7 +31,7 @@ export class UsersPage implements OnInit {
 
   protected async selectUserTenant(): Promise<void> {
     this.tenantUsers = [];
-    this.resetTenantUserForm();
+    this.closeModal();
     if (!this.selectedUserTenantId) return;
     const tenantId = this.selectedUserTenantId;
     await this.store.run(async () => {
@@ -39,9 +41,20 @@ export class UsersPage implements OnInit {
     });
   }
 
+  protected openCreate(): void {
+    this.resetTenantUserForm();
+    this.modalOpen = true;
+  }
+
   protected editTenantUser(user: PlatformTenantUser): void {
     this.editingTenantUserId = user.id;
     this.tenantUserForm = { email: user.email, password: '', role: user.role };
+    this.modalOpen = true;
+  }
+
+  protected closeModal(): void {
+    this.modalOpen = false;
+    this.resetTenantUserForm();
   }
 
   protected resetTenantUserForm(): void {
@@ -52,7 +65,7 @@ export class UsersPage implements OnInit {
   protected async saveTenantUser(): Promise<void> {
     const tenantId = this.selectedUserTenantId;
     if (!tenantId) return;
-    await this.store.run(async () => {
+    const saved = await this.store.run(async () => {
       const email = this.tenantUserForm.email.trim().toLowerCase();
       if (this.editingTenantUserId) {
         await this.api.updateTenantUser(tenantId, this.editingTenantUserId, {
@@ -68,8 +81,8 @@ export class UsersPage implements OnInit {
         });
       }
       this.tenantUsers = await this.api.tenantUsers(tenantId);
-      this.resetTenantUserForm();
     });
+    if (saved) this.closeModal();
   }
 
   protected async toggleTenantUser(user: PlatformTenantUser): Promise<void> {

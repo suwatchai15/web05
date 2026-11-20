@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgOptionComponent, NgSelectComponent } from '@ng-select/ng-select';
+import { ModalComponent } from '../../shared/modal/modal.component';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { PlatformCommissionOptions, PlatformCommissionRule } from '../../models/platform.models';
@@ -9,7 +10,7 @@ import { PlatformCommissionOptions, PlatformCommissionRule } from '../../models/
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-commission-rules-page',
-  imports: [FormsModule, NgSelectComponent, NgOptionComponent],
+  imports: [FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent],
   templateUrl: './commission-rules.page.html',
   styles: ':host { display: contents; }',
   styleUrl: '../../admin.scss',
@@ -21,6 +22,7 @@ export class CommissionRulesPage implements OnInit {
   protected selectedCommissionTenantId = '';
   protected commissionOptions: PlatformCommissionOptions = { branches: [], services: [], staff: [] };
   protected commissionRules: PlatformCommissionRule[] = [];
+  protected modalOpen = false;
   protected editingCommissionRuleId = '';
   protected commissionRuleForm = this.emptyRuleForm();
 
@@ -31,7 +33,7 @@ export class CommissionRulesPage implements OnInit {
   protected async selectCommissionTenant(): Promise<void> {
     this.commissionRules = [];
     this.commissionOptions = { branches: [], services: [], staff: [] };
-    this.resetCommissionRuleForm();
+    this.closeModal();
     if (!this.selectedCommissionTenantId) return;
     const tenantId = this.selectedCommissionTenantId;
     await this.store.run(async () => {
@@ -45,7 +47,18 @@ export class CommissionRulesPage implements OnInit {
     });
   }
 
+  protected openCreate(): void {
+    this.resetCommissionRuleForm();
+    this.modalOpen = true;
+  }
+
+  protected closeModal(): void {
+    this.modalOpen = false;
+    this.resetCommissionRuleForm();
+  }
+
   protected editCommissionRule(rule: PlatformCommissionRule): void {
+    this.modalOpen = true;
     this.editingCommissionRuleId = rule.id;
     this.commissionRuleForm = {
       name: rule.name,
@@ -67,7 +80,7 @@ export class CommissionRulesPage implements OnInit {
   protected async saveCommissionRule(): Promise<void> {
     const tenantId = this.selectedCommissionTenantId;
     if (!tenantId) return;
-    await this.store.run(async () => {
+    const saved = await this.store.run(async () => {
       const value = {
         ...this.commissionRuleForm,
         branchId: this.commissionRuleForm.branchId || null,
@@ -80,8 +93,8 @@ export class CommissionRulesPage implements OnInit {
         await this.api.createCommissionRule(tenantId, value);
       }
       this.commissionRules = await this.api.commissionRules(tenantId);
-      this.resetCommissionRuleForm();
     });
+    if (saved) this.closeModal();
   }
 
   /** A staff filter must belong to the branch filter, so only offer that branch's staff once one is chosen. */
@@ -109,14 +122,9 @@ export class CommissionRulesPage implements OnInit {
     });
   }
 
-  protected commissionScope(rule: PlatformCommissionRule): string {
-    const optionName = (options: { id: string; name: string }[], id: string | null) =>
-      id ? options.find((option) => option.id === id)?.name ?? 'รายการที่ปิดใช้งาน' : 'ทุกค่า';
-    return [
-      optionName(this.commissionOptions.branches, rule.branchId),
-      optionName(this.commissionOptions.services, rule.serviceId),
-      optionName(this.commissionOptions.staff, rule.staffId),
-    ].join(' · ');
+  /** Name of a filter option; an empty filter applies to every value, and a missing one was deactivated. */
+  protected optionName(options: { id: string; name: string }[], id: string | null): string {
+    return id ? options.find((option) => option.id === id)?.name ?? 'รายการที่ปิดใช้งาน' : 'ทุกค่า';
   }
 
   private emptyRuleForm() {

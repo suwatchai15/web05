@@ -1,45 +1,65 @@
-  <section class="welcome">
-    <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p><h1>Customer Memberships</h1>
-      <p class="subtitle">กำหนดระดับสมาชิกและอัตราสะสม/แลกคะแนนของร้าน</p></div>
-  </section>
+<section class="welcome">
+  <div><p class="eyebrow">PRICING &amp; PACKAGES · {{ store.todayLabel }}</p><h1>Customer Memberships</h1>
+    <p class="subtitle">กำหนดระดับสมาชิกและอัตราสะสม/แลกคะแนนของร้าน</p></div>
+</section>
+<section class="panel tenant-panel">
+  <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>เลือกร้านเพื่อจัดการระดับสมาชิก</p></div></div>
+  <label>ร้านสมาชิก
+    <ng-select name="membershipTenant" [disabled]="store.busy" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()" placeholder="เลือกร้าน" [clearable]="true">
+      @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
+    </ng-select>
+  </label>
+</section>
+@if (selectedMembershipTenantId) {
   <section class="panel tenant-panel">
-    <div class="panel-heading"><div><h2>ร้านสมาชิก</h2><p>เลือกร้านเพื่อจัดการระดับสมาชิก</p></div></div>
-    <label>ร้านสมาชิก
-      <ng-select name="membershipTenant" [disabled]="store.busy" [(ngModel)]="selectedMembershipTenantId" (ngModelChange)="selectMembershipTenant()" placeholder="เลือกร้าน" [clearable]="true">
-        @for (tenant of store.activeTenants; track tenant.id) { <ng-option [value]="tenant.id">{{ tenant.name }} ({{ tenant.slug }})</ng-option> }
-      </ng-select>
-    </label>
-  </section>
-  @if (selectedMembershipTenantId) {
-    <div class="content-grid">
-      <section class="panel tenant-panel">
-        <div class="panel-heading"><div><h2>ระดับสมาชิก</h2><p>แต้มที่สะสมคิดจากยอดสุทธิหลังหักส่วนลดแต้ม</p></div><span class="tenant-count">{{ membershipTiers.length }}</span></div>
-        @if (!membershipTiers.length) { <div class="empty-state"><strong>ยังไม่มีระดับสมาชิก</strong><p>สร้างระดับแรกเพื่อเริ่มสะสมคะแนน</p></div> }
-        @else {
-          <div class="tenant-list">
-            @for (tier of membershipTiers; track tier.id) {
-              <article class="tenant-row">
-                <span class="tenant-avatar" [class.inactive]="!tier.isActive">★</span>
-                <span class="tenant-copy"><strong>{{ tier.name }}</strong><small>{{ tier.pointsPer100Baht }} แต้ม / ฿100 · ฿{{ tier.bahtPerPoint }} ต่อแต้ม</small></span>
-                <span class="status" [class.confirmed]="tier.isActive" [class.suspended]="!tier.isActive"><i></i>{{ tier.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span>
-                <button class="primary-button" type="button" (click)="editMembershipTier(tier)">แก้ไข</button>
-              </article>
-            }
-          </div>
-        }
-      </section>
-      <section class="panel create-panel">
-        <div class="panel-heading"><div><p class="form-kicker">{{ editingMembershipTierId ? 'EDIT TIER' : 'NEW TIER' }}</p>
-          <h2>{{ editingMembershipTierId ? 'แก้ไขระดับสมาชิก' : 'สร้างระดับสมาชิก' }}</h2>
-          <p>ร้านสามารถเลือกใช้ระดับนี้กับลูกค้าได้</p></div></div>
-        <form class="form-stack" (ngSubmit)="saveMembershipTier()">
-          <label>ชื่อระดับ<input name="membershipTierName" [(ngModel)]="membershipTierForm.name" required maxlength="100" /></label>
-          <label>แต้มที่ได้รับต่อยอด ฿100<input name="pointsPer100Baht" type="number" [(ngModel)]="membershipTierForm.pointsPer100Baht" required min="0.0001" max="1000" step="0.0001" /></label>
-          <label>มูลค่าส่วนลดต่อ 1 แต้ม (บาท)<input name="bahtPerPoint" type="number" [(ngModel)]="membershipTierForm.bahtPerPoint" required min="0.0001" max="1000" step="0.0001" /></label>
-          <label>สถานะ<ng-select name="membershipTierActive" [(ngModel)]="membershipTierForm.isActive" [clearable]="false" [searchable]="false"><ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option></ng-select></label>
-          <div class="form-actions"><button class="primary-button" type="submit" [disabled]="store.busy">{{ editingMembershipTierId ? 'บันทึก' : 'สร้างระดับ' }}</button>
-            @if (editingMembershipTierId) { <button class="primary-button" type="button" (click)="resetMembershipTierForm()">ยกเลิก</button> }</div>
-        </form>
-      </section>
+    <div class="panel-heading">
+      <div><h2>ระดับสมาชิก</h2><p>แต้มที่สะสมคิดจากยอดสุทธิหลังหักส่วนลดแต้ม</p></div>
+      <div class="panel-heading-actions">
+        <span class="tenant-count">{{ membershipTiers.length }}</span>
+        <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มระดับ</button>
+      </div>
     </div>
-  }
+    @if (!membershipTiers.length) {
+      <div class="empty-state"><strong>ยังไม่มีระดับสมาชิก</strong><p>สร้างระดับแรกเพื่อเริ่มสะสมคะแนน</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>ระดับ</th><th class="num">แต้มต่อ ฿100</th><th class="num">ส่วนลดต่อแต้ม</th><th>สถานะ</th><th class="actions"><span class="sr-only">จัดการ</span></th></tr>
+          </thead>
+          <tbody>
+            @for (tier of membershipTiers; track tier.id) {
+              <tr>
+                <td><span class="cell-title">{{ tier.name }}</span></td>
+                <td class="num">{{ tier.pointsPer100Baht }}</td>
+                <td class="num">฿{{ tier.bahtPerPoint }}</td>
+                <td><span class="status" [class.confirmed]="tier.isActive" [class.suspended]="!tier.isActive"><i></i>{{ tier.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
+                <td class="actions"><button class="table-button" type="button" (click)="editMembershipTier(tier)">แก้ไข</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
+
+@if (modalOpen) {
+  <app-modal
+    [kicker]="editingMembershipTierId ? 'EDIT TIER' : 'NEW TIER'"
+    [title]="editingMembershipTierId ? 'แก้ไขระดับสมาชิก' : 'สร้างระดับสมาชิก'"
+    description="ร้านสามารถเลือกใช้ระดับนี้กับลูกค้าได้"
+    (closed)="closeModal()"
+  >
+    <form class="form-stack" (ngSubmit)="saveMembershipTier()">
+      <label>ชื่อระดับ<input name="membershipTierName" [(ngModel)]="membershipTierForm.name" required maxlength="100" /></label>
+      <label>แต้มที่ได้รับต่อยอด ฿100<input name="pointsPer100Baht" type="number" [(ngModel)]="membershipTierForm.pointsPer100Baht" required min="0.0001" max="1000" step="0.0001" /></label>
+      <label>มูลค่าส่วนลดต่อ 1 แต้ม (บาท)<input name="bahtPerPoint" type="number" [(ngModel)]="membershipTierForm.bahtPerPoint" required min="0.0001" max="1000" step="0.0001" /></label>
+      <label>สถานะ<ng-select name="membershipTierActive" appendTo="body" [(ngModel)]="membershipTierForm.isActive" [clearable]="false" [searchable]="false"><ng-option [value]="true">เปิดใช้งาน</ng-option><ng-option [value]="false">ปิดใช้งาน</ng-option></ng-select></label>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" (click)="closeModal()">ยกเลิก</button>
+        <button class="primary-button" type="submit" [disabled]="store.busy">{{ editingMembershipTierId ? 'บันทึก' : 'สร้างระดับ' }}</button>
+      </div>
+    </form>
+  </app-modal>
+}
