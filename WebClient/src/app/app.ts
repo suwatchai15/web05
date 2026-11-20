@@ -29,7 +29,7 @@ export class App implements OnInit {
     { id: 'customers', label: 'ลูกค้า', icon: 'contact-round' },
     { id: 'branches', label: 'จัดการสาขา', icon: 'map-pinned' },
     { id: 'users', label: 'บัญชีผู้ใช้', icon: 'user-round' },
-    { id: 'tax-settings', label: 'ตั้งค่าภาษี', icon: 'wallet' },
+    { id: 'settings', label: 'ตั้งค่า', icon: 'settings' },
   ];
   protected readonly iconPaths = ICON_PATHS;
   protected loginForm = { email: '', password: '' };

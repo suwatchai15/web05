@@ -17,7 +17,7 @@
   @if (settings && !settings.vatEnabled) {
     <div class="finance-notice" role="note">
       ร้านยังไม่ได้เปิดการคิด VAT จึงยังไม่สามารถออกใบกำกับภาษีได้
-      <a routerLink="/tax-settings">ไปตั้งค่าภาษีและข้อมูลผู้ขาย</a>
+      <a routerLink="/settings" [queryParams]="{ tab: 'vat' }">ไปตั้งค่าภาษีและข้อมูลผู้ขาย</a>
     </div>
   }
 

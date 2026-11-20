@@ -7,11 +7,11 @@ import { Appointment, Branch, Customer, DemoDataStatus, MassageService, Room, St
 import { PosSession } from './pos-session';
 import { SiteInfo, takeHandoffCode } from './shop-host';
 
-export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'finance' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users' | 'tax-settings';
+export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'finance' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users' | 'settings';
 
 const branchStorageKey = 'massage.branchId';
 /** Sections whose API is Owner/Manager-only; Staff never see their menu items or pages. */
-export const manageOnlySections: ReadonlySet<Section> = new Set<Section>(['finance', 'users', 'tax-settings']);
+export const manageOnlySections: ReadonlySet<Section> = new Set<Section>(['finance', 'users', 'settings']);
 /** Start warning this many days before the trial or plan ends. */
 const subscriptionWarningDays = 3;
 const sessionEndedMessage = 'เซสชันหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่';

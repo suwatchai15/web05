@@ -1,4 +1,4 @@
-export type IconName = 'layout-dashboard' | 'shopping-bag' | 'calendar-days' | 'clipboard-list' | 'door-open' | 'calendar-plus' | 'sparkles' | 'users-round' | 'contact-round' | 'map-pinned' | 'user-round' | 'wallet' | 'users';
+export type IconName = 'layout-dashboard' | 'shopping-bag' | 'calendar-days' | 'clipboard-list' | 'door-open' | 'calendar-plus' | 'sparkles' | 'users-round' | 'contact-round' | 'map-pinned' | 'user-round' | 'wallet' | 'users' | 'settings';
 
 export const ICON_PATHS: Record<IconName, readonly string[]> = {
   'layout-dashboard': ['M3 3h7v9H3z', 'M14 3h7v5h-7z', 'M14 12h7v9h-7z', 'M3 16h7v5H3z'],
@@ -14,4 +14,5 @@ export const ICON_PATHS: Record<IconName, readonly string[]> = {
   'user-round': ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
   wallet: ['M3 6.5A2.5 2.5 0 0 1 5.5 4H21v16H5a2 2 0 0 1-2-2V6.5Z', 'M3 7h18', 'M16 14h.01'],
   users: ['M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M20 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
+  settings: ['M21 4h-7', 'M10 4H3', 'M21 12h-9', 'M8 12H3', 'M21 20h-5', 'M12 20H3', 'M14 2v4', 'M8 10v4', 'M16 18v4'],
 };

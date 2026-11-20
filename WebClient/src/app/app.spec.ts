@@ -68,7 +68,7 @@ describe('App', () => {
 
   it('recognizes direct URLs for the management menus', async () => {
     const router = TestBed.inject(Router);
-    for (const menu of ['signup', 'pos', 'booking', 'orders', 'finance', 'rooms', 'appointments', 'services', 'team', 'customers', 'branches', 'users', 'tax-settings']) {
+    for (const menu of ['signup', 'pos', 'booking', 'orders', 'finance', 'rooms', 'appointments', 'services', 'team', 'customers', 'branches', 'users', 'settings']) {
       await router.navigateByUrl(`/${menu}`);
       expect(router.url).toBe(`/${menu}`);
     }

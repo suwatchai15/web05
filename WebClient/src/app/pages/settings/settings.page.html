@@ -1,0 +1,279 @@
+<section class="welcome">
+  <div>
+    <p class="eyebrow">ตั้งค่าร้าน</p>
+    <h1>การตั้งค่า</h1>
+    <p class="subtitle">ภาษีและเอกสาร สมาชิกและแต้ม ค่าคอมมิชชัน และแพ็กเกจของร้าน</p>
+  </div>
+</section>
+
+<div class="settings-layout">
+  <!-- Narrow screens: the whole menu as one dropdown -->
+  <div class="settings-nav-select">
+    <ng-select [items]="navFlat" bindValue="id" bindLabel="label" [ngModel]="active" (ngModelChange)="select($event)"
+               [clearable]="false" [searchable]="false" aria-label="เลือกหมวดการตั้งค่า" />
+  </div>
+
+  <nav class="settings-nav" aria-label="หมวดการตั้งค่า">
+    <p class="settings-nav-title">การตั้งค่า</p>
+    @for (item of nav; track item.id) {
+      <button type="button" class="settings-nav-item" [class.active]="(!item.children && active === item.id) || isChildActive(item)"
+              [attr.aria-expanded]="item.children ? isOpen(item) : null" [attr.aria-current]="!item.children && active === item.id ? 'page' : null"
+              (click)="onNavClick(item)">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          @for (path of iconPaths[item.icon]; track $index) { <path [attr.d]="path" /> }
+        </svg>
+        <span>{{ item.label }}</span>
+        @if (item.children) { <span class="settings-nav-chevron" aria-hidden="true">{{ isOpen(item) ? '▾' : '▸' }}</span> }
+      </button>
+      @if (item.children && isOpen(item)) {
+        <div class="settings-nav-children">
+          @for (child of item.children; track child.id) {
+            <button type="button" class="settings-nav-child" [class.active]="active === child.id"
+                    [attr.aria-current]="active === child.id ? 'page' : null" (click)="select(child.id)">
+              <span class="settings-nav-dot" aria-hidden="true"></span>{{ child.label }}
+            </button>
+          }
+        </div>
+      }
+    }
+  </nav>
+
+  <div class="settings-content">
+    @if (store.errorMessage && !tierForm && !ruleForm && !ruleDeleteTarget) {
+      <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
+    }
+
+    @switch (active) {
+      @case ('vat') {
+        <h2 class="settings-title">ภาษีมูลค่าเพิ่ม (VAT)</h2>
+        <form class="settings-card form-stack" (ngSubmit)="saveTaxSettings()">
+          <p class="settings-hint">ราคาบริการที่ตั้งไว้ยังไม่รวม VAT ระบบจะบวกภาษีเพิ่มตอนชำระเงิน</p>
+          <label class="settings-check">
+            <input name="vatEnabled" type="checkbox" [(ngModel)]="settings.vatEnabled">
+            ร้านนี้จดทะเบียน VAT และต้องการคิดภาษีมูลค่าเพิ่ม
+          </label>
+          <label>อัตรา VAT (%)
+            <input name="vatRate" type="number" min="0.01" max="100" step="0.01" [(ngModel)]="settings.vatRate"
+                   [disabled]="!settings.vatEnabled" [required]="settings.vatEnabled">
+          </label>
+          <div class="settings-example">
+            @if (settings.vatEnabled) {
+              ตัวอย่าง: ยอดบริการ ฿1,000.00 + VAT ฿{{ sampleTax | number:'1.2-2' }} = ฿{{ 1000 + sampleTax | number:'1.2-2' }}
+            } @else {
+              ปิดการคิด VAT: ยอดบริการ ฿1,000.00 จะชำระ ฿1,000.00
+            }
+          </div>
+          <div class="form-actions">
+            <button class="primary-button" type="submit" [disabled]="store.busy || vatRateInvalid">{{ store.busy ? 'กำลังบันทึก…' : 'บันทึก' }}</button>
+          </div>
+        </form>
+      }
+
+      @case ('seller') {
+        <h2 class="settings-title">ข้อมูลผู้ขายบนเอกสาร</h2>
+        <form class="settings-card form-stack" (ngSubmit)="saveTaxSettings()">
+          <p class="settings-hint">พิมพ์บนใบเสร็จและใบกำกับภาษีที่ออกใหม่ เอกสารที่ออกไปแล้วไม่เปลี่ยนตาม</p>
+          <label>ชื่อผู้ประกอบการ / ชื่อร้าน
+            <input name="sellerName" [(ngModel)]="settings.sellerName" maxlength="200" autocomplete="organization">
+          </label>
+          <label>เลขประจำตัวผู้เสียภาษี (13 หลัก)
+            <input name="sellerTaxId" [(ngModel)]="settings.sellerTaxId" maxlength="13" inputmode="numeric" autocomplete="off">
+          </label>
+          <label>ที่อยู่
+            <textarea name="sellerAddress" [(ngModel)]="settings.sellerAddress" maxlength="500" rows="3"></textarea>
+          </label>
+          <div class="form-grid">
+            <label>เบอร์โทรศัพท์
+              <input name="sellerPhone" [(ngModel)]="settings.sellerPhone" maxlength="40" autocomplete="tel">
+            </label>
+            <label>รหัสสาขาผู้ขาย
+              <input name="sellerBranchCode" [(ngModel)]="settings.sellerBranchCode" maxlength="5" inputmode="numeric">
+            </label>
+          </div>
+          <div class="settings-example">ต้องกรอกชื่อ เลขประจำตัวผู้เสียภาษี 13 หลัก และที่อยู่ ก่อนออกใบกำกับภาษีเต็มรูปแบบ</div>
+          <div class="form-actions">
+            <button class="primary-button" type="submit" [disabled]="store.busy">{{ store.busy ? 'กำลังบันทึก…' : 'บันทึก' }}</button>
+          </div>
+        </form>
+      }
+
+      @case ('membership') {
+        <div class="settings-title-row">
+          <h2 class="settings-title">สมาชิกและแต้ม</h2>
+          <button class="primary-button" type="button" (click)="openTierCreate()">＋ เพิ่มระดับสมาชิก</button>
+        </div>
+        <p class="settings-hint">กำหนดอัตราสะสมแต้มและมูลค่าแต้มของแต่ละระดับ ลูกค้าเลือกระดับได้ที่หน้าลูกค้า</p>
+        <div class="data-table-card">
+          <div class="data-table-scroll">
+            <table class="data-table" aria-label="ระดับสมาชิก">
+              <thead>
+                <tr>
+                  <th appSortHeader="name" [view]="tierView">ระดับ</th>
+                  <th appSortHeader="earn" [view]="tierView">ได้แต้ม (ต่อ ฿100)</th>
+                  <th appSortHeader="redeem" [view]="tierView">มูลค่าแต้ม (บาท/แต้ม)</th>
+                  <th appSortHeader="status" [view]="tierView">สถานะ</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (tier of tierView.rows(tiers); track tier.id) {
+                  <tr>
+                    <td><strong>{{ tier.name }}</strong></td>
+                    <td>{{ tier.pointsPer100Baht | number:'1.0-4' }} แต้ม</td>
+                    <td>฿{{ tier.bahtPerPoint | number:'1.0-4' }}</td>
+                    <td><span class="status" [class.confirmed]="tier.isActive">{{ tier.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
+                    <td class="users-row-actions"><button class="users-manage-button" type="button" (click)="editTier(tier)" [disabled]="store.busy">แก้ไข</button></td>
+                  </tr>
+                } @empty {
+                  <tr class="data-table-empty-row"><td colspan="5"><app-empty-data message="ยังไม่มีระดับสมาชิก" hint="เพิ่มระดับแรก เช่น Silver หรือ Gold" /></td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-pager [page]="tierView.pageFor(tiers.length)" [pageSize]="tierView.pageSize" [totalCount]="tiers.length"
+                     (pageChange)="tierView.goPage($event)" (pageSizeChange)="tierView.setPageSize($event)" />
+        </div>
+      }
+
+      @case ('commission') {
+        <div class="settings-title-row">
+          <h2 class="settings-title">ค่าคอมมิชชัน</h2>
+          <button class="primary-button" type="button" (click)="openRuleCreate()">＋ เพิ่มกฎ</button>
+        </div>
+        <p class="settings-hint">คิดค่าคอมมิชชันให้หมอนวดจากแต่ละรายการขาย ถ้ามีหลายกฎตรงกัน ระบบใช้กฎที่ระบุเจาะจงที่สุด (สาขา บริการ หมอนวด) ก่อน ถ้าเจาะจงเท่ากันจึงดูลำดับความสำคัญ</p>
+        <div class="data-table-card">
+          <div class="data-table-scroll">
+            <table class="data-table" aria-label="กฎค่าคอมมิชชัน">
+              <thead>
+                <tr>
+                  <th appSortHeader="name" [view]="ruleView">ชื่อกฎ</th>
+                  <th appSortHeader="scope" [view]="ruleView">ใช้กับ</th>
+                  <th appSortHeader="amount" [view]="ruleView">ค่าคอมมิชชัน</th>
+                  <th appSortHeader="priority" [view]="ruleView">ลำดับความสำคัญ</th>
+                  <th appSortHeader="status" [view]="ruleView">สถานะ</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (rule of ruleView.rows(rules); track rule.id) {
+                  <tr>
+                    <td><strong>{{ rule.name }}</strong></td>
+                    <td>{{ ruleScope(rule) }}</td>
+                    <td>{{ ruleAmount(rule) }}</td>
+                    <td>{{ rule.priority }}</td>
+                    <td><span class="status" [class.confirmed]="rule.isActive">{{ rule.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
+                    <td class="users-row-actions">
+                      <button class="users-manage-button" type="button" (click)="editRule(rule)" [disabled]="store.busy">แก้ไข</button>
+                      <button class="users-delete-button" type="button" (click)="ruleDeleteTarget = rule" [disabled]="store.busy">ลบ</button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr class="data-table-empty-row"><td colspan="6"><app-empty-data message="ยังไม่มีกฎค่าคอมมิชชัน" hint="เพิ่มกฎ เช่น 10% ของทุกบริการ" /></td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-pager [page]="ruleView.pageFor(rules.length)" [pageSize]="ruleView.pageSize" [totalCount]="rules.length"
+                     (pageChange)="ruleView.goPage($event)" (pageSizeChange)="ruleView.setPageSize($event)" />
+        </div>
+      }
+
+      @case ('subscription') {
+        <h2 class="settings-title">แพ็กเกจและการใช้งาน</h2>
+        <div class="settings-card">
+          <dl class="settings-facts">
+            <div><dt>แพ็กเกจ</dt><dd>{{ store.isTrial ? 'ทดลองใช้ฟรี 14 วัน' : 'แพ็กเกจแบบชำระเงิน' }}</dd></div>
+            <div><dt>ใช้งานได้ถึง</dt><dd>{{ subscriptionEnd || 'ไม่มีวันหมดอายุ' }}</dd></div>
+            @if (shopAddress) { <div><dt>ที่อยู่ร้าน</dt><dd><a [href]="shopAddress">{{ shopAddress }}</a></dd></div> }
+          </dl>
+          @if (store.subscriptionWarning()) { <div class="settings-warning" role="status">{{ store.subscriptionWarning() }}</div> }
+          <p class="settings-hint">ต่ออายุหรือเปลี่ยนแพ็กเกจ กรุณาติดต่อผู้ดูแลแพลตฟอร์ม</p>
+        </div>
+      }
+    }
+  </div>
+</div>
+
+@if (tierForm; as form) {
+  <div class="user-dialog-backdrop" (click)="closeTierForm()">
+    <section class="user-dialog" role="dialog" aria-modal="true" aria-labelledby="tier-dialog-title" (click)="$event.stopPropagation()">
+      <button class="dialog-close" type="button" aria-label="ปิด" (click)="closeTierForm()">×</button>
+      <p class="eyebrow">MEMBERSHIP</p>
+      <h2 id="tier-dialog-title">{{ editingTierId ? 'แก้ไขระดับสมาชิก' : 'เพิ่มระดับสมาชิก' }}</h2>
+      <form class="form-stack" (ngSubmit)="saveTier()">
+        <label>ชื่อระดับ<input name="tierName" [(ngModel)]="form.name" required maxlength="100" placeholder="เช่น Gold"></label>
+        <div class="form-grid">
+          <label>ได้แต้มต่อยอด ฿100<input name="tierEarn" type="number" [(ngModel)]="form.pointsPer100Baht" required min="0.0001" max="1000" step="0.0001"></label>
+          <label>1 แต้มมีค่า (บาท)<input name="tierRedeem" type="number" [(ngModel)]="form.bahtPerPoint" required min="0.0001" max="1000" step="0.0001"></label>
+        </div>
+        <label class="settings-check"><input name="tierActive" type="checkbox" [(ngModel)]="form.isActive"> เปิดใช้งานระดับนี้</label>
+        @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="store.busy || !form.name.trim()">{{ store.busy ? 'กำลังบันทึก…' : editingTierId ? 'บันทึกการแก้ไข' : 'เพิ่มระดับ' }}</button>
+          <button class="customer-cancel-button" type="button" (click)="closeTierForm()" [disabled]="store.busy">ยกเลิก</button>
+        </div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (ruleForm; as form) {
+  <div class="user-dialog-backdrop" (click)="closeRuleForm()">
+    <section class="user-dialog" role="dialog" aria-modal="true" aria-labelledby="rule-dialog-title" (click)="$event.stopPropagation()">
+      <button class="dialog-close" type="button" aria-label="ปิด" (click)="closeRuleForm()">×</button>
+      <p class="eyebrow">COMMISSION</p>
+      <h2 id="rule-dialog-title">{{ editingRuleId ? 'แก้ไขกฎค่าคอมมิชชัน' : 'เพิ่มกฎค่าคอมมิชชัน' }}</h2>
+      <form class="form-stack" (ngSubmit)="saveRule()">
+        <label>ชื่อกฎ<input name="ruleName" [(ngModel)]="form.name" required maxlength="120" placeholder="เช่น นวดไทย 10%"></label>
+        <label>สาขา
+          <ng-select name="ruleBranch" [(ngModel)]="form.branchId" placeholder="ทุกสาขา" [clearable]="true">
+            @for (branch of store.branches; track branch.id) { <ng-option [value]="branch.id">{{ branch.name }}</ng-option> }
+          </ng-select>
+        </label>
+        <label>บริการ
+          <ng-select name="ruleService" [(ngModel)]="form.serviceId" placeholder="ทุกบริการ" [clearable]="true">
+            @for (service of store.services; track service.id) { <ng-option [value]="service.id">{{ service.name }}</ng-option> }
+          </ng-select>
+        </label>
+        <label>หมอนวด
+          <ng-select name="ruleStaff" [(ngModel)]="form.staffId" placeholder="หมอนวดทุกคน" [clearable]="true">
+            @for (member of store.staff; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
+          </ng-select>
+        </label>
+        <div class="form-grid">
+          <label>วิธีคิด
+            <ng-select name="ruleType" [(ngModel)]="form.calculationType" [clearable]="false" [searchable]="false">
+              <ng-option value="Percent">เปอร์เซ็นต์ของยอดรายการ</ng-option>
+              <ng-option value="Fixed">จำนวนเงินต่อครั้ง</ng-option>
+            </ng-select>
+          </label>
+          <label>{{ form.calculationType === 'Percent' ? 'อัตรา (%)' : 'จำนวนเงิน (บาท)' }}
+            <input name="ruleValue" type="number" [(ngModel)]="form.value" required min="0" [max]="form.calculationType === 'Percent' ? 100 : 99999999.99" step="0.01">
+          </label>
+        </div>
+        <label>ลำดับความสำคัญ<input name="rulePriority" type="number" [(ngModel)]="form.priority" required min="-10000" max="10000" step="1"></label>
+        <label class="settings-check"><input name="ruleActive" type="checkbox" [(ngModel)]="form.isActive"> เปิดใช้งานกฎนี้</label>
+        @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="store.busy || !form.name.trim() || ruleValueInvalid">{{ store.busy ? 'กำลังบันทึก…' : editingRuleId ? 'บันทึกการแก้ไข' : 'เพิ่มกฎ' }}</button>
+          <button class="customer-cancel-button" type="button" (click)="closeRuleForm()" [disabled]="store.busy">ยกเลิก</button>
+        </div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (ruleDeleteTarget; as target) {
+  <div class="user-dialog-backdrop" (click)="ruleDeleteTarget = null">
+    <section class="user-delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rule-delete-title" (click)="$event.stopPropagation()">
+      <span class="user-delete-icon" aria-hidden="true">!</span>
+      <h2 id="rule-delete-title">ยืนยันการลบกฎ</h2>
+      <p>ต้องการลบกฎ <strong>{{ target.name }}</strong> หรือไม่? ค่าคอมมิชชันของรายการที่ขายไปแล้วไม่เปลี่ยน</p>
+      @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
+      <div class="user-delete-actions">
+        <button class="customer-cancel-button" type="button" (click)="ruleDeleteTarget = null" [disabled]="store.busy">ยกเลิก</button>
+        <button class="user-delete-confirm-button" type="button" (click)="confirmDeleteRule()" [disabled]="store.busy">{{ store.busy ? 'กำลังลบ…' : 'ยืนยันลบ' }}</button>
+      </div>
+    </section>
+  </div>
+}

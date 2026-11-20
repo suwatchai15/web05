@@ -14,7 +14,10 @@ import {
   FinancialDocumentStatus,
   FinancialDocumentType,
   MassageService,
+  CommissionRule,
+  CommissionRuleRequest,
   MembershipTier,
+  MembershipTierRequest,
   Room,
   Sale,
   StaffMember,
@@ -104,6 +107,30 @@ export class MassageApi {
 
   membershipTiers(): Promise<MembershipTier[]> {
     return firstValueFrom(this.http.get<MembershipTier[]>('/api/memberships/tiers', this.options()));
+  }
+
+  createMembershipTier(value: MembershipTierRequest): Promise<MembershipTier> {
+    return firstValueFrom(this.http.post<MembershipTier>('/api/memberships/tiers', value, this.options()));
+  }
+
+  updateMembershipTier(id: string, value: MembershipTierRequest): Promise<MembershipTier> {
+    return firstValueFrom(this.http.put<MembershipTier>(`/api/memberships/tiers/${id}`, value, this.options()));
+  }
+
+  commissionRules(): Promise<CommissionRule[]> {
+    return firstValueFrom(this.http.get<CommissionRule[]>('/api/commission-rules', this.options()));
+  }
+
+  createCommissionRule(value: CommissionRuleRequest): Promise<CommissionRule> {
+    return firstValueFrom(this.http.post<CommissionRule>('/api/commission-rules', value, this.options()));
+  }
+
+  updateCommissionRule(id: string, value: CommissionRuleRequest): Promise<CommissionRule> {
+    return firstValueFrom(this.http.put<CommissionRule>(`/api/commission-rules/${id}`, value, this.options()));
+  }
+
+  deleteCommissionRule(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/commission-rules/${id}`, this.options()));
   }
 
   taxSettings(): Promise<TenantTaxSettings> {

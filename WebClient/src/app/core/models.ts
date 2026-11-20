@@ -41,6 +41,25 @@ export interface MembershipTier {
   isActive: boolean;
 }
 
+export type MembershipTierRequest = Omit<MembershipTier, 'id'>;
+
+/** Pays a therapist per sale line: `Percent` of the line total, or a `Fixed` baht amount per unit sold. */
+export interface CommissionRule {
+  id: string;
+  name: string;
+  /** null = applies to every branch / service / therapist. */
+  branchId: string | null;
+  serviceId: string | null;
+  staffId: string | null;
+  calculationType: 'Percent' | 'Fixed';
+  value: number;
+  /** Tie-breaker: among matching rules the most specific (branch/service/staff set) wins, then the highest priority. */
+  priority: number;
+  isActive: boolean;
+}
+
+export type CommissionRuleRequest = Omit<CommissionRule, 'id'>;
+
 export interface CustomerMembership {
   customerId: string;
   customerName: string;

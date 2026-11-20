@@ -19,6 +19,8 @@ export const routes: Routes = [
   { path: 'customers', data: section('customers'), loadComponent: () => import('./pages/customers/customers.page').then((m) => m.CustomersPage) },
   { path: 'branches', data: section('branches'), loadComponent: () => import('./pages/branches/branches.page').then((m) => m.BranchesPage) },
   { path: 'users', data: section('users'), loadComponent: () => import('./pages/users/users.page').then((m) => m.UsersPage) },
-  { path: 'tax-settings', data: section('tax-settings'), loadComponent: () => import('./pages/tax-settings/tax-settings.page').then((m) => m.TaxSettingsPage) },
+  { path: 'settings', data: section('settings'), loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage) },
+  // Old bookmarks of the VAT page, which now lives under settings.
+  { path: 'tax-settings', redirectTo: () => '/settings?tab=vat' },
   { path: '**', redirectTo: '' },
 ];
