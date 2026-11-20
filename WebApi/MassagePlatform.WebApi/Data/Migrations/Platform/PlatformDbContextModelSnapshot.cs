@@ -109,6 +109,30 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                     b.ToTable("Tenants");
                 });
 
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantHandoffCode", b =>
+                {
+                    b.Property<string>("CodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CodeHash");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("HandoffCodes");
+                });
+
             modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantSubscription", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -136,6 +160,15 @@ namespace MassagePlatform.WebApi.Data.Migrations.Platform
                         {
                             t.HasCheckConstraint("ck_tenant_subscriptions_dates", "\"EndsAt\" IS NULL OR \"EndsAt\" > \"StartsAt\"");
                         });
+                });
+
+            modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantHandoffCode", b =>
+                {
+                    b.HasOne("MassagePlatform.WebApi.Data.PlatformTenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MassagePlatform.WebApi.Data.TenantSubscription", b =>

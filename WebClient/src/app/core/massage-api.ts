@@ -24,30 +24,37 @@ import {
   TenantTaxSettings,
   WorkShift,
 } from './models';
+import { SiteInfo } from './shop-host';
 
 @Injectable({ providedIn: 'root' })
 export class MassageApi {
-  private readonly tenantKey = 'massage.tenant';
+  // The API picks the shop from the host name (<slug>.<base domain>), and session storage is per host,
+  // so a stored token always belongs to the shop this page was opened on.
   private readonly tokenKey = 'massage.accessToken';
 
   constructor(private readonly http: HttpClient) {}
 
-  get tenant(): string {
-    return sessionStorage.getItem(this.tenantKey) ?? '';
-  }
-
   get hasSession(): boolean {
-    return !!this.tenant && !!sessionStorage.getItem(this.tokenKey);
+    return !!sessionStorage.getItem(this.tokenKey);
   }
 
-  async login(tenant: string, email: string, password: string): Promise<void> {
-    const normalizedTenant = tenant.trim().toLowerCase();
+  /** Which shop (if any) this host name belongs to. Needs no session. */
+  site(): Promise<SiteInfo> {
+    return firstValueFrom(this.http.get<SiteInfo>('/api/site'));
+  }
+
+  async login(email: string, password: string): Promise<void> {
     const response = await firstValueFrom(
-      this.http.post<{ accessToken: string }>('/api/auth/login', { email, password }, {
-        headers: new HttpHeaders({ 'X-Tenant': normalizedTenant }),
-      }),
+      this.http.post<{ accessToken: string }>('/api/auth/login', { email, password }),
     );
-    sessionStorage.setItem(this.tenantKey, normalizedTenant);
+    sessionStorage.setItem(this.tokenKey, response.accessToken);
+  }
+
+  /** Exchanges the single-use code from signup (on the main domain) for a session on this shop's host. */
+  async redeemHandoff(code: string): Promise<void> {
+    const response = await firstValueFrom(
+      this.http.post<{ accessToken: string }>('/api/auth/handoff', { code }),
+    );
     sessionStorage.setItem(this.tokenKey, response.accessToken);
   }
 
@@ -57,20 +64,12 @@ export class MassageApi {
     email: string;
     phoneNumber: string;
     password: string;
-  }): Promise<{ businessName: string; tenantSlug: string; ownerEmail: string; accessToken: string; trialEndsAt: string | null }> {
-    const response = await firstValueFrom(
-      this.http.post<{ businessName: string; tenantSlug: string; ownerEmail: string; accessToken: string; trialEndsAt: string | null }>(
-        '/api/signup',
-        value,
-      ),
-    );
-    sessionStorage.setItem(this.tenantKey, response.tenantSlug);
-    sessionStorage.setItem(this.tokenKey, response.accessToken);
-    return response;
+  }): Promise<TrialSignupResult> {
+    // The new shop is on another host, so the session is carried there by `handoffCode`, not stored here.
+    return firstValueFrom(this.http.post<TrialSignupResult>('/api/signup', value));
   }
 
   logout(): void {
-    sessionStorage.removeItem(this.tenantKey);
     sessionStorage.removeItem(this.tokenKey);
   }
 
@@ -357,16 +356,21 @@ export class MassageApi {
   }
 
   private options(): { headers: HttpHeaders } {
-    const tenant = this.tenant;
     const token = sessionStorage.getItem(this.tokenKey);
-    if (!tenant || !token) {
+    if (!token) {
       throw new Error('กรุณาเข้าสู่ระบบร้านก่อนใช้งาน');
     }
     return {
-      headers: new HttpHeaders({
-        'X-Tenant': tenant,
-        Authorization: `Bearer ${token}`,
-      }),
+      headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
     };
   }
+}
+
+export interface TrialSignupResult {
+  businessName: string;
+  tenantSlug: string;
+  ownerEmail: string;
+  /** Single-use, short-lived code to sign in on the new shop's subdomain. */
+  handoffCode: string;
+  trialEndsAt: string | null;
 }

@@ -3,15 +3,29 @@ import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { routes } from './app.routes';
 import { MassageApi } from './core/massage-api';
+import { SiteInfo } from './core/shop-host';
 
 describe('App', () => {
+  let site: SiteInfo;
+
   beforeEach(async () => {
+    site = { baseDomain: 'localhost', tenantSlug: 'baan-sabai', shopName: 'บ้านสบาย' };
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes), { provide: MassageApi, useValue: { hasSession: false } }],
+      providers: [
+        provideRouter(routes),
+        { provide: MassageApi, useValue: { hasSession: false, site: () => Promise.resolve(site), logout: () => {} } },
+      ],
     })
       .compileComponents();
   });
+
+  async function render(): Promise<HTMLElement> {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
 
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
@@ -19,12 +33,26 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should request tenant login before showing store data', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const compiled = fixture.nativeElement as HTMLElement;
+  it('asks only for email and password on a shop subdomain', async () => {
+    const compiled = await render();
     expect(compiled.querySelector('h1')?.textContent).toContain('เข้าสู่ระบบร้าน');
-    expect(compiled.textContent).toContain('รหัสร้าน (Tenant)');
+    expect(compiled.textContent).toContain('บ้านสบาย');
+    expect(compiled.querySelector('input[name="email"]')).not.toBeNull();
+    expect(compiled.querySelector('input[name="shopCode"]')).toBeNull();
+  });
+
+  it('asks for the shop code on the main domain', async () => {
+    site = { baseDomain: 'localhost', tenantSlug: null, shopName: null };
+    const compiled = await render();
+    expect(compiled.querySelector('input[name="shopCode"]')).not.toBeNull();
+    expect(compiled.querySelector('input[name="email"]')).toBeNull();
+  });
+
+  it('says the shop does not exist on an unknown subdomain', async () => {
+    site = { baseDomain: 'localhost', tenantSlug: 'no-such-shop', shopName: null };
+    const compiled = await render();
+    expect(compiled.querySelector('h1')?.textContent).toContain('ไม่พบร้านนี้');
+    expect(compiled.textContent).toContain('no-such-shop');
   });
 
   it('renders the public signup page at the direct signup URL', async () => {

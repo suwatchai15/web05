@@ -19,7 +19,7 @@ public sealed class TrialSignupController(
     PlatformDbContext platformDb,
     TenantProvisioner provisioner,
     TenantDatabase tenantDatabase,
-    TokenService tokens,
+    HandoffCodeService handoffCodes,
     ILogger<TrialSignupController> logger) : ControllerBase
 {
     [HttpPost]
@@ -60,15 +60,16 @@ public sealed class TrialSignupController(
         await using var tenantDb = new TenantDbContext(options);
         var owner = await tenantDb.Users.AsNoTracking()
             .SingleAsync(x => x.Role == "Owner", cancellationToken);
-        var accessToken = tokens.CreateTenantToken(tenant.Id, owner.Id, owner.Email, owner.Role,
-            owner.SessionVersion, owner.FullName, owner.PhoneNumber);
+        // The shop lives on its own subdomain, whose session storage this page can't write to; the client
+        // redirects there with this single-use code and exchanges it at /api/auth/handoff for a token.
+        var handoffCode = await handoffCodes.IssueAsync(tenant.Id, owner.Id, cancellationToken);
         var trialEndsAt = await platformDb.Subscriptions.AsNoTracking()
             .Where(x => x.TenantId == tenant.Id)
             .Select(x => x.EndsAt)
             .SingleAsync(cancellationToken);
 
         return Created($"/api/platform/tenants/{tenant.Id}",
-            new TrialSignupResponse(tenant.Name, tenant.Slug, owner.Email, accessToken, trialEndsAt));
+            new TrialSignupResponse(tenant.Name, tenant.Slug, owner.Email, handoffCode, trialEndsAt));
     }
 
     // A concurrent signup can claim the same slug between our check and the insert; that surfaces as a
@@ -89,7 +90,7 @@ public sealed record TrialSignupRequest(
     [Required, MinLength(12), StringLength(128)] string Password);
 
 public sealed record TrialSignupResponse(string BusinessName, string TenantSlug, string OwnerEmail,
-    string AccessToken, DateTimeOffset? TrialEndsAt);
+    string HandoffCode, DateTimeOffset? TrialEndsAt);
 
 public static partial class TrialSignupSlug
 {

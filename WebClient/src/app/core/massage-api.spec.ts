@@ -18,18 +18,17 @@ describe('MassageApi', () => {
 
   afterEach(() => http.verify());
 
-  it('sends tenant slug when logging in and stores the returned token', async () => {
-    const login = api.login('  baan-sabai ', 'owner@example.com', 'correct-horse-battery');
+  it('logs in without naming the shop, which the API takes from the host name', async () => {
+    const login = api.login('owner@example.com', 'correct-horse-battery');
     const request = http.expectOne('/api/auth/login');
-    expect(request.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    expect(request.request.headers.has('X-Tenant')).toBe(false);
     expect(request.request.body).toEqual({ email: 'owner@example.com', password: 'correct-horse-battery' });
     request.flush({ accessToken: 'tenant-token' });
     await login;
-    expect(api.tenant).toBe('baan-sabai');
     expect(api.hasSession).toBe(true);
   });
 
-  it('creates a trial account and stores the returned tenant session', async () => {
+  it('creates a trial account without storing a session on the main domain', async () => {
     const requestBody = {
       businessName: 'ร้านนวด',
       ownerName: 'เจ้าของร้าน',
@@ -44,16 +43,23 @@ describe('MassageApi', () => {
       businessName: requestBody.businessName,
       tenantSlug: 'shop-abc123',
       ownerEmail: requestBody.email,
-      accessToken: 'trial-token',
+      handoffCode: 'one-time-code',
       trialEndsAt: '2026-11-27T00:00:00Z',
     });
-    await signup;
-    expect(api.tenant).toBe('shop-abc123');
+    await expect(signup).resolves.toMatchObject({ tenantSlug: 'shop-abc123', handoffCode: 'one-time-code' });
+    expect(api.hasSession).toBe(false);
+  });
+
+  it('exchanges a signup handoff code for a session on the shop host', async () => {
+    const redeem = api.redeemHandoff('one-time-code');
+    const request = http.expectOne('/api/auth/handoff');
+    expect(request.request.body).toEqual({ code: 'one-time-code' });
+    request.flush({ accessToken: 'tenant-token' });
+    await redeem;
     expect(api.hasSession).toBe(true);
   });
 
-  it('sends tenant and bearer credentials when creating an appointment', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
+  it('sends bearer credentials when creating an appointment', async () => {
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
     const appointment = {
       branchId: 'branch',
@@ -66,7 +72,6 @@ describe('MassageApi', () => {
     };
     const create = api.createAppointment(appointment);
     const request = http.expectOne('/api/appointments');
-    expect(request.request.headers.get('X-Tenant')).toBe('baan-sabai');
     expect(request.request.headers.get('Authorization')).toBe('Bearer tenant-token');
     expect(request.request.body).toEqual(appointment);
     request.flush({ id: 'appointment', ...appointment, endsAt: '2026-10-02T04:00:00.000Z', status: 'Scheduled', paidSaleId: null });
@@ -74,7 +79,6 @@ describe('MassageApi', () => {
   });
 
   it('filters appointment and sales lists by branch when requested', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
 
     const appointments = api.appointments('2026-10-02T00:00:00.000Z', '2026-10-03T00:00:00.000Z', 'branch-id');
@@ -93,13 +97,12 @@ describe('MassageApi', () => {
   });
 
   it('reads and updates tenant VAT settings using tenant authorization', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
 
     const settings = api.taxSettings();
     const readRequest = http.expectOne('/api/tax-settings');
     expect(readRequest.request.method).toBe('GET');
-    expect(readRequest.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    expect(readRequest.request.headers.get('Authorization')).toBe('Bearer tenant-token');
     const taxSettings = {
       vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
       sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
@@ -117,7 +120,6 @@ describe('MassageApi', () => {
   });
 
   it('reads and replaces a therapist weekly schedule', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
     const schedule = {
       days: [
@@ -127,7 +129,7 @@ describe('MassageApi', () => {
     };
     const read = api.staffSchedule('staff-id');
     const readRequest = http.expectOne('/api/staff/staff-id/schedule');
-    expect(readRequest.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    expect(readRequest.request.headers.get('Authorization')).toBe('Bearer tenant-token');
     readRequest.flush(schedule);
     await expect(read).resolves.toEqual(schedule);
 
@@ -140,7 +142,6 @@ describe('MassageApi', () => {
   });
 
   it('creates a day-off exception and deletes it using tenant authorization', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
     const create = api.createStaffScheduleException('staff-id', {
       date: '2026-10-05',
@@ -162,14 +163,13 @@ describe('MassageApi', () => {
   });
 
   it('uses tenant-authorized API routes to search, update, and delete shop records', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
 
     const search = api.customers('สมใจ');
     const searchRequest = http.expectOne((request) =>
       request.url === '/api/customers' && request.params.get('search') === 'สมใจ',
     );
-    expect(searchRequest.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    expect(searchRequest.request.headers.get('Authorization')).toBe('Bearer tenant-token');
     searchRequest.flush([]);
     await expect(search).resolves.toEqual([]);
 
@@ -190,7 +190,6 @@ describe('MassageApi', () => {
   });
 
   it('creates shop users and changes their active state through the users API', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
     const create = api.createUser({
       email: 'staff@example.test',
@@ -212,7 +211,6 @@ describe('MassageApi', () => {
   });
 
   it('links a POS sale to a booking when an appointment id is supplied', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
     const saleRequest = {
       branchId: 'branch-id',
@@ -244,7 +242,6 @@ describe('MassageApi', () => {
   });
 
   it('lists, issues, cancels, and reissues persistent finance documents', async () => {
-    sessionStorage.setItem('massage.tenant', 'baan-sabai');
     sessionStorage.setItem('massage.accessToken', 'tenant-token');
     const from = '2026-11-14T00:00:00.000Z';
     const to = '2026-11-15T00:00:00.000Z';
@@ -259,7 +256,7 @@ describe('MassageApi', () => {
       request.params.get('status') === 'Issued' &&
       request.params.get('search') === 'RCP-1',
     );
-    expect(listRequest.request.headers.get('X-Tenant')).toBe('baan-sabai');
+    expect(listRequest.request.headers.get('Authorization')).toBe('Bearer tenant-token');
     listRequest.flush([]);
     await expect(list).resolves.toEqual([]);
 

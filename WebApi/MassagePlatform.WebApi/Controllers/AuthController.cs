@@ -12,7 +12,7 @@ namespace MassagePlatform.WebApi.Controllers;
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Tenancy.TenantScope tenantScope,
-    TokenService tokens, PlatformDbContext platformDb) : ControllerBase
+    TokenService tokens, PlatformDbContext platformDb, HandoffCodeService handoffCodes) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -22,6 +22,22 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
         var email = request.Email.Trim().ToLowerInvariant();
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email && u.IsActive, cancellationToken);
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash)) return Unauthorized();
+        return Ok(new TokenResponse(tokens.CreateTenantToken(tenantScope.TenantId!.Value, user.Id, user.Email,
+            user.Role, user.SessionVersion, user.FullName, user.PhoneNumber)));
+    }
+
+    /// <summary>Exchanges the single-use code from signup for a session on this shop's subdomain.</summary>
+    [HttpPost("handoff")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    public async Task<ActionResult<TokenResponse>> Handoff(HandoffRequest request, CancellationToken cancellationToken)
+    {
+        var userId = await handoffCodes.RedeemAsync(tenantScope.TenantId!.Value, request.Code, cancellationToken);
+        var user = userId is null
+            ? null
+            : await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+        if (user is null)
+            return Unauthorized(new { error = "ลิงก์เข้าสู่ร้านหมดอายุหรือถูกใช้ไปแล้ว กรุณาเข้าสู่ระบบด้วยอีเมลและรหัสผ่าน" });
         return Ok(new TokenResponse(tokens.CreateTenantToken(tenantScope.TenantId!.Value, user.Id, user.Email,
             user.Role, user.SessionVersion, user.FullName, user.PhoneNumber)));
     }
@@ -46,6 +62,7 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
     }
 }
 
+public sealed record HandoffRequest([Required, StringLength(128)] string Code);
 public sealed record TenantLoginRequest([Required, EmailAddress] string Email, [Required] string Password);
 public sealed record UserResponse(string Id, string Email, string Role, string? FullName, string? PhoneNumber,
     DateTimeOffset? SubscriptionEndsAt = null, bool IsTrial = false);

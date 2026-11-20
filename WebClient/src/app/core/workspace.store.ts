@@ -5,6 +5,7 @@ import { dayRange, defaultTimeZone, localDateValue, todayValue } from './format'
 import { MassageApi } from './massage-api';
 import { Appointment, Branch, Customer, DemoDataStatus, MassageService, Room, StaffMember } from './models';
 import { PosSession } from './pos-session';
+import { SiteInfo, takeHandoffCode } from './shop-host';
 
 export type Section = 'overview' | 'pos' | 'booking' | 'orders' | 'finance' | 'rooms' | 'appointments' | 'services' | 'team' | 'customers' | 'branches' | 'users' | 'tax-settings';
 
@@ -29,6 +30,9 @@ export class WorkspaceStore {
   busy = false;
   errorMessage = '';
   activeSection: Section = 'overview';
+  /** Which shop this host name is (from the API); null until loaded or if loading failed. */
+  site: SiteInfo | null = null;
+  /** Shop slug from the host name; empty on the main domain. */
   tenantSlug = '';
   email = '';
   fullName = '';
@@ -173,9 +177,31 @@ export class WorkspaceStore {
     return this.rooms.find((room) => room.id === roomId)?.name ?? 'ไม่พบห้อง';
   }
 
+  /** True when this host is an active shop, so the shop login form applies. */
+  get isShopSite(): boolean {
+    return !!this.site?.shopName;
+  }
+
+  /**
+   * Finds out which shop this host is, signs in with the handoff code signup sent along (if any),
+   * then resumes a session stored for this host.
+   */
   async restoreSession(): Promise<void> {
+    if (!this.site) {
+      let site = null as SiteInfo | null; // `as` keeps TS from narrowing to null across the callback
+      await this.run(async () => { site = await this.api.site(); });
+      if (!site) return;
+      this.site = site;
+      this.tenantSlug = this.site.tenantSlug ?? '';
+    }
+    if (!this.isShopSite) {
+      // The main domain, or a shop that doesn't exist (any more): no stored token can be used here.
+      this.api.logout();
+      return;
+    }
+    const handoffCode = takeHandoffCode();
+    if (handoffCode) await this.run(() => this.api.redeemHandoff(handoffCode));
     if (!this.api.hasSession) return;
-    this.tenantSlug = this.api.tenant;
     const error = await this.run(async () => {
       await this.loadCurrentUser();
       await this.loadWorkspace();
@@ -187,10 +213,9 @@ export class WorkspaceStore {
     }
   }
 
-  async login(tenant: string, email: string, password: string): Promise<void> {
+  async login(email: string, password: string): Promise<void> {
     await this.run(async () => {
-      await this.api.login(tenant, email, password);
-      this.tenantSlug = tenant.trim().toLowerCase();
+      await this.api.login(email, password);
       await this.loadCurrentUser();
       await this.loadWorkspace();
     });
@@ -217,7 +242,6 @@ export class WorkspaceStore {
     this.branchSelectionRequired = false;
     this.isAuthenticated = false;
     this.workspaceLoaded = false;
-    this.tenantSlug = '';
     this.email = '';
     this.fullName = '';
     this.phoneNumber = '';
@@ -405,7 +429,7 @@ export class WorkspaceStore {
       const message = typeof error.error?.error === 'string' ? error.error.error : '';
       if (message) return message;
       if (error.status === 0) return 'เชื่อมต่อ API ไม่ได้ ตรวจสอบว่า API ทำงานอยู่ที่พอร์ต 5080';
-      if (error.status === 401) return 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบ tenant, อีเมล และรหัสผ่าน';
+      if (error.status === 401) return 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';
       if (error.status === 409) return 'เวลานี้มีคิวนัดซ้อนกัน กรุณาเลือกเวลา ห้อง หรือหมอนวดอื่น';
       return `คำขอไม่สำเร็จ (HTTP ${error.status})`;
     }

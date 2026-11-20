@@ -21,6 +21,7 @@ var issuer = Required(builder.Configuration, "Jwt:Issuer");
 var audience = Required(builder.Configuration, "Jwt:Audience");
 Required(builder.Configuration, "Platform:AdminUsername");
 Required(builder.Configuration, "Platform:AdminPasswordHash");
+Required(builder.Configuration, "Tenancy:BaseDomain");
 if (Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 UTF-8 bytes.");
 
@@ -62,6 +63,8 @@ builder.Services.AddDbContext<TenantDbContext>((services, options) =>
 });
 builder.Services.AddScoped<TenantScope>();
 builder.Services.AddSingleton<TenantDatabase>();
+builder.Services.AddSingleton<TenantHost>();
+builder.Services.AddScoped<HandoffCodeService>();
 builder.Services.AddScoped<TenantResolutionMiddleware>();
 builder.Services.AddScoped<TenantUserStatusMiddleware>();
 builder.Services.AddScoped<TenantProvisioner>();
@@ -82,11 +85,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 
-// Behind a reverse proxy, take the client IP from X-Forwarded-For so per-IP rate limits apply per visitor.
+// Behind a reverse proxy, take the client IP from X-Forwarded-For so per-IP rate limits apply per visitor,
+// and the original host from X-Forwarded-Host, since the shop is resolved from the host name.
 // Only loopback proxies are trusted by default; list others under ForwardedHeaders:KnownProxies.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto |
+        ForwardedHeaders.XForwardedHost;
     foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
         options.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
 });

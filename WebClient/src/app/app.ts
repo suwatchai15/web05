@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRouteSnapshot, NavigationEnd, ResolveEnd, Router, RouterOutlet } from '@angular/router';
 import { ICON_PATHS, IconName } from './core/icons';
 import { PosSession } from './core/pos-session';
+import { mainSiteUrl, shopSlugPattern, shopUrl } from './core/shop-host';
 import { ToastService } from './core/toast';
 import { Section, WorkspaceStore } from './core/workspace.store';
 
-/** App shell: tenant login, navigation, branch picker; each menu is a routed page. */
+/** App shell: shop login (the shop comes from the host name), navigation, branch picker; each menu is a routed page. */
 @Component({
   imports: [FormsModule, RouterOutlet],
   selector: 'app-root',
@@ -31,7 +32,10 @@ export class App implements OnInit {
     { id: 'tax-settings', label: 'ตั้งค่าภาษี', icon: 'wallet' },
   ];
   protected readonly iconPaths = ICON_PATHS;
-  protected loginForm = { tenant: '', email: '', password: '' };
+  protected loginForm = { email: '', password: '' };
+  /** Shop code typed on the main domain, which has no shop of its own; submitting goes to that shop's address. */
+  protected shopCode = '';
+  protected shopCodeError = '';
   protected isSignupPage = false;
 
   constructor(
@@ -79,7 +83,32 @@ export class App implements OnInit {
   }
 
   protected login(): Promise<void> {
-    return this.store.login(this.loginForm.tenant, this.loginForm.email, this.loginForm.password);
+    return this.store.login(this.loginForm.email, this.loginForm.password);
+  }
+
+  protected goToShop(): void {
+    const slug = this.shopCode.trim().toLowerCase();
+    const site = this.store.site;
+    if (!site) return;
+    if (!shopSlugPattern.test(slug)) {
+      this.shopCodeError = 'รหัสร้านใช้ได้เฉพาะตัวอักษรภาษาอังกฤษพิมพ์เล็ก ตัวเลข และขีดกลาง';
+      return;
+    }
+    this.shopCodeError = '';
+    window.location.assign(shopUrl(site.baseDomain, slug));
+  }
+
+  /** The main domain's address; signup lives there, outside any shop. */
+  protected get mainSiteUrl(): string {
+    return this.store.site ? mainSiteUrl(this.store.site.baseDomain) : '/';
+  }
+
+  protected openMainSite(): void {
+    window.location.assign(this.mainSiteUrl);
+  }
+
+  protected retrySite(): Promise<void> {
+    return this.store.restoreSession();
   }
 
   protected logout(): void {

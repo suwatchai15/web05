@@ -1,8 +1,8 @@
 import { ChangeDetectorRef, Component } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 import { MassageApi } from '../../core/massage-api';
+import { shopUrl } from '../../core/shop-host';
 import { WorkspaceStore } from '../../core/workspace.store';
 
 @Component({
@@ -22,14 +22,20 @@ export class SignupPage {
   };
   protected busy = false;
   protected errorMessage = '';
-  /** Set once the shop exists; the owner must see its shop code, which the login form asks for. */
-  protected created: { businessName: string; tenantSlug: string; ownerEmail: string; trialEndsAt: string | null } | null = null;
+  /** Set once the shop exists; the owner must see the shop's address, where they sign in from now on. */
+  protected created: {
+    businessName: string;
+    tenantSlug: string;
+    ownerEmail: string;
+    trialEndsAt: string | null;
+    shopUrl: string;
+    handoffCode: string;
+  } | null = null;
   protected copied = false;
 
   constructor(
     private readonly api: MassageApi,
     private readonly store: WorkspaceStore,
-    private readonly router: Router,
     private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
@@ -49,11 +55,14 @@ export class SignupPage {
         phoneNumber: this.form.phoneNumber.trim(),
         password: this.form.password,
       });
+      const site = this.store.site ?? await this.api.site();
       this.created = {
         businessName: result.businessName,
         tenantSlug: result.tenantSlug,
         ownerEmail: result.ownerEmail,
         trialEndsAt: result.trialEndsAt,
+        shopUrl: shopUrl(site.baseDomain, result.tenantSlug),
+        handoffCode: result.handoffCode,
       };
       this.form.password = '';
       this.form.confirmPassword = '';
@@ -67,28 +76,24 @@ export class SignupPage {
     }
   }
 
-  /** Opens the new shop with the token signup returned; the shop code stays on screen if that fails. */
-  protected async enterShop(): Promise<void> {
+  /**
+   * Opens the new shop on its own subdomain. Session storage is per host, so the session goes along as the
+   * single-use code from signup, which the shop app exchanges for a token. If the code has expired or was
+   * used, the shop shows its login form instead.
+   */
+  protected enterShop(): void {
     if (!this.created) return;
-    this.errorMessage = '';
     this.busy = true;
-    try {
-      await this.store.restoreSession();
-      if (this.store.isAuthenticated) {
-        await this.router.navigateByUrl('/');
-      } else {
-        this.errorMessage = `สร้างร้านสำเร็จแล้ว แต่เข้าสู่ระบบอัตโนมัติไม่สำเร็จ กรุณาเข้าสู่ระบบด้วยรหัสร้าน ${this.created.tenantSlug} และอีเมล ${this.created.ownerEmail} (ไม่ต้องสมัครใหม่)`;
-      }
-    } finally {
-      this.busy = false;
-      this.changeDetector.markForCheck();
-    }
+    this.navigate(`${this.created.shopUrl}#handoff=${encodeURIComponent(this.created.handoffCode)}`);
   }
+
+  /** Full-page navigation to another host; a field so tests can replace it. */
+  protected navigate = (url: string): void => window.location.assign(url);
 
   protected async copyShopCode(): Promise<void> {
     if (!this.created) return;
     try {
-      await navigator.clipboard.writeText(this.created.tenantSlug);
+      await navigator.clipboard.writeText(this.created.shopUrl);
       this.copied = true;
     } catch {
       this.copied = false;
