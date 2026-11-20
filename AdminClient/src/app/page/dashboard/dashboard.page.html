@@ -28,6 +28,20 @@
     </article>
   </section>
 
+  @if (store.pendingRenewals) {
+    <section class="dashboard-panel attention-panel" aria-live="polite">
+      <div class="dashboard-panel-icon">↻</div>
+      <div>
+        <p class="eyebrow">RENEWALS</p>
+        <h2>คำขอต่ออายุรอยืนยัน {{ store.pendingRenewals }} รายการ</h2>
+        <p>ตรวจยอดเงินเข้าและสลิป แล้วยืนยันหรือปฏิเสธคำขอ</p>
+      </div>
+      <button type="button" class="primary-button" routerLink="/renewals">
+        ตรวจคำขอ <span>→</span>
+      </button>
+    </section>
+  }
+
   <section class="dashboard-panel">
     <div class="dashboard-panel-icon">▦</div>
     <div>

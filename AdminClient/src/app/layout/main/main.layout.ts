@@ -39,7 +39,9 @@ export class MainLayout implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.store.run(() => this.store.loadCatalog());
+    void this.store.run(async () => {
+      await Promise.all([this.store.loadCatalog(), this.store.reloadPendingRenewals()]);
+    });
   }
 
   protected selectView(view: AdminView): void {

@@ -43,6 +43,9 @@
         (click)="selectView('renewals')"
       >
         <span>↻</span><span>Renewals</span>
+        @if (store.pendingRenewals) {
+          <span class="nav-count" [attr.aria-label]="store.pendingRenewals + ' คำขอรอยืนยัน'">{{ store.pendingRenewals }}</span>
+        }
       </button>
     </nav>
     <div class="sidebar-bottom">

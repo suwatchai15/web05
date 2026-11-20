@@ -17,10 +17,11 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb, Ren
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<PlatformRenewalResponse>>> List(
-        [FromQuery] string? status, CancellationToken ct)
+        [FromQuery] string? status, [FromQuery] Guid? tenantId, CancellationToken ct)
     {
         var query = platformDb.RenewalRequests.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
+        if (tenantId is { } shop) query = query.Where(x => x.TenantId == shop);
         var rows = await query
             .Join(platformDb.Tenants.AsNoTracking(), x => x.TenantId, t => t.Id, (renewal, tenant) => new { renewal, tenant })
             .GroupJoin(platformDb.Subscriptions.AsNoTracking(), x => x.renewal.TenantId, s => s.TenantId,
@@ -33,9 +34,11 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb, Ren
             .ThenByDescending(x => x.renewal.CreatedAt)
             .Take(500)
             .ToListAsync(ct);
+        var now = DateTimeOffset.UtcNow;
         return Ok(rows.Select(x => new PlatformRenewalResponse(
             x.renewal.TenantId, x.Name, x.Slug, x.EndsAt,
-            SubscriptionController.ToResponse(x.renewal, slips.Exists(x.renewal.Id)))).ToList());
+            SubscriptionController.ToResponse(x.renewal, slips.Exists(x.renewal.Id)),
+            x.renewal.Status == "Pending" ? RenewalPeriods.NewEnd(x.EndsAt, x.renewal.Months, now) : null)).ToList());
     }
 
     /// <summary>The payment slip the shop attached, to check against the money received before confirming.</summary>
@@ -103,5 +106,7 @@ public sealed class PlatformRenewalsController(PlatformDbContext platformDb, Ren
 public sealed record RejectRenewalRequest([StringLength(500)] string? Reason);
 
 /// <param name="CurrentEndsAt">The shop's subscription end now, so the admin sees what confirming extends.</param>
+/// <param name="ConfirmEndsAt">For a pending request, the end confirming it now would set (null otherwise).
+/// A shop with no end date gets one, which the admin should know before confirming.</param>
 public sealed record PlatformRenewalResponse(Guid TenantId, string TenantName, string TenantSlug,
-    DateTimeOffset? CurrentEndsAt, RenewalResponse Renewal);
+    DateTimeOffset? CurrentEndsAt, RenewalResponse Renewal, DateTimeOffset? ConfirmEndsAt = null);

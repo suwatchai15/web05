@@ -109,4 +109,13 @@ export interface PlatformRenewal {
   tenantSlug: string;
   currentEndsAt: string | null;
   renewal: RenewalRequestInfo;
+  /** For a pending request: the end date confirming it now would set. */
+  confirmEndsAt?: string | null;
+}
+
+/** What a shop uses now, compared with its plan's limits. */
+export interface TenantUsage {
+  branches: number;
+  users: number;
+  billsToday: number;
 }

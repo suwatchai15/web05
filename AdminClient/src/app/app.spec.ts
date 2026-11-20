@@ -385,6 +385,62 @@ describe('App', () => {
     expect(counts).toEqual(['0', '1']);
   });
 
+  it('surfaces pending renewals, usage over a smaller plan and the user ceiling', async () => {
+    const pendingRenewal = {
+      tenantId: 't1', tenantName: 'บ้านสบาย', tenantSlug: 'baan-sabai', currentEndsAt: null, confirmEndsAt: null,
+      renewal: {
+        id: 'r1', planId: 'p1', planName: 'Starter', unitPrice: 990, cycles: 1, months: 1, amount: 990,
+        paymentMethod: 'BankTransfer', paymentReference: 'TX-1', status: 'Pending', rejectionReason: null,
+        requestedBy: 'owner@baan.test', createdAt: '2026-11-21T03:00:00Z', reviewedAt: null, newEndsAt: null, hasSlip: false,
+      },
+    };
+    const renewals = vi.fn().mockResolvedValue([pendingRenewal]);
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: {
+        hasSession: true,
+        tenants: async () => [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true, planName: 'Starter', planId: 'p1' }],
+        plans: async () => [
+          { id: 'p1', code: 'STARTER', name: 'Starter', price: 990, billingCycleMonths: 1, maxBranches: 3, maxUsers: 2, maxBillsPerDay: null, isActive: true },
+          { id: 'mini', code: 'MINI', name: 'Mini', price: 290, billingCycleMonths: 1, maxBranches: 1, maxUsers: 1, maxBillsPerDay: 5, isActive: true },
+        ],
+        renewals,
+        tenantUsage: async () => ({ branches: 2, users: 2, billsToday: 7 }),
+        subscription: async () => ({ planId: 'p1', planCode: 'STARTER', planName: 'Starter', price: 990, startsAt: '2026-11-01T00:00:00Z', endsAt: null, status: 'Active' }),
+        tenantUsers: async () => [
+          { id: 'u1', email: 'owner@baan.test', role: 'Owner', isActive: true, fullName: null, phoneNumber: null },
+          { id: 'u2', email: 'staff@baan.test', role: 'Staff', isActive: true, fullName: null, phoneNumber: null },
+        ],
+      },
+    });
+    const fixture = await open('/dashboard');
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const go = async (url: string) => { await router.navigateByUrl(url); await settle(fixture); await settle(fixture); };
+
+    // The admin's main chore is visible without opening Renewals.
+    const renewalsNav = Array.from(root.querySelectorAll('.nav-item')).find((item) => item.textContent?.includes('Renewals'))!;
+    expect(renewalsNav.querySelector('.nav-count')?.textContent?.trim()).toBe('1');
+    expect(root.querySelector('.attention-panel')?.textContent).toContain('คำขอต่ออายุรอยืนยัน 1 รายการ');
+
+    await go('/organizations/t1/subscription');
+    expect(renewals).toHaveBeenCalledWith('Pending', 't1');
+    expect(root.querySelector('.modal-warning a')?.getAttribute('href')).toBe('/renewals');
+
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.includes('เปลี่ยนแพ็กเกจ'))!.click();
+    await settle(fixture);
+    expect(root.querySelector('app-modal')?.textContent).toContain('ได้เวลาเพิ่มซ้ำ');
+    const page = fixture.debugElement.query(By.directive(SubscriptionPage)).componentInstance as any;
+    expect(page.limitWarnings).toEqual([]);
+    page.subscriptionForm.planId = 'mini';
+    expect(page.limitWarnings).toHaveLength(3);
+    expect(page.limitWarnings.join(' ')).toContain('เกินเพดาน 1 สาขา');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await go('/organizations/t1/users');
+    expect(root.querySelector('.modal-warning')?.textContent).toContain('2 / 2');
+  });
+
   it('keeps an untouched subscription end time and treats a picked end date as inclusive', async () => {
     const assignSubscription = vi.fn().mockResolvedValue(undefined);
     TestBed.overrideProvider(PlatformApi, {

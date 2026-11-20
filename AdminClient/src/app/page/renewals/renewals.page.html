@@ -34,7 +34,10 @@
         <tbody>
           @for (item of renewals; track item.renewal.id) {
             <tr>
-              <td><span class="cell-title">{{ item.tenantName }}</span><span class="cell-sub">{{ item.tenantSlug }}</span></td>
+              <td>
+                <a class="cell-title cell-link" [routerLink]="['/organizations', item.tenantId, 'subscription']">{{ item.tenantName }}</a>
+                <span class="cell-sub">{{ item.tenantSlug }}</span>
+              </td>
               <td><span class="cell-title">{{ item.renewal.planName }}</span><span class="cell-sub">{{ item.renewal.cycles }} รอบ · {{ cycleLabel(item.renewal.months) }}</span></td>
               <td class="num">฿{{ item.renewal.amount | number: '1.2-2' }}</td>
               <td>
@@ -78,11 +81,17 @@
       <div><dt>ยอดชำระ</dt><dd>฿{{ target.renewal.amount | number: '1.2-2' }}</dd></div>
       <div><dt>การชำระเงิน</dt><dd>{{ methodLabel(target.renewal.paymentMethod) }} · {{ target.renewal.paymentReference || 'ไม่มีเลขอ้างอิง' }}</dd></div>
       <div><dt>หมดอายุปัจจุบัน</dt><dd>{{ endLabel(target.currentEndsAt) }}</dd></div>
+      @if (target.confirmEndsAt) {
+        <div><dt>หมดอายุหลังยืนยัน</dt><dd>{{ endLabel(target.confirmEndsAt) }}</dd></div>
+      }
       <div><dt>สลิป</dt><dd>
         @if (target.renewal.hasSlip) { <button type="button" class="slip-link" [disabled]="store.busy" (click)="openSlip(target)">ดูสลิป</button> }
         @else { ไม่ได้แนบ }
       </dd></div>
     </dl>
+    @if (!target.currentEndsAt) {
+      <p class="modal-warning" role="note">ร้านนี้ไม่มีวันหมดอายุอยู่แล้ว การยืนยันจะทำให้ร้านมีวันหมดอายุ{{ target.confirmEndsAt ? ' ' + endLabel(target.confirmEndsAt) : '' }}</p>
+    }
     <p class="cell-sub">วันหมดอายุใหม่ = วันหมดอายุเดิม + {{ cycleLabel(target.renewal.months) }} (ถ้าหมดอายุไปแล้ว นับจากวันนี้) และร้านจะถูกเปลี่ยนเป็นแพ็กเกจนี้</p>
     <div class="form-actions">
       <button class="secondary-button" type="button" (click)="confirmTarget = null">ยกเลิก</button>

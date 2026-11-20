@@ -7,6 +7,12 @@
       </button>
     }
   </div>
+  @if (pendingRenewal; as pending) {
+    <p class="modal-warning" role="note">
+      ร้านส่งคำขอต่ออายุ {{ pending.renewal.planName }} · {{ cycleLabel(pending.renewal.months) }} รอยืนยันอยู่ —
+      <a routerLink="/renewals">ตรวจที่หน้า Renewals</a>
+    </p>
+  }
   @if (current; as subscription) {
     <div class="table-wrap">
       <table class="data-table">
@@ -42,6 +48,9 @@
 
 @if (modalOpen) {
   <app-modal kicker="TENANT SUBSCRIPTION" [title]="current ? 'เปลี่ยนแพ็กเกจ' : 'กำหนดแพ็กเกจ'" description="กำหนดหรือเปลี่ยนแผนแบบ manual; ระบบยังไม่เรียกเก็บเงิน" (closed)="closeModal()">
+    @if (pendingRenewal) {
+      <p class="modal-warning" role="note">ร้านมีคำขอต่ออายุรอยืนยันอยู่ ถ้าเลื่อนวันหมดอายุที่นี่ แล้วไปยืนยันคำขอทีหลัง ร้านจะได้เวลาเพิ่มซ้ำอีกรอบ</p>
+    }
     <form class="form-stack" (ngSubmit)="saveSubscription()">
       <label>แพ็กเกจ
         <ng-select name="subscriptionPlan" appendTo="body" [(ngModel)]="subscriptionForm.planId" required placeholder="เลือกแพ็กเกจ" [clearable]="false">
@@ -51,6 +60,9 @@
         </ng-select>
         @if (!planOptions.length) { <small>ยังไม่มีแพ็กเกจที่เปิดใช้งาน สร้างได้ที่เมนู Packages</small> }
       </label>
+      @for (warning of limitWarnings; track warning) {
+        <p class="modal-warning" role="note">{{ warning }}</p>
+      }
       <label>เริ่มวันที่<input name="subscriptionStart" type="date" [(ngModel)]="subscriptionForm.startsAt" required /></label>
       <label>สิ้นสุดวันที่ (ไม่บังคับ)<input name="subscriptionEnd" type="date" [(ngModel)]="subscriptionForm.endsAt" /></label>
       <label>สถานะ

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { PlatformRenewal } from '../../models/platform.models';
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
@@ -18,7 +19,13 @@ describe('RenewalsPage', () => {
   };
 
   let api: Record<string, ReturnType<typeof vi.fn>>;
-  let store: { busy: boolean; todayLabel: string; reloadTenants: ReturnType<typeof vi.fn>; run: ReturnType<typeof vi.fn> };
+  let store: {
+    busy: boolean;
+    todayLabel: string;
+    reloadTenants: ReturnType<typeof vi.fn>;
+    reloadPendingRenewals: ReturnType<typeof vi.fn>;
+    run: ReturnType<typeof vi.fn>;
+  };
 
   function create() {
     api = {
@@ -31,6 +38,7 @@ describe('RenewalsPage', () => {
       busy: false,
       todayLabel: '',
       reloadTenants: vi.fn().mockResolvedValue(undefined),
+      reloadPendingRenewals: vi.fn().mockResolvedValue(undefined),
       run: vi.fn(async (action: () => Promise<void>) => {
         await action();
         return true;
@@ -39,6 +47,7 @@ describe('RenewalsPage', () => {
     TestBed.configureTestingModule({
       imports: [RenewalsPage],
       providers: [
+        provideRouter([]),
         { provide: PlatformApi, useValue: api },
         { provide: AdminStore, useValue: store },
       ],
@@ -65,6 +74,7 @@ describe('RenewalsPage', () => {
     await page.confirm();
     expect(api['confirmRenewal']).toHaveBeenCalledWith('r1');
     expect(store.reloadTenants).toHaveBeenCalled();
+    expect(store.reloadPendingRenewals).toHaveBeenCalled();
     expect(page.confirmTarget).toBeNull();
   });
 
@@ -74,6 +84,7 @@ describe('RenewalsPage', () => {
     page.rejectReason = '  ไม่พบยอดเงินเข้า ';
     await page.reject();
     expect(api['rejectRenewal']).toHaveBeenCalledWith('r1', 'ไม่พบยอดเงินเข้า');
+    expect(store.reloadPendingRenewals).toHaveBeenCalled();
 
     page.openReject(pending);
     await page.reject();
@@ -98,5 +109,54 @@ describe('RenewalsPage', () => {
     expect(document.querySelector('.slip-view img')).not.toBeNull();
     page.closeSlip();
     expect(page.slip).toBeNull();
+  });
+
+  /** Renders state a test set directly: outside an event nothing marks the zoneless view dirty. */
+  function render(fixture: ReturnType<typeof create>): void {
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+  }
+
+  it('links each request to the shop and shows the end date confirming would set', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+    render(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('tbody a.cell-link')?.getAttribute('href')).toBe('/organizations/t1/subscription');
+
+    page.confirmTarget = { ...pending, confirmEndsAt: '2027-12-14T17:00:00Z' };
+    render(fixture);
+    expect(document.querySelector('app-modal .renewal-facts')?.textContent).toContain('หมดอายุหลังยืนยัน');
+    expect(document.querySelector('app-modal .modal-warning')).toBeNull();
+
+    // A shop with no end date gets one by confirming; the admin is told before confirming.
+    page.confirmTarget = { ...pending, currentEndsAt: null, confirmEndsAt: '2027-11-21T17:00:00Z' };
+    render(fixture);
+    expect(document.querySelector('app-modal .modal-warning')?.textContent).toContain('ไม่มีวันหมดอายุ');
+  });
+
+  it('closes only the slip on Escape when it was opened from the confirm dialog, then unlocks the page', async () => {
+    const fixture = create();
+    await store.run.mock.results[0].value;
+    const page = fixture.componentInstance as any;
+    page.confirmTarget = pending;
+    render(fixture);
+    await page.openSlip(pending);
+    render(fixture);
+    expect(document.querySelectorAll('app-modal')).toHaveLength(2);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    render(fixture);
+    expect(page.slip).toBeNull();
+    expect(page.confirmTarget).toBe(pending);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    render(fixture);
+    expect(page.confirmTarget).toBeNull();
+    expect(document.querySelectorAll('app-modal')).toHaveLength(0);
+    expect(document.body.style.overflow).toBe('');
   });
 });

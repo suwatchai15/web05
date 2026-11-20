@@ -26,6 +26,14 @@ export class UsersPage implements OnInit {
   protected editingTenantUserId = '';
   protected tenantUserForm = { email: '', password: '', role: 'Staff' as PlatformTenantUser['role'] };
 
+  /** Active users against the shop's plan ceiling (null when the plan has no user limit). */
+  protected get userLimit(): { active: number; max: number } | null {
+    const planId = this.store.tenants.find((tenant) => tenant.id === this.selectedUserTenantId)?.planId;
+    const max = this.store.plans.find((plan) => plan.id === planId)?.maxUsers;
+    if (max === null || max === undefined) return null;
+    return { active: this.tenantUsers.filter((user) => user.isActive).length, max };
+  }
+
   ngOnInit(): void {
     void this.selectUserTenant();
   }

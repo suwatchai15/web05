@@ -21,6 +21,8 @@ export class AdminStore {
   errorMessage = '';
   tenants: Tenant[] = [];
   plans: PlatformPlan[] = [];
+  /** Renewal requests waiting for the admin; shown on the sidebar and dashboard. */
+  pendingRenewals = 0;
   /** True once tenants and plans have arrived, so pages can tell "not loaded yet" from "not found". */
   catalogLoaded = false;
 
@@ -90,6 +92,10 @@ export class AdminStore {
     this.plans = await this.api.plans();
   }
 
+  async reloadPendingRenewals(): Promise<void> {
+    this.pendingRenewals = (await this.api.renewals('Pending')).length;
+  }
+
   /** Suspends or re-enables a shop after the admin confirms; a suspended shop can't sign in or be managed. */
   async toggleTenantActive(tenant: Tenant): Promise<void> {
     const action = tenant.isActive ? 'ระงับ' : 'เปิดใช้งาน';
@@ -105,6 +111,7 @@ export class AdminStore {
     this.isAuthenticated = false;
     this.catalog = null;
     this.catalogLoaded = false;
+    this.pendingRenewals = 0;
     this.tenants = [];
     this.plans = [];
     this.errorMessage = '';

@@ -1172,3 +1172,18 @@ a.table-button + .table-button {
   border-color: #d9a597;
   background: #fff5f2;
 }
+.attention-panel {
+  margin-bottom: 16px;
+  border-color: #e7d3a8;
+  background: #fffaf0;
+}
+.modal-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #e7d3a8;
+  border-radius: 9px;
+  background: #fffaf0;
+  color: #7a5a1e;
+  font-size: 12px;
+  line-height: 1.6;
+}

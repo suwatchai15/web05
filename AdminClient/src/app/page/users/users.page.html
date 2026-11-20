@@ -6,6 +6,16 @@
       <button type="button" class="primary-button" (click)="openCreate()"><span>＋</span> เพิ่มผู้ใช้</button>
     </div>
   </div>
+  @if (userLimit; as limit) {
+    @if (limit.active >= limit.max) {
+      <p class="modal-warning" role="note">
+        เปิดใช้งาน {{ limit.active }} / {{ limit.max }} บัญชี ถึงเพดานของแพ็กเกจแล้ว — ร้านจะเพิ่มหรือเปิดบัญชีเองไม่ได้
+        แต่ผู้ดูแลแพลตฟอร์มยังเพิ่มจากหน้านี้ได้ (ข้ามเพดาน)
+      </p>
+    } @else {
+      <p class="cell-sub">เปิดใช้งาน {{ limit.active }} / {{ limit.max }} บัญชีตามเพดานของแพ็กเกจ</p>
+    }
+  }
   @if (!tenantUsers.length) {
     <div class="empty-state"><strong>ไม่พบผู้ใช้</strong><p>ตรวจสอบร้านที่เลือกหรือสร้างบัญชีใหม่</p></div>
   } @else {

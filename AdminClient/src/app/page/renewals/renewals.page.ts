@@ -8,6 +8,7 @@ import { PlatformRenewal, RenewalPaymentMethod, RenewalStatus } from '../../mode
 import { AdminStore } from '../../services/admin-store';
 import { PlatformApi } from '../../services/platform-api';
 import { ModalComponent } from '../../shared/modal/modal.component';
+import { RouterLink } from '@angular/router';
 
 type StatusFilter = RenewalStatus | 'all';
 
@@ -19,7 +20,7 @@ type StatusFilter = RenewalStatus | 'all';
   // Angular 22 defaults to OnPush; store.run re-renders from the root, which only reaches Eager views.
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-renewals-page',
-  imports: [DecimalPipe, FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent],
+  imports: [DecimalPipe, FormsModule, NgSelectComponent, NgOptionComponent, ModalComponent, RouterLink],
   templateUrl: './renewals.page.html',
   styles: `
     :host { display: contents; }
@@ -61,7 +62,10 @@ export class RenewalsPage implements OnInit, OnDestroy {
   protected async load(): Promise<void> {
     const status = this.statusFilter;
     await this.store.run(async () => {
-      const renewals = await this.api.renewals(status === 'all' ? undefined : status);
+      const [renewals] = await Promise.all([
+        this.api.renewals(status === 'all' ? undefined : status),
+        this.store.reloadPendingRenewals(),
+      ]);
       if (this.statusFilter === status) this.renewals = renewals;
     });
   }
@@ -72,7 +76,7 @@ export class RenewalsPage implements OnInit, OnDestroy {
     const done = await this.store.run(async () => {
       await this.api.confirmRenewal(target.renewal.id);
       // The tenant list shows each shop's plan and end date, which confirming just changed.
-      await Promise.all([this.reloadList(), this.store.reloadTenants()]);
+      await Promise.all([this.reloadList(), this.store.reloadTenants(), this.store.reloadPendingRenewals()]);
     });
     if (done) this.confirmTarget = null;
   }
@@ -87,7 +91,7 @@ export class RenewalsPage implements OnInit, OnDestroy {
     if (!target) return;
     const done = await this.store.run(async () => {
       await this.api.rejectRenewal(target.renewal.id, this.rejectReason.trim() || null);
-      await this.reloadList();
+      await Promise.all([this.reloadList(), this.store.reloadPendingRenewals()]);
     });
     if (done) this.rejectTarget = null;
   }

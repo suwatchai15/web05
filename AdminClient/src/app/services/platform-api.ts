@@ -11,6 +11,7 @@ import {
   PlatformMembershipTier,
   PlatformCommissionOptions,
   PlatformCommissionRule,
+  TenantUsage,
 } from '../models/platform.models';
 
 @Injectable({ providedIn: 'root' })
@@ -79,9 +80,18 @@ export class PlatformApi {
   }
 
   /** Shops' renewal requests, pending first; `status` narrows the list. */
-  renewals(status?: RenewalRequestInfo['status']): Promise<PlatformRenewal[]> {
-    const query = status ? `?status=${status}` : '';
+  /** Renewal requests, optionally only one status and/or one shop's. */
+  renewals(status?: RenewalRequestInfo['status'], tenantId?: string): Promise<PlatformRenewal[]> {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    if (tenantId) params.set('tenantId', tenantId);
+    const query = params.size ? `?${params}` : '';
     return firstValueFrom(this.http.get<PlatformRenewal[]>(`/api/platform/renewals${query}`, this.options()));
+  }
+
+  /** The shop's active branches, active users and today's bills; 404 for a suspended shop. */
+  tenantUsage(tenantId: string): Promise<TenantUsage> {
+    return firstValueFrom(this.http.get<TenantUsage>(`/api/platform/tenants/${tenantId}/usage`, this.options()));
   }
 
   /** Confirms the payment: switches the shop to the requested plan and extends its subscription. */

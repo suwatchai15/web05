@@ -216,9 +216,30 @@ public sealed class PlatformController(
         var shops = await platformDb.Subscriptions.CountAsync(x => x.PlanId == id, cancellationToken);
         if (shops > 0)
             return Conflict(new { error = $"มีร้านใช้แพ็กเกจนี้อยู่ {shops} ร้าน ลบไม่ได้ — ปิดใช้งานแพ็กเกจแทน" });
+        var pendingRenewals = await platformDb.RenewalRequests
+            .CountAsync(x => x.PlanId == id && x.Status == "Pending", cancellationToken);
+        if (pendingRenewals > 0)
+            return Conflict(new { error = $"มีคำขอต่ออายุที่รอยืนยันใช้แพ็กเกจนี้อยู่ {pendingRenewals} รายการ ลบไม่ได้จนกว่าจะยืนยันหรือปฏิเสธคำขอ" });
         platformDb.Plans.Remove(plan);
         await platformDb.SaveChangesAsync(cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// The shop's current usage against plan limits: active branches, active users and today's bills
+    /// (Bangkok day). Reads the shop's own database, so suspended shops get 404.
+    /// </summary>
+    [HttpGet("tenants/{tenantId:guid}/usage")]
+    [Authorize(Roles = "PlatformAdmin")]
+    public async Task<ActionResult<SubscriptionUsage>> GetUsage(Guid tenantId, CancellationToken cancellationToken)
+    {
+        await using var tenantDb = await OpenTenantDbAsync(tenantId, cancellationToken);
+        if (tenantDb is null) return NotFound(new { error = "ไม่พบร้านนี้ หรือร้านถูกปิดใช้งาน" });
+        var (start, end) = PlanLimits.BusinessDay(DateTimeOffset.UtcNow);
+        return Ok(new SubscriptionUsage(
+            await tenantDb.Branches.CountAsync(x => x.IsActive, cancellationToken),
+            await tenantDb.Users.CountAsync(x => x.IsActive, cancellationToken),
+            await tenantDb.Sales.CountAsync(x => x.CreatedAt >= start && x.CreatedAt < end, cancellationToken)));
     }
 
     [HttpGet("tenants/{tenantId:guid}/subscription")]
