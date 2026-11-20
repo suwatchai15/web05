@@ -44,4 +44,30 @@ public sealed class MembershipPointsCalculatorTests
         Assert.Equal(5, clawback);
         Assert.Equal(0, balance);
     }
+
+    [Fact]
+    public void Ledger_totals_leave_out_a_voided_sale()
+    {
+        // Opening 100; sale A earned 30 and redeemed 50; sale B earned 20, then B was voided (20 taken back);
+        // sale C redeemed 40, then C was voided (40 refunded).
+        var totals = new Dictionary<string, long>
+        {
+            ["Demo opening balance"] = 100,
+            ["Sale accrual"] = 50,
+            ["Sale redemption"] = -90,
+            ["Sale void reversal"] = -20,
+            ["Sale void refund"] = 40
+        };
+
+        var (earned, used) = MembershipPointsCalculator.LedgerTotals(totals);
+
+        Assert.Equal(130, earned);
+        Assert.Equal(50, used);
+    }
+
+    [Fact]
+    public void Ledger_totals_are_zero_without_entries()
+    {
+        Assert.Equal((0L, 0L), MembershipPointsCalculator.LedgerTotals(new Dictionary<string, long>()));
+    }
 }

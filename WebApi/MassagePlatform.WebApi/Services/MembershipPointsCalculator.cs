@@ -21,4 +21,16 @@ public static class MembershipPointsCalculator
         var clawback = (int)Math.Min(earnedPoints, afterRefund);
         return (redeemedPoints, clawback, afterRefund - clawback);
     }
+
+    /// <summary>
+    /// Lifetime points earned and used from the ledger's per-reason sums. Void movements net against what they undo
+    /// (a clawback against earned, a refund against used), so a voided sale leaves both totals unchanged.
+    /// </summary>
+    public static (long Earned, long Used) LedgerTotals(IReadOnlyDictionary<string, long> pointsByReason)
+    {
+        long Total(string reason) => pointsByReason.GetValueOrDefault(reason);
+        var earned = Total("Sale accrual") + Total("Demo opening balance") + Total("Sale void reversal");
+        var used = -Total("Sale redemption") - Total("Sale void refund");
+        return (earned, used);
+    }
 }

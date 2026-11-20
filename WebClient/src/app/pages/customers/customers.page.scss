@@ -66,6 +66,7 @@ strong.tone-gold { color: #b8860b; }
 strong.tone-silver { color: #6f7f8c; }
 strong.tone-bronze { color: #a8653a; }
 strong.tone-other { color: #3f6e57; }
+strong.tone-none { color: #8a968f; }
 
 // ── Search + tier tabs ──
 .crm-tools {
@@ -353,6 +354,17 @@ strong.tone-other { color: #3f6e57; }
     margin-top: 2px;
     color: #8a968f;
   }
+}
+
+.crm-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f0dcb0;
+  border-radius: 10px;
+  background: #fdf6e6;
+  color: #7a5a14;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .crm-assign {

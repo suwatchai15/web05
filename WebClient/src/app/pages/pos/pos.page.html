@@ -74,11 +74,15 @@
     @if (customerMembership; as membership) {
       <div class="pos-membership">
         <span>{{ membership.tierName }} · คงเหลือ {{ membership.pointsBalance }} คะแนน</span>
-        <label>ใช้คะแนน
-          <input name="redeemPoints" type="number" min="0" step="1" [max]="membership.pointsBalance"
-            [(ngModel)]="pointsToRedeem" [disabled]="!pos.cart.length">
-        </label>
-        @if (!canRedeemPoints) { <small>คะแนนที่ใช้ต้องไม่เกินยอดคงเหลือและมูลค่าส่วนลดต้องไม่เกินยอดขาย</small> }
+        @if (membership.tierIsActive) {
+          <label>ใช้คะแนน
+            <input name="redeemPoints" type="number" min="0" step="1" [max]="membership.pointsBalance"
+              [(ngModel)]="pointsToRedeem" [disabled]="!pos.cart.length">
+          </label>
+          @if (!canRedeemPoints) { <small>คะแนนที่ใช้ต้องไม่เกินยอดคงเหลือและมูลค่าส่วนลดต้องไม่เกินยอดขาย</small> }
+        } @else {
+          <small>ระดับสมาชิกนี้ถูกปิดใช้งาน จึงใช้และสะสมคะแนนไม่ได้ เปลี่ยนระดับได้ที่หน้าลูกค้า</small>
+        }
       </div>
     }
     <div class="pos-cart" aria-live="polite">

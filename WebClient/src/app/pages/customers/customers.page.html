@@ -22,8 +22,8 @@
     <div class="crm-main">
       <div class="crm-metrics">
         <article><strong class="tone-total">{{ store.customers.length | number }}</strong><span>ลูกค้าทั้งหมด</span></article>
-        @for (tier of rankedTiers; track tier.id) {
-          <article><strong [class]="'tone-' + tierTone(tier.name)">{{ tierMemberCount(tier.id) | number }}</strong><span>{{ tier.name }}</span></article>
+        @for (tier of summaryTiers; track tier.id) {
+          <article><strong [class]="'tone-' + (tier.isActive ? tierTone(tier.name) : 'none')">{{ tierMemberCount(tier.id) | number }}</strong><span>{{ tierLabel(tier) }}</span></article>
         }
         <article><strong class="tone-money">฿{{ totalSpent | number:'1.0-0' }}</strong><span>ยอดรวมสะสม</span></article>
       </div>
@@ -35,10 +35,10 @@
         </label>
         <div class="crm-tabs" role="group" aria-label="กรองตามระดับสมาชิก">
           <button type="button" [class.active]="customerFilter === 'all'" (click)="setFilter('all')">ทั้งหมด</button>
-          @for (tier of rankedTiers; track tier.id) {
-            <button type="button" [class.active]="customerFilter === tier.id" (click)="setFilter(tier.id)">{{ tier.name }}</button>
+          @for (tier of summaryTiers; track tier.id) {
+            <button type="button" [class.active]="customerFilter === tier.id" (click)="setFilter(tier.id)">{{ tierLabel(tier) }}</button>
           }
-          @if (rankedTiers.length) {
+          @if (summaryTiers.length) {
             <button type="button" [class.active]="customerFilter === 'none'" (click)="setFilter('none')">ไม่เป็นสมาชิก <small>{{ nonMemberCount }}</small></button>
           }
         </div>
@@ -70,7 +70,7 @@
                   </td>
                   <td>
                     @if (membershipFor(customer.id); as membership) {
-                      <span class="tier-badge" [class]="'tier-badge tone-' + tierTone(membership.tierName)">{{ membership.tierName }}</span>
+                      <span class="tier-badge" [class]="'tier-badge tone-' + membershipTone(membership)">{{ membership.tierName }}@if (!membership.tierIsActive) { (ปิดใช้งาน) }</span>
                     } @else {
                       <span class="crm-muted">ไม่เป็นสมาชิก</span>
                     }
@@ -110,7 +110,7 @@
           <i aria-hidden="true">{{ customerInitial(customer.name) }}</i>
           <h2>{{ customer.name }}</h2>
           @if (membershipFor(customer.id); as membership) {
-            <span class="tier-badge" [class]="'tier-badge tone-' + tierTone(membership.tierName)">{{ membership.tierName }} Member</span>
+            <span class="tier-badge" [class]="'tier-badge tone-' + membershipTone(membership)">{{ membership.tierName }} Member@if (!membership.tierIsActive) { (ปิดใช้งาน) }</span>
           } @else {
             <span class="tier-badge tone-none">ยังไม่เป็นสมาชิก</span>
           }
@@ -123,6 +123,11 @@
           <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg><span>เยี่ยมล่าสุด {{ dateLabel(statsFor(customer.id)?.lastSaleAt) }}</span></li>
         </ul>
 
+        @if (membershipFor(customer.id); as membership) {
+          @if (!membership.tierIsActive) {
+            <p class="crm-warning" role="status">ระดับ {{ membership.tierName }} ถูกปิดใช้งาน ลูกค้ารายนี้จึงใช้และสะสมคะแนนไม่ได้ (คงเหลือ {{ membership.pointsBalance | number }} แต้ม) — เลือกระดับใหม่เพื่อใช้แต้มต่อ</p>
+          }
+        }
         @if (store.canManage && rankedTiers.length) {
           <div class="crm-assign">
             <ng-select name="membershipTier" [(ngModel)]="membershipSelection" placeholder="เลือกระดับสมาชิก" aria-label="เลือกระดับสมาชิก" [clearable]="false">

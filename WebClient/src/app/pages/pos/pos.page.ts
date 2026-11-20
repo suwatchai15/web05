@@ -130,6 +130,8 @@ export class PosPage implements OnInit {
     const points = this.redeemPoints;
     return Number.isInteger(points) &&
       points >= 0 &&
+      // A switched-off tier can't redeem; the server would reject the sale.
+      (points === 0 || this.customerMembership?.tierIsActive !== false) &&
       points <= (this.customerMembership?.pointsBalance ?? 0) &&
       this.requestedPointsDiscount <= this.posSubtotal;
   }

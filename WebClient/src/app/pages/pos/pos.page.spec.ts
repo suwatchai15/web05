@@ -39,6 +39,7 @@ describe('PosPage', () => {
         tierName: 'สมาชิก',
         pointsBalance: 120,
         bahtPerPoint: 0.5,
+        tierIsActive: true,
       }),
       taxSettings: vi.fn().mockResolvedValue({
         vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
@@ -129,6 +130,24 @@ describe('PosPage', () => {
       customerId: 'customer',
       redeemPoints: 40,
     }));
+  });
+
+  it('blocks redeeming points when the member tier is switched off, but still lets the sale go through', async () => {
+    api['customerMembership'].mockResolvedValue({
+      customerId: 'customer', customerName: 'ลูกค้า', tierId: 'tier', tierName: 'สมาชิกเก่า',
+      pointsBalance: 120, bahtPerPoint: 0.5, tierIsActive: false,
+    });
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership?.tierIsActive).toBe(false));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('input[name="redeemPoints"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.pos-membership').textContent).toContain('ถูกปิดใช้งาน');
+    page.pointsToRedeem = 40;
+    expect(page.canRedeemPoints).toBe(false);
+    page.pointsToRedeem = 0;
+    expect(page.canRedeemPoints).toBe(true);
   });
 
   it('adds VAT to the discounted subtotal when the shop has enabled VAT', async () => {

@@ -124,6 +124,8 @@ export interface CustomerMembership {
   tierName: string;
   pointsBalance: number;
   bahtPerPoint: number;
+  /** False when the shop switched the tier off: the member then neither earns nor redeems points. */
+  tierIsActive: boolean;
 }
 
 /** Paid-sale totals for one customer (customers with no paid sale are left out). */

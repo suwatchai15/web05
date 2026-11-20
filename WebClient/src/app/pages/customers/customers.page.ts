@@ -108,6 +108,26 @@ export class CustomersPage implements OnInit {
       .sort((a, b) => b.pointsPer100Baht - a.pointsPer100Baht || a.name.localeCompare(b.name, 'th'));
   }
 
+  /**
+   * Tiers for the summary cards and filter tabs: the active ones, then switched-off tiers that still have members
+   * (they can neither earn nor redeem, so the shop should see and move them).
+   */
+  protected get summaryTiers(): MembershipTier[] {
+    const retired = this.membershipTiers
+      .filter((tier) => !tier.isActive && this.tierMemberCount(tier.id) > 0)
+      .sort((a, b) => a.name.localeCompare(b.name, 'th'));
+    return [...this.rankedTiers, ...retired];
+  }
+
+  protected tierLabel(tier: MembershipTier): string {
+    return tier.isActive ? tier.name : `${tier.name} (ปิดใช้งาน)`;
+  }
+
+  /** Badge tone for a membership: grey when its tier is switched off. */
+  protected membershipTone(membership: CustomerMembership): string {
+    return membership.tierIsActive ? tierTone(membership.tierName) : 'none';
+  }
+
   protected get filteredCustomers(): Customer[] {
     const results = this.customerSearch.trim() ? this.customerSearchResults : this.store.customers;
     if (this.customerFilter === 'all') return results;
@@ -173,7 +193,7 @@ export class CustomersPage implements OnInit {
   protected async selectCustomer(customer: Customer): Promise<void> {
     if (this.selectedCustomer?.id === customer.id) return;
     this.selectedCustomer = customer;
-    this.membershipSelection = this.membershipFor(customer.id)?.tierId ?? '';
+    this.membershipSelection = this.currentActiveTierId(customer.id);
     this.detailSales = [];
     this.detailPoints = null;
     await this.store.run(() => this.loadDetail(customer.id));
@@ -210,6 +230,12 @@ export class CustomersPage implements OnInit {
     } finally {
       if (sequence === this.detailSequence) this.detailLoading = false;
     }
+  }
+
+  /** The customer's tier for the tier picker; empty when the tier is switched off (it isn't offered there). */
+  private currentActiveTierId(customerId: string): string {
+    const membership = this.membershipFor(customerId);
+    return membership?.tierIsActive ? membership.tierId : '';
   }
 
   private tierRank(tierId: string | undefined): number {

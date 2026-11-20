@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -55,7 +56,7 @@ public sealed class MembershipsController(TenantDbContext db) : ControllerBase
                 (item, tier) => new { item.membership, item.customer, tier })
             .OrderBy(x => x.customer.Name)
             .Select(x => new CustomerMembershipResponse(x.customer.Id, x.customer.Name,
-                x.tier.Id, x.tier.Name, x.membership.PointsBalance, x.tier.BahtPerPoint))
+                x.tier.Id, x.tier.Name, x.membership.PointsBalance, x.tier.BahtPerPoint, x.tier.IsActive))
             .ToListAsync(ct);
 
     [HttpPut("customers/{customerId:guid}")]
@@ -90,22 +91,24 @@ public sealed class MembershipsController(TenantDbContext db) : ControllerBase
                 (membership, customer) => new { membership, customer })
             .Join(db.MembershipTiers.AsNoTracking(), item => item.membership.TierId, tier => tier.Id,
                 (item, tier) => new CustomerMembershipResponse(item.customer.Id, item.customer.Name,
-                tier.Id, tier.Name, item.membership.PointsBalance, tier.BahtPerPoint))
+                tier.Id, tier.Name, item.membership.PointsBalance, tier.BahtPerPoint, tier.IsActive))
             .SingleOrDefaultAsync(ct);
         return result is null ? NotFound() : Ok(result);
     }
 
     /// <summary>
-    /// The customer's points ledger: lifetime points earned and used (sums of the positive and negative entries) and
-    /// the latest 100 entries, newest first.
+    /// The customer's points ledger: lifetime points earned (accruals and opening balances, less what voids took
+    /// back) and used (redemptions, less what voids refunded), and the latest 100 entries, newest first.
     /// </summary>
     [HttpGet("customers/{customerId:guid}/points")]
     public async Task<ActionResult<CustomerPointsResponse>> GetCustomerPoints(Guid customerId, CancellationToken ct)
     {
         if (!await db.Customers.AnyAsync(x => x.Id == customerId, ct)) return NotFound();
         var entries = db.CustomerPointEntries.AsNoTracking().Where(x => x.CustomerId == customerId);
-        var earned = await entries.Where(x => x.Points > 0).SumAsync(x => (long)x.Points, ct);
-        var used = await entries.Where(x => x.Points < 0).SumAsync(x => -(long)x.Points, ct);
+        var totals = await entries.GroupBy(x => x.Reason)
+            .Select(g => new { Reason = g.Key, Points = g.Sum(x => (long)x.Points) })
+            .ToDictionaryAsync(x => x.Reason, x => x.Points, ct);
+        var (earned, used) = MembershipPointsCalculator.LedgerTotals(totals);
         var latest = await entries.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct);
         var saleIds = latest.Where(x => x.SaleId.HasValue).Select(x => x.SaleId!.Value).Distinct().ToList();
         var saleNumbers = await db.Sales.AsNoTracking().Where(x => saleIds.Contains(x.Id))
@@ -128,7 +131,7 @@ public sealed record MembershipTierResponse(Guid Id, string Name, decimal Points
     decimal BahtPerPoint, bool IsActive);
 public sealed record AssignMembershipTierRequest(Guid TierId);
 public sealed record CustomerMembershipResponse(Guid CustomerId, string CustomerName, Guid TierId,
-    string TierName, int PointsBalance, decimal BahtPerPoint);
+    string TierName, int PointsBalance, decimal BahtPerPoint, bool TierIsActive);
 public sealed record CustomerPointsResponse(long Earned, long Used, IReadOnlyList<CustomerPointEntryResponse> Entries);
 public sealed record CustomerPointEntryResponse(Guid Id, int Points, string Reason, Guid? SaleId, string? SaleNumber,
     DateTimeOffset CreatedAt);
