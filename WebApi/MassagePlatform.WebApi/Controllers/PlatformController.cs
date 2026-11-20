@@ -96,6 +96,25 @@ public sealed class PlatformController(
         return Ok(new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive));
     }
 
+    /// <summary>
+    /// Renames a shop. The slug is deliberately not editable: it is both the shop's subdomain and
+    /// the source of its database name, so changing it would break every bookmarked URL and orphan
+    /// the database. There is no delete endpoint either — suspending is the strongest action.
+    /// </summary>
+    [HttpPut("tenants/{tenantId:guid}")]
+    [Authorize(Roles = "PlatformAdmin")]
+    public async Task<ActionResult<TenantResponse>> UpdateTenant(Guid tenantId, UpdateTenantRequest request,
+        CancellationToken cancellationToken)
+    {
+        var name = request.Name.Trim();
+        if (name.Length < 2) return BadRequest(new { error = "ชื่อร้านต้องยาวอย่างน้อย 2 ตัวอักษร" });
+        var tenant = await platformDb.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken);
+        if (tenant is null) return NotFound(new { error = "ไม่พบร้าน" });
+        tenant.Name = name;
+        await platformDb.SaveChangesAsync(cancellationToken);
+        return Ok(await ToResponseAsync(tenant, cancellationToken));
+    }
+
     [HttpGet("tenants")]
     [Authorize(Roles = "PlatformAdmin")]
     public async Task<ActionResult<IReadOnlyList<TenantResponse>>> ListTenants(CancellationToken cancellationToken)
@@ -438,6 +457,19 @@ public sealed class PlatformController(
         return new TenantDbContext(options);
     }
 
+    /// <summary>Same shape as one row of <see cref="ListTenants"/>, so the client can swap it in place.</summary>
+    private async Task<TenantResponse> ToResponseAsync(PlatformTenant tenant, CancellationToken cancellationToken)
+    {
+        var subscription = await platformDb.Subscriptions.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenant.Id, cancellationToken);
+        var planName = subscription is null
+            ? null
+            : await platformDb.Plans.AsNoTracking().Where(x => x.Id == subscription.PlanId)
+                .Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
+        return new TenantResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive, planName,
+            subscription?.Status, subscription?.StartsAt, subscription?.EndsAt);
+    }
+
     private static bool IsValidPlanCode(string code) =>
         !string.IsNullOrWhiteSpace(code) && code.Length <= 32 &&
         code.All(character => character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
@@ -456,6 +488,7 @@ public sealed record TenantResponse(Guid Id, string Name, string Slug, bool IsAc
     string? SubscriptionStatus = null, DateTimeOffset? SubscriptionStartsAt = null,
     DateTimeOffset? SubscriptionEndsAt = null);
 public sealed record SetTenantActiveRequest(bool IsActive);
+public sealed record UpdateTenantRequest([Required, StringLength(160, MinimumLength = 2)] string Name);
 public sealed record TokenResponse(string AccessToken);
 public sealed record PlatformPlanRequest([Required, StringLength(32, MinimumLength = 1)] string Code,
     [Required, StringLength(120, MinimumLength = 1)] string Name, [StringLength(1000)] string? Description,

@@ -1210,3 +1210,18 @@ input:focus-visible {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+.form-stack input:disabled {
+  background: #f4f5f2;
+  color: #6f7d75;
+}
+.modal-hint {
+  margin: 0;
+  color: #8b948d;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.modal-hint a {
+  color: #35574a;
+  font-weight: 600;
+  text-decoration: underline;
+}

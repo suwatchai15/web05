@@ -42,6 +42,11 @@ export class PlatformApi {
     );
   }
 
+  /** Only the name is editable — the slug is the shop's subdomain and database name. */
+  updateTenant(tenantId: string, value: { name: string }): Promise<Tenant> {
+    return firstValueFrom(this.http.put<Tenant>(`/api/platform/tenants/${tenantId}`, value, this.options()));
+  }
+
   createTenant(value: {
     name: string;
     slug: string;

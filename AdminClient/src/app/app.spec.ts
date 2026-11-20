@@ -207,6 +207,30 @@ describe('App', () => {
     expect(root.querySelector('app-modal')).toBeNull();
   });
 
+  it('renames a shop from the organizations table', async () => {
+    let tenants = [{ id: 't1', name: 'บ้านสบาย', slug: 'baan-sabai', isActive: true }];
+    const updateTenant = vi.fn().mockImplementation(async (_id: string, value: { name: string }) => {
+      tenants = [{ ...tenants[0], name: value.name }];
+    });
+    TestBed.overrideProvider(PlatformApi, {
+      useValue: { hasSession: true, tenants: async () => tenants, plans: async () => [], updateTenant },
+    });
+    const fixture = await open('/organizations');
+    const root = fixture.nativeElement as HTMLElement;
+    Array.from(root.querySelectorAll<HTMLButtonElement>('tbody button')).find((item) => item.textContent?.includes('แก้ไข'))!.click();
+    await settle(fixture);
+    expect(root.querySelector<HTMLInputElement>('app-modal input[name="editSlug"]')?.disabled).toBe(true);
+    const name = root.querySelector<HTMLInputElement>('app-modal input[name="editName"]')!;
+    name.value = '  บ้านสบาย สาขาใหม่  ';
+    name.dispatchEvent(new Event('input'));
+    root.querySelector<HTMLFormElement>('app-modal form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(updateTenant).toHaveBeenCalledWith('t1', { name: 'บ้านสบาย สาขาใหม่' });
+    expect(root.querySelector('app-modal')).toBeNull();
+    expect(root.querySelector('tbody')?.textContent).toContain('บ้านสบาย สาขาใหม่');
+  });
+
   it('keeps a modal open with the error when saving fails', async () => {
     TestBed.overrideProvider(PlatformApi, {
       useValue: {
