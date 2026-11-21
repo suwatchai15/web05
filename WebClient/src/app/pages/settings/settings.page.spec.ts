@@ -68,6 +68,7 @@ describe('SettingsPage', () => {
       services: [{ id: 'thai', name: 'นวดไทย', price: 500, isActive: true }],
       staff: [],
       subscriptionWarning: () => '',
+      syncSubscription: vi.fn(),
       branchName: () => '',
       serviceName: (id: string) => id === 'thai' ? 'นวดไทย' : '',
       staffName: () => '',

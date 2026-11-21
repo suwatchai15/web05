@@ -350,6 +350,8 @@ export interface CurrentUser {
   /** When the shop's trial or plan ends; null when it has no end date or no subscription. */
   subscriptionEndsAt?: string | null;
   isTrial?: boolean;
+  /** False once the trial/plan has lapsed: the API then only allows renewing (Owner/Manager). */
+  subscriptionActive?: boolean;
 }
 
 export interface TenantUser {

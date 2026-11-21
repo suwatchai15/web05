@@ -60,4 +60,25 @@ public static class StaffScheduleRules
         error = "ช่วงเวลาคิวนัดต้องอยู่ภายในกะทำงานกะเดียวของหมอนวด";
         return false;
     }
+
+    /// <summary>Monday = 1 … Sunday = 7, as stored in <c>WeeklyScheduleShift.DayOfWeek</c>.</summary>
+    public static int IsoDayOfWeek(DayOfWeek day) => ((int)day + 6) % 7 + 1;
+
+    /// <summary>
+    /// A therapist's shifts on a local date: a per-date exception (empty for a day off) replaces that weekday's
+    /// weekly shifts.
+    /// </summary>
+    public static IReadOnlyList<ScheduleTimeRange> ShiftsOn(DateOnly date, ILookup<int, ScheduleTimeRange> weekly,
+        IReadOnlyDictionary<DateOnly, IReadOnlyList<ScheduleTimeRange>> exceptions) =>
+        exceptions.TryGetValue(date, out var shifts)
+            ? shifts
+            : weekly[IsoDayOfWeek(date.DayOfWeek)].OrderBy(x => x.Start).ToList();
+
+    /// <summary>Whether a booking falls inside the given schedule, in the branch's time zone.</summary>
+    public static bool Fits(DateTimeOffset startsAtUtc, DateTimeOffset endsAtUtc, TimeZoneInfo timeZone,
+        ILookup<int, ScheduleTimeRange> weekly, IReadOnlyDictionary<DateOnly, IReadOnlyList<ScheduleTimeRange>> exceptions)
+    {
+        var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(startsAtUtc, timeZone).DateTime);
+        return IsAvailable(startsAtUtc, endsAtUtc, timeZone, ShiftsOn(localDate, weekly, exceptions), out _);
+    }
 }

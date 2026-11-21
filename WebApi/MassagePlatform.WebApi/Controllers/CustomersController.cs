@@ -17,8 +17,11 @@ public sealed class CustomersController(TenantDbContext db) : ControllerBase
     public Task<List<Customer>> List([FromQuery] string? search, CancellationToken ct)
     {
         var customers = db.Customers.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(search))
-            customers = customers.Where(x => x.Name.Contains(search) || (x.Email != null && x.Email.Contains(search)) || (x.Phone != null && x.Phone.Contains(search)));
+        if (string.IsNullOrWhiteSpace(search))
+            // The shop app loads this once and picks customers from it everywhere, so it must hold every
+            // customer; the cap only guards against a runaway response.
+            return customers.OrderBy(x => x.Name).Take(10_000).ToListAsync(ct);
+        customers = customers.Where(x => x.Name.Contains(search) || (x.Email != null && x.Email.Contains(search)) || (x.Phone != null && x.Phone.Contains(search)));
         return customers.OrderBy(x => x.Name).Take(200).ToListAsync(ct);
     }
 

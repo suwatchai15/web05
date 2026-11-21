@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -66,6 +67,19 @@ const NAV: NavItem[] = [
   },
 ];
 
+function flatten(nav: readonly NavItem[]): { id: SettingsTab; label: string }[] {
+  return nav.flatMap((item) =>
+    item.children?.length
+      ? item.children.map((child) => ({ id: child.id, label: `${item.label} › ${child.label}` }))
+      : [{ id: item.id as SettingsTab, label: item.label }],
+  );
+}
+
+// Built once: the dropdown's items must keep their identity between change-detection passes.
+const NAV_FLAT = flatten(NAV);
+const LOCKED_NAV = NAV.filter((item) => item.id === 'package');
+const LOCKED_NAV_FLAT = flatten(LOCKED_NAV);
+
 const TABS: readonly SettingsTab[] = ['vat', 'seller', 'membership', 'rewards', 'commission', 'plan', 'renew'];
 /** Warn on the plan tab when this few days are left. */
 const EXPIRY_WARNING_DAYS = 30;
@@ -99,14 +113,17 @@ const emptyRuleForm = (): CommissionRuleRequest => ({
   templateUrl: './settings.page.html',
 })
 export class SettingsPage implements OnInit, OnDestroy {
-  protected readonly nav = NAV;
   protected readonly iconPaths = ICON_PATHS;
+
+  /** A lapsed shop sees only the package group: the API refuses every other setting until it renews. */
+  protected get nav(): readonly NavItem[] {
+    return this.store.subscriptionLocked ? LOCKED_NAV : NAV;
+  }
+
   /** Narrow screens: every tab in one dropdown, children prefixed with their group. */
-  protected readonly navFlat = NAV.flatMap((item) =>
-    item.children?.length
-      ? item.children.map((child) => ({ id: child.id, label: `${item.label} › ${child.label}` }))
-      : [{ id: item.id as SettingsTab, label: item.label }],
-  );
+  protected get navFlat(): { id: SettingsTab; label: string }[] {
+    return this.store.subscriptionLocked ? LOCKED_NAV_FLAT : NAV_FLAT;
+  }
   protected active: SettingsTab = 'vat';
   private readonly openGroups = new Set<string>(['tax']);
 
@@ -158,6 +175,15 @@ export class SettingsPage implements OnInit, OnDestroy {
     // Links from before the plan tab was split in two still land on it.
     const tab = (requested === 'subscription' ? 'plan' : requested) as SettingsTab | null;
     if (tab && TABS.includes(tab)) this.active = tab;
+    if (this.store.subscriptionLocked) {
+      if (this.active !== 'plan') this.active = 'renew';
+      this.openGroupOf(this.active);
+      void this.store.run(async () => {
+        this.subscription = await this.api.subscription();
+        this.resetRenewalForm();
+      });
+      return;
+    }
     this.openGroupOf(this.active);
     void this.store.run(async () => {
       [this.settings, this.tiers, this.rewards, this.rules, this.subscription] = await Promise.all([
@@ -169,6 +195,12 @@ export class SettingsPage implements OnInit, OnDestroy {
       ]);
       this.resetRenewalForm();
     });
+  }
+
+  /** The admin confirmed the renewal: check, and go back to the shop once it is active again. */
+  protected async recheckSubscription(): Promise<void> {
+    await this.store.recheckSubscription();
+    if (!this.store.subscriptionLocked) void this.router.navigateByUrl('/');
   }
 
   // ── Menu ──────────────────────────────────────────────────────────────────
@@ -501,6 +533,7 @@ export class SettingsPage implements OnInit, OnDestroy {
         if (slip) await this.api.uploadRenewalSlip(renewal.id, slip);
       } finally {
         this.subscription = await this.api.subscription();
+        this.store.syncSubscription(this.subscription.endsAt, this.subscription.isTrial);
         this.resetRenewalForm();
       }
     });
@@ -541,6 +574,7 @@ export class SettingsPage implements OnInit, OnDestroy {
     await this.store.run(async () => {
       await this.api.uploadRenewalSlip(renewal.id, file);
       this.subscription = await this.api.subscription();
+      this.store.syncSubscription(this.subscription.endsAt, this.subscription.isTrial);
     });
   }
 
@@ -548,13 +582,15 @@ export class SettingsPage implements OnInit, OnDestroy {
   protected async openSlip(renewal: RenewalRequestInfo): Promise<void> {
     // Open the tab before awaiting, or the browser treats it as an unrequested popup.
     const tab = window.open('', '_blank');
-    await this.store.run(async () => {
-      const blob = await this.api.renewalSlip(renewal.id);
+    const error = await this.store.run(async () => {
+      const blob = await readableErrors(() => this.api.renewalSlip(renewal.id));
       const url = URL.createObjectURL(blob);
       if (tab) tab.location.href = url;
       else window.location.assign(url);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     });
+    // Don't leave an empty tab behind when the slip couldn't be fetched; the reason is on the page.
+    if (error) tab?.close();
   }
 
   ngOnDestroy(): void {
@@ -562,9 +598,12 @@ export class SettingsPage implements OnInit, OnDestroy {
   }
 
   protected async cancelRenewal(renewal: RenewalRequestInfo): Promise<void> {
+    const slipNote = renewal.hasSlip ? ' สลิปที่แนบไว้จะถูกลบด้วย' : '';
+    if (!confirm(`ยกเลิกคำขอต่ออายุ ${renewal.planName}?${slipNote}`)) return;
     await this.store.run(async () => {
       await this.api.cancelRenewal(renewal.id);
       this.subscription = await this.api.subscription();
+      this.store.syncSubscription(this.subscription.endsAt, this.subscription.isTrial);
     });
   }
 
@@ -614,4 +653,19 @@ function slipError(file: File): string {
   if (!SLIP_TYPES.includes(file.type)) return 'รองรับเฉพาะไฟล์รูป JPG, PNG, WebP หรือ PDF';
   if (file.size > MAX_SLIP_BYTES) return 'ไฟล์สลิปต้องมีขนาดไม่เกิน 5 MB';
   return '';
+}
+
+/** Runs a blob request; on failure, re-reads the error body (a Blob) as JSON so its Thai `error` message shows. */
+async function readableErrors<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (error instanceof HttpErrorResponse && error.error instanceof Blob) {
+      const text = await error.error.text();
+      let body: unknown = text;
+      try { body = JSON.parse(text); } catch { /* not JSON: keep the text */ }
+      throw new HttpErrorResponse({ status: error.status, statusText: error.statusText, url: error.url ?? undefined, error: body });
+    }
+    throw error;
+  }
 }

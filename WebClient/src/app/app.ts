@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRouteSnapshot, NavigationEnd, ResolveEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ICON_PATHS, IconName } from './core/icons';
+import { MassageApi } from './core/massage-api';
 import { PosSession } from './core/pos-session';
 import { mainSiteUrl, shopSlugPattern, shopUrl } from './core/shop-host';
 import { ToastService } from './core/toast';
@@ -37,16 +38,30 @@ export class App implements OnInit {
   protected shopCode = '';
   protected shopCodeError = '';
   protected isSignupPage = false;
+  protected passwordDialogOpen = false;
+  protected passwordForm = { current: '', next: '', confirm: '' };
+  protected passwordError = '';
 
   constructor(
     protected readonly store: WorkspaceStore,
     protected readonly toast: ToastService,
     private readonly pos: PosSession,
     private readonly router: Router,
+    private readonly api: MassageApi,
     changeDetector: ChangeDetectorRef,
     destroyRef: DestroyRef,
   ) {
     store.connectView(() => changeDetector.markForCheck());
+    // Shared front-desk devices: never leave the last user's password in the form, and start the
+    // next user on the overview rather than on the page the last one had open.
+    // A lapsed shop can only renew: open the renewal page.
+    store.locked.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
+      void this.router.navigateByUrl('/settings?tab=renew');
+    });
+    store.sessionEnded.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
+      this.loginForm = { email: '', password: '' };
+      void this.router.navigateByUrl('/');
+    });
     // Set the section before the page activates, so its initial loads use the right branch filter.
     router.events.pipe(takeUntilDestroyed(destroyRef)).subscribe((event) => {
       if (event instanceof ResolveEnd) {
@@ -82,8 +97,15 @@ export class App implements OnInit {
     void this.router.navigateByUrl(section === 'overview' ? '/' : `/${section}`);
   }
 
-  protected login(): Promise<void> {
-    return this.store.login(this.loginForm.email, this.loginForm.password);
+  protected async login(): Promise<void> {
+    // The form is `novalidate`; without this the API's English validation text was all the user saw.
+    if (!this.loginForm.email.trim() || !this.loginForm.password) {
+      this.store.errorMessage = 'กรุณากรอกอีเมลและรหัสผ่าน';
+      return;
+    }
+    await this.store.login(this.loginForm.email, this.loginForm.password);
+    // Signed in: the password has done its job. A failed attempt keeps it so the user can fix a typo.
+    if (this.store.isAuthenticated) this.loginForm.password = '';
   }
 
   protected goToShop(): void {
@@ -113,6 +135,33 @@ export class App implements OnInit {
 
   protected logout(): void {
     this.store.logout();
+  }
+
+  protected openPasswordDialog(): void {
+    this.passwordForm = { current: '', next: '', confirm: '' };
+    this.passwordError = '';
+    this.store.errorMessage = '';
+    this.passwordDialogOpen = true;
+  }
+
+  protected closePasswordDialog(): void {
+    if (this.store.busy) return;
+    this.passwordDialogOpen = false;
+    this.passwordForm = { current: '', next: '', confirm: '' };
+  }
+
+  /** Every role can change their own password; Staff had no way to before. */
+  protected async changePassword(): Promise<void> {
+    this.passwordError = '';
+    const { current, next, confirm } = this.passwordForm;
+    if (!current) { this.passwordError = 'กรุณากรอกรหัสผ่านปัจจุบัน'; return; }
+    if (next.length < 12) { this.passwordError = 'รหัสผ่านใหม่ต้องมีอย่างน้อย 12 ตัวอักษร'; return; }
+    if (next !== confirm) { this.passwordError = 'รหัสผ่านใหม่และการยืนยันไม่ตรงกัน'; return; }
+    const error = await this.store.run(() => this.api.changePassword(current, next));
+    if (error === null) {
+      this.passwordDialogOpen = false;
+      this.passwordForm = { current: '', next: '', confirm: '' };
+    }
   }
 
   private setSection(section: Section | undefined): void {

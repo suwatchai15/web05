@@ -336,6 +336,7 @@ export class BookingPage implements OnInit {
   protected async setBookingStatus(status: 'Completed' | 'Cancelled'): Promise<void> {
     const appointment = this.editingAppointment;
     if (!appointment || this.store.busy) return;
+    if (status === 'Cancelled' && !confirm(`ยกเลิกคิวนัดของ “${this.store.customerName(appointment.customerId)}”? ยกเลิกแล้วย้อนกลับไม่ได้`)) return;
     const error = await this.store.run(async () => {
       this.store.replaceAppointment(await this.api.setAppointmentStatus(appointment.id, status));
     });

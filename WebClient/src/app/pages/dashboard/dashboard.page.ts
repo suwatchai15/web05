@@ -59,8 +59,13 @@ export class DashboardPage implements OnInit {
       .reduce((total, sale) => total + sale.total, 0);
   }
 
+  /** Customers with a booking that still stands; a cancelled one no longer brings them in. */
   protected get customerCountToday(): number {
-    return new Set(this.store.selectedAppointments.map((appointment) => appointment.customerId)).size;
+    return new Set(
+      this.store.selectedAppointments
+        .filter((appointment) => appointment.status !== 'Cancelled')
+        .map((appointment) => appointment.customerId),
+    ).size;
   }
 
   protected get activeRoomCount(): number {
@@ -87,7 +92,10 @@ export class DashboardPage implements OnInit {
     return this.countByStatus('Cancelled');
   }
 
-  protected async loadAppointments(): Promise<void> {
+  /** A cleared date input sends ''; keep the last real date, as the other date pickers do. */
+  protected async setDate(value: string): Promise<void> {
+    if (!value) return;
+    this.store.selectedDate = value;
     await Promise.all([this.store.loadAppointments(), this.loadSales()]);
   }
 
@@ -95,11 +103,16 @@ export class DashboardPage implements OnInit {
     await Promise.all([this.store.loadAppointments(), this.loadSales()]);
   }
 
+  private salesRequest = 0;
+
   private async loadSales(): Promise<void> {
     const branchId = this.store.dashboardBranchId === 'all' ? undefined : this.store.dashboardBranchId;
-    const { from, to } = this.store.selectedDayRange(branchId);
+    const request = ++this.salesRequest;
     await this.store.run(async () => {
-      this.sales = await this.api.sales(from, to, branchId);
+      const { from, to } = this.store.selectedDayRange(branchId);
+      const sales = await this.api.sales(from, to, branchId);
+      // Paging dates quickly: only the latest request may set the totals.
+      if (request === this.salesRequest) this.sales = sales;
     });
   }
 

@@ -8,7 +8,7 @@
   <div class="data-table-card">
     <div class="data-table-scroll">
     <table class="data-table branches-table" aria-label="รายการสาขา">
-      <thead><tr><th appSortHeader="name" [view]="branchView">ชื่อสาขา</th><th appSortHeader="address" [view]="branchView">ที่อยู่</th><th appSortHeader="timeZone" [view]="branchView">เขตเวลา</th>@if (store.canManage) { <th class="branches-actions-heading">จัดการ</th> }</tr></thead>
+      <thead><tr><th appSortHeader="name" [view]="branchView">ชื่อสาขา</th><th appSortHeader="address" [view]="branchView">ที่อยู่</th><th appSortHeader="timeZone" [view]="branchView">เขตเวลา</th><th>สถานะ</th>@if (store.canManage) { <th class="branches-actions-heading">จัดการ</th> }</tr></thead>
       <tbody>
         @if (store.branches.length) {
           @for (branch of branchView.rows(store.branches); track branch.id) {
@@ -16,9 +16,11 @@
               <td class="branch-name-cell">{{ branch.name }}</td>
               <td>{{ branch.address || 'ไม่ระบุที่อยู่' }}</td>
               <td><span class="branch-timezone">{{ branch.timeZone }}</span></td>
+              <td><span class="status" [class.confirmed]="branch.isActive">{{ branch.isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}</span></td>
               @if (store.canManage) {
                 <td class="branches-row-actions users-row-actions">
                   <button type="button" class="users-manage-button" (click)="editBranch(branch)" [disabled]="store.busy">แก้ไข</button>
+                  <button type="button" class="users-manage-button" (click)="toggleBranchActive(branch)" [disabled]="store.busy">{{ branch.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
                   <button type="button" class="users-delete-button" (click)="openBranchDeleteConfirm(branch)" [disabled]="store.busy">ลบ</button>
                 </td>
               }
@@ -57,7 +59,7 @@
       <span class="user-delete-icon" aria-hidden="true">!</span>
       <h2 id="branch-delete-title">ยืนยันการลบสาขา</h2>
       <p>ต้องการลบสาขา <strong>{{ deleteTarget.name }}</strong> หรือไม่?</p>
-      <p class="branch-delete-note">สาขาที่มีนัดหมายหรือรายการขายใช้งานอยู่จะลบไม่ได้</p>
+      <p class="branch-delete-note">สาขาที่เคยมีนัดหมาย รายการขาย หมอนวด หรือห้อง จะลบไม่ได้ ให้กด “ปิดใช้งาน” แทน สาขาที่ปิดแล้วไม่นับในเพดานของแพ็กเกจ</p>
       @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
       <div class="user-delete-actions"><button class="customer-cancel-button" type="button" (click)="cancelBranchDelete()" [disabled]="store.busy">ยกเลิก</button><button class="user-delete-confirm-button" type="button" (click)="confirmDeleteBranch()" [disabled]="store.busy">{{ store.busy ? 'กำลังลบ…' : 'ยืนยันลบ' }}</button></div>
     </section>

@@ -127,7 +127,7 @@
                 @if (editing.status === 'InProgress') {
                   <button type="button" class="booking-status-button" [disabled]="store.busy" (click)="setBookingStatus('Completed')">เสร็จสิ้น</button>
                 }
-                @if ((editing.status === 'Scheduled' || editing.status === 'InProgress') && !editing.paidSaleId) {
+                @if ((editing.status === 'Scheduled' || editing.status === 'InProgress' || editing.status === 'Completed') && !editing.paidSaleId) {
                   <button type="button" class="booking-status-button danger" [disabled]="store.busy" (click)="setBookingStatus('Cancelled')">ยกเลิกคิว</button>
                 }
               </span>

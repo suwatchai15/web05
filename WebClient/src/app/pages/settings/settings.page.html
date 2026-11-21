@@ -39,6 +39,12 @@
   </nav>
 
   <div class="settings-content">
+    @if (store.subscriptionLocked) {
+      <div class="subscription-warning settings-locked" role="status">
+        <span>แพ็กเกจของร้านหมดอายุแล้ว ส่งคำขอต่ออายุพร้อมสลิปที่แท็บ “จ่ายเพื่อต่ออายุ” เมื่อผู้ดูแลยืนยันแล้วกดตรวจสอบอีกครั้ง</span>
+        <button type="button" class="primary-button" [disabled]="store.busy" (click)="recheckSubscription()">ตรวจสอบอีกครั้ง</button>
+      </div>
+    }
     @if (store.errorMessage && !tierForm && !ruleForm && !ruleDeleteTarget && !rewardForm && !rewardDeleteTarget) {
       <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
     }

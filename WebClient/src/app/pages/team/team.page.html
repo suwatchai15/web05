@@ -116,7 +116,7 @@
       </ng-select>
     </label>
     @if (selectedScheduleStaff) {
-      <div class="schedule-section-heading"><div><strong>เวลาทำงานประจำ</strong><small>ปล่อยวันว่างไว้เพื่อกำหนดเป็นวันหยุดประจำ · เพิ่มได้หลายช่วงต่อวัน</small></div>@if (store.canManage) { <button class="primary-button" type="button" [disabled]="store.busy" (click)="saveSchedule()">บันทึกตารางรายสัปดาห์</button> }</div>
+      <div class="schedule-section-heading"><div><strong>เวลาทำงานประจำ</strong><small>ปล่อยวันว่างไว้เพื่อกำหนดเป็นวันหยุดประจำ · เพิ่มได้หลายช่วงต่อวัน</small></div>@if (store.canManage) { <button class="primary-button" type="button" [disabled]="store.busy || scheduleLoadedFor !== scheduleStaffId" (click)="saveSchedule()">บันทึกตารางรายสัปดาห์</button> }</div>
       <div class="weekly-schedule">
         @for (day of scheduleDays; track day.dayOfWeek) {
           <div class="schedule-day"><strong>{{ dayName(day.dayOfWeek) }}</strong>

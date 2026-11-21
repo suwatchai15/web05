@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { MassageApi } from '../../core/massage-api';
@@ -17,7 +17,7 @@ const emptyBranchForm = () => ({ name: '', address: '', timeZone: 'Asia/Bangkok'
   styleUrl: '../../workspace.scss',
   templateUrl: './branches.page.html',
 })
-export class BranchesPage {
+export class BranchesPage implements OnInit {
   /** Sort + paging for the branch table. */
   protected readonly branchView = new TableView<Branch>({
     name: (branch) => branch.name,
@@ -40,6 +40,12 @@ export class BranchesPage {
     this.branchForm = emptyBranchForm();
     this.branchFormDialogOpen = true;
   }
+
+  /** The branch ceiling may have changed since login (a renewal to a bigger or smaller plan), so re-read it. */
+  ngOnInit(): void {
+    void this.store.run(() => this.store.reloadPlanLimits());
+  }
+
 
   protected editBranch(branch: Branch): void {
     this.editingBranchId = branch.id;
@@ -74,6 +80,19 @@ export class BranchesPage {
 
   protected cancelBranchDelete(): void {
     if (!this.store.busy) this.branchDeleteTarget = null;
+  }
+
+  /**
+   * A branch that ever had staff, rooms or sales can't be deleted, so closing it is how a shop gets
+   * back under a smaller plan's branch limit. The API refuses the last active branch and one with open bookings.
+   */
+  protected async toggleBranchActive(branch: Branch): Promise<void> {
+    const opening = !branch.isActive;
+    if (!opening && !confirm(`ปิดใช้งานสาขา “${branch.name}”? สาขาที่ปิดจะไม่แสดงให้เลือกใช้งาน`)) return;
+    await this.store.run(async () => {
+      await this.api.setBranchActive(branch.id, opening);
+      await this.store.loadWorkspace();
+    });
   }
 
   protected async confirmDeleteBranch(): Promise<void> {

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +11,15 @@ namespace MassagePlatform.WebApi.Controllers;
 [Route("api/services")]
 public sealed class ServicesController(TenantDbContext db) : ControllerBase
 {
+    /// <summary>All services with their isActive flag (the settings page lists inactive ones too);
+    /// <c>?activeOnly=true</c> returns only the ones that can be booked or sold.</summary>
     [HttpGet]
-    public Task<List<MassageService>> List(CancellationToken ct) => db.Services.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct);
+    public Task<List<MassageService>> List([FromQuery] bool activeOnly, CancellationToken ct)
+    {
+        var services = db.Services.AsNoTracking();
+        if (activeOnly) services = services.Where(x => x.IsActive);
+        return services.OrderBy(x => x.Name).ToListAsync(ct);
+    }
 
     [HttpPost]
     [Authorize(Roles = "Owner,Manager")]
@@ -40,11 +48,33 @@ public sealed class ServicesController(TenantDbContext db) : ControllerBase
     {
         var service = await db.Services.FindAsync([id], ct);
         if (service is null) return NotFound();
+        if (await OpenAppointmentsConflictAsync(id, ct) is { } conflict) return conflict;
         db.Services.Remove(service);
         try { await db.SaveChangesAsync(ct); return NoContent(); }
         catch (DbUpdateException) { return Conflict(new { error = "ลบบริการนี้ไม่ได้ เพราะยังมีข้อมูลที่ใช้บริการนี้อยู่" }); }
     }
+
+    [HttpPatch("{id:guid}/active")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> SetActive(Guid id, SetServiceActiveRequest request, CancellationToken ct)
+    {
+        var service = await db.Services.FindAsync([id], ct);
+        if (service is null) return NotFound();
+        if (!request.IsActive && service.IsActive && await OpenAppointmentsConflictAsync(id, ct) is { } conflict) return conflict;
+        service.IsActive = request.IsActive;
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    /// <summary>409 when removing or switching off this service would strand open appointments, otherwise null.</summary>
+    private async Task<IActionResult?> OpenAppointmentsConflictAsync(Guid id, CancellationToken ct)
+    {
+        var count = await db.Appointments.Open().CountAsync(x => x.ServiceId == id, ct);
+        return count == 0 ? null : Conflict(new { error = $"บริการนี้ยังมีคิวนัดที่ยังไม่ปิด {count} รายการ กรุณาย้ายหรือยกเลิกคิวก่อน" });
+    }
 }
+
+public sealed record SetServiceActiveRequest(bool IsActive);
 
 public sealed record ServiceRequest([Required, StringLength(160, MinimumLength = 1)] string Name,
     [Range(5, 1440)] int DurationMinutes, [Range(typeof(decimal), "0", "99999999")] decimal Price);

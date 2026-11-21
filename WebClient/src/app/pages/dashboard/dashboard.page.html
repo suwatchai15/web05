@@ -26,7 +26,7 @@
   </div>
   <div class="dashboard-columns">
     <section class="dashboard-card next-bookings">
-      <div class="card-heading"><div><h2>นัดหมายตามวันที่เลือก</h2><p>รายการจากฐานข้อมูลของร้าน</p></div><input aria-label="เลือกวันที่" type="date" [(ngModel)]="store.selectedDate" (ngModelChange)="loadAppointments()"></div>
+      <div class="card-heading"><div><h2>นัดหมายตามวันที่เลือก</h2><p>รายการจากฐานข้อมูลของร้าน</p></div><input aria-label="เลือกวันที่" type="date" [ngModel]="store.selectedDate" (ngModelChange)="setDate($event)"></div>
       @if (store.selectedAppointments.length) {
         @for (appointment of upcomingAppointments; track appointment.id) {
           <article class="booking-row">

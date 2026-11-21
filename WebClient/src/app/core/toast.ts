@@ -28,7 +28,8 @@ export class ToastService {
 export const toastInterceptor: HttpInterceptorFn = (request, next) => {
   const toast = inject(ToastService);
   const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method);
-  const isLogin = /(?:^|\/)auth\/login(?:$|[?#])/.test(request.url);
+  // Signing in, signing up and redeeming the signup handoff aren't "saves", so they get no success toast.
+  const isLogin = /(?:^|\/)(?:auth\/(?:login|handoff)|signup)(?:$|[?#/])/.test(request.url);
 
   return next(request).pipe(
     tap((event) => {

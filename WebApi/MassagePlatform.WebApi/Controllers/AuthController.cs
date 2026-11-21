@@ -49,7 +49,7 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
         // Lets the shop app warn before the trial/plan ends instead of cutting users off mid-sale.
         var subscription = await platformDb.Subscriptions.AsNoTracking()
             .Where(x => x.TenantId == tenantScope.TenantId)
-            .Select(x => new { x.EndsAt, x.PlanId })
+            .Select(x => new { x.EndsAt, x.PlanId, x.Status, x.StartsAt })
             .SingleOrDefaultAsync(cancellationToken);
         return Ok(new UserResponse(
             User.FindFirstValue(ClaimTypes.NameIdentifier)!,
@@ -58,11 +58,46 @@ public sealed class AuthController(TenantDbContext db, MassagePlatform.WebApi.Te
             User.FindFirstValue("full_name"),
             User.FindFirstValue("phone_number"),
             subscription?.EndsAt,
-            subscription?.PlanId == PlatformDbContext.TrialPlanId));
+            subscription?.PlanId == PlatformDbContext.TrialPlanId,
+            // Same rule as TenantResolutionMiddleware: no subscription row means no limits.
+            subscription is null || TenantSubscriptionAccessPolicy.IsActive(subscription.Status,
+                subscription.StartsAt, subscription.EndsAt, DateTimeOffset.UtcNow)));
+    }
+
+    /// <summary>
+    /// Lets any signed-in shop user change their own password. Bumping SessionVersion signs out their other
+    /// devices, so the caller gets a fresh token (same shape as login) to stay signed in here.
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize(Roles = "Owner,Manager,Staff")]
+    [EnableRateLimiting("login")]
+    public async Task<ActionResult<TokenResponse>> ChangePassword(ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        // Checked here rather than with [MinLength] so the error is a Thai `{ error }` like the rest of the API.
+        if (string.IsNullOrEmpty(request.NewPassword) || request.NewPassword.Length < 12)
+            return BadRequest(new { error = "รหัสผ่านใหม่ต้องมีอย่างน้อย 12 ตัวอักษร" });
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Unauthorized();
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+        if (user is null) return Unauthorized();
+        // 400, not 401: a 401 would make the client end the session over a typo.
+        if (string.IsNullOrEmpty(request.CurrentPassword) ||
+            !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+            return BadRequest(new { error = "รหัสผ่านปัจจุบันไม่ถูกต้อง" });
+        if (request.NewPassword == request.CurrentPassword)
+            return BadRequest(new { error = "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านปัจจุบัน" });
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.SessionVersion++;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(new TokenResponse(tokens.CreateTenantToken(tenantScope.TenantId!.Value, user.Id, user.Email,
+            user.Role, user.SessionVersion, user.FullName, user.PhoneNumber)));
     }
 }
+
+public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
 public sealed record HandoffRequest([Required, StringLength(128)] string Code);
 public sealed record TenantLoginRequest([Required, EmailAddress] string Email, [Required] string Password);
 public sealed record UserResponse(string Id, string Email, string Role, string? FullName, string? PhoneNumber,
-    DateTimeOffset? SubscriptionEndsAt = null, bool IsTrial = false);
+    DateTimeOffset? SubscriptionEndsAt = null, bool IsTrial = false, bool SubscriptionActive = true);

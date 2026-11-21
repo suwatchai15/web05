@@ -48,11 +48,21 @@ public sealed class TenantResolutionMiddleware(
             return;
         }
 
+        var tokenTenantId = context.User.FindFirstValue("tenant_id");
+        if (context.User.Identity?.IsAuthenticated == true &&
+            !string.Equals(tokenTenantId, tenant.Id.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = "บัญชีนี้ไม่ได้อยู่ในร้านนี้ กรุณาเข้าสู่ระบบใหม่" });
+            return;
+        }
+
         var subscription = await platformDb.Subscriptions.AsNoTracking()
             .Where(x => x.TenantId == tenant.Id)
             .Select(x => new { x.Status, x.StartsAt, x.EndsAt })
             .SingleOrDefaultAsync(context.RequestAborted);
-        if (subscription is not null &&
+        // Runs after the token-tenant check, so the routes let through below never serve another shop's token.
+        if (subscription is not null && !IsAllowedWithoutSubscription(path) &&
             !TenantSubscriptionAccessPolicy.IsActive(subscription.Status, subscription.StartsAt,
                 subscription.EndsAt, DateTimeOffset.UtcNow))
         {
@@ -65,16 +75,17 @@ public sealed class TenantResolutionMiddleware(
             return;
         }
 
-        var tokenTenantId = context.User.FindFirstValue("tenant_id");
-        if (context.User.Identity?.IsAuthenticated == true &&
-            !string.Equals(tokenTenantId, tenant.Id.ToString(), StringComparison.OrdinalIgnoreCase))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { error = "บัญชีนี้ไม่ได้อยู่ในร้านนี้ กรุณาเข้าสู่ระบบใหม่" });
-            return;
-        }
-
         tenantScope.Set(tenant.Id, tenant.DatabaseName);
         await next(context);
     }
+
+    /// <summary>
+    /// What a shop with an expired trial/plan can still reach: signing in, reading its session and the renewal
+    /// pages (SubscriptionController is Owner/Manager only), so it can renew instead of being locked out.
+    /// </summary>
+    public static bool IsAllowedWithoutSubscription(PathString path) =>
+        path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/api/auth/me", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/api/auth/handoff", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWithSegments("/api/subscription", StringComparison.OrdinalIgnoreCase);
 }

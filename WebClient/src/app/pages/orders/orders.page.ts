@@ -95,11 +95,15 @@ export class OrdersPage implements OnInit {
     await this.loadOrders(() => this.store.reloadAppointments());
   }
 
+  private ordersRequest = 0;
+
   private async loadOrders(alongside?: () => Promise<void>): Promise<void> {
     const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
+    const request = ++this.ordersRequest;
     await this.store.run(async () => {
       const [sales] = await Promise.all([this.api.sales(from, to, this.store.selectedBranchId), alongside?.()]);
-      this.orderSales = sales;
+      // Paging dates quickly: only the latest request may set the list, so it matches the picker.
+      if (request === this.ordersRequest) this.orderSales = sales;
     });
   }
 }

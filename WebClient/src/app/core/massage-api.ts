@@ -62,6 +62,17 @@ export class MassageApi {
     sessionStorage.setItem(this.tokenKey, response.accessToken);
   }
 
+  /**
+   * Changes the signed-in user's own password. The API signs out their other devices and returns a
+   * fresh token for this one, so the session continues.
+   */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const response = await firstValueFrom(
+      this.http.post<{ accessToken: string }>('/api/auth/change-password', { currentPassword, newPassword }, this.options()),
+    );
+    sessionStorage.setItem(this.tokenKey, response.accessToken);
+  }
+
   /** Exchanges the single-use code from signup (on the main domain) for a session on this shop's host. */
   async redeemHandoff(code: string): Promise<void> {
     const response = await firstValueFrom(
@@ -351,6 +362,11 @@ export class MassageApi {
     return firstValueFrom(this.http.delete<void>(`/api/branches/${id}`, this.options()));
   }
 
+  /** Closes or reopens a branch; refused for the last active one, one with open bookings, or past the plan limit. */
+  async setBranchActive(id: string, isActive: boolean): Promise<void> {
+    await firstValueFrom(this.http.patch(`/api/branches/${id}/active`, { isActive }, this.options()));
+  }
+
   createService(value: { name: string; durationMinutes: number; price: number }): Promise<MassageService> {
     return firstValueFrom(this.http.post<MassageService>('/api/services', value, this.options()));
   }
@@ -361,6 +377,11 @@ export class MassageApi {
 
   deleteService(id: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/services/${id}`, this.options()));
+  }
+
+  /** Retires or brings back a service; retiring is refused while open bookings use it. */
+  async setServiceActive(id: string, isActive: boolean): Promise<void> {
+    await firstValueFrom(this.http.patch(`/api/services/${id}/active`, { isActive }, this.options()));
   }
 
   createStaff(value: { branchId: string; name: string; email: string }): Promise<StaffMember> {

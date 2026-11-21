@@ -79,6 +79,9 @@
       </nav>
       <div class="sidebar-bottom">
         <div class="profile"><span class="avatar">ร</span><span class="profile-copy"><strong>{{ store.fullName || store.email }}</strong><small>{{ store.tenantSlug }}</small></span></div>
+        @if (!store.subscriptionLocked) {
+          <button type="button" class="logout-button" (click)="openPasswordDialog()">เปลี่ยนรหัสผ่าน</button>
+        }
         <button type="button" class="logout-button" (click)="logout()">ออกจากระบบ</button>
       </div>
     </aside>
@@ -115,6 +118,26 @@
       </div>
       <footer class="app-footer">Massage Platform <span>·</span> {{ store.tenantSlug }}</footer>
     </main>
+    @if (passwordDialogOpen) {
+      <div class="branch-dialog-backdrop" (click)="closePasswordDialog()">
+        <section class="branch-dialog" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" (click)="$event.stopPropagation()" (keydown.escape)="closePasswordDialog()">
+          <button class="dialog-close" type="button" aria-label="ปิด" (click)="closePasswordDialog()">×</button>
+          <p class="eyebrow">บัญชีของฉัน</p>
+          <h2 id="password-dialog-title">เปลี่ยนรหัสผ่าน</h2>
+          <p class="branch-dialog-description">อุปกรณ์อื่นที่เข้าสู่ระบบด้วยบัญชีนี้จะถูกออกจากระบบ</p>
+          <form class="form-stack" (ngSubmit)="changePassword()">
+            <label>รหัสผ่านปัจจุบัน<input name="currentPassword" type="password" [(ngModel)]="passwordForm.current" required autocomplete="current-password"></label>
+            <label>รหัสผ่านใหม่ (อย่างน้อย 12 ตัวอักษร)<input name="newPassword" type="password" [(ngModel)]="passwordForm.next" required minlength="12" autocomplete="new-password"></label>
+            <label>ยืนยันรหัสผ่านใหม่<input name="confirmPassword" type="password" [(ngModel)]="passwordForm.confirm" required autocomplete="new-password"></label>
+            @if (passwordError || store.errorMessage) { <div class="error-banner" role="alert">{{ passwordError || store.errorMessage }}</div> }
+            <div class="form-actions">
+              <button class="primary-button" type="submit" [disabled]="store.busy">{{ store.busy ? 'กำลังบันทึก…' : 'เปลี่ยนรหัสผ่าน' }}</button>
+              <button class="customer-cancel-button" type="button" (click)="closePasswordDialog()">ยกเลิก</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    }
     @if (store.branchDialogOpen) {
       <div class="branch-dialog-backdrop" (click)="store.closeBranchDialog()">
         <section class="branch-dialog" role="dialog" aria-modal="true" aria-labelledby="branch-dialog-title" (click)="$event.stopPropagation()">

@@ -45,6 +45,7 @@ public sealed class StaffScheduleController(TenantDbContext db) : ControllerBase
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await StrandedAppointmentsConflictAsync(id, parsed, null, ct) is { } conflict) return conflict;
         var existing = await db.WeeklyScheduleShifts.Where(x => x.StaffId == id).ToListAsync(ct);
         db.WeeklyScheduleShifts.RemoveRange(existing);
         await db.SaveChangesAsync(ct);
@@ -89,6 +90,10 @@ public sealed class StaffScheduleController(TenantDbContext db) : ControllerBase
             return BadRequest(new { error = "เวลาทำงานพิเศษต้องมีกะทำงานรูปแบบ HH:mm ที่ถูกต้องและไม่ซ้อนกัน" });
         }
 
+        if (await db.StaffScheduleExceptions.AnyAsync(x => x.StaffId == id && x.Date == date, ct))
+            return Conflict(new { error = "วันที่นี้มีตารางงานพิเศษอยู่แล้ว" });
+        if (await StrandedAppointmentsConflictAsync(id, null, (date, ranges), ct) is { } conflict) return conflict;
+
         var exception = new StaffScheduleException
         {
             StaffId = id, Date = date, IsDayOff = request.IsDayOff,
@@ -114,9 +119,76 @@ public sealed class StaffScheduleController(TenantDbContext db) : ControllerBase
         var exception = await db.StaffScheduleExceptions
             .SingleOrDefaultAsync(x => x.Id == exceptionId && x.StaffId == id, ct);
         if (exception is null) return NotFound();
+        // Removing an exception puts the weekly hours back on that date, which can strand bookings too.
+        if (await StrandedAppointmentsConflictAsync(id, null, (exception.Date, null), ct) is { } conflict) return conflict;
         db.StaffScheduleExceptions.Remove(exception);
         await db.SaveChangesAsync(ct);
         return NoContent();
+    }
+
+    /// <summary>
+    /// 409 when the proposed schedule would push this therapist's future open (unpaid, not cancelled) bookings
+    /// outside working hours, otherwise null. <paramref name="weekly"/> replaces the weekly shifts;
+    /// <paramref name="exception"/> sets one date's exception shifts (empty = day off, null shifts = removed).
+    /// </summary>
+    private async Task<IActionResult?> StrandedAppointmentsConflictAsync(Guid staffId,
+        IReadOnlyList<(int Day, List<ScheduleTimeRange> Shifts)>? weekly,
+        (DateOnly Date, IReadOnlyList<ScheduleTimeRange>? Shifts)? exception, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var appointments = await db.Appointments.AsNoTracking().Open()
+            .Where(x => x.StaffId == staffId && x.StartsAt >= now)
+            .OrderBy(x => x.StartsAt).ToListAsync(ct);
+        if (appointments.Count == 0) return null;
+
+        var branchIds = appointments.Select(x => x.BranchId).Distinct().ToList();
+        var zoneIds = await db.Branches.AsNoTracking().Where(x => branchIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.TimeZone, ct);
+        var currentWeekly = (await db.WeeklyScheduleShifts.AsNoTracking().Where(x => x.StaffId == staffId).ToListAsync(ct))
+            .ToLookup(x => x.DayOfWeek, x => new ScheduleTimeRange(x.StartTime, x.EndTime));
+        var currentExceptions = (await db.StaffScheduleExceptions.AsNoTracking().Include(x => x.Shifts)
+                .Where(x => x.StaffId == staffId).ToListAsync(ct))
+            .ToDictionary(x => x.Date, x => (IReadOnlyList<ScheduleTimeRange>)(x.IsDayOff
+                ? []
+                : x.Shifts.OrderBy(s => s.StartTime).Select(s => new ScheduleTimeRange(s.StartTime, s.EndTime)).ToList()));
+        var proposedWeekly = weekly is null
+            ? currentWeekly
+            : weekly.SelectMany(day => day.Shifts.Select(shift => (day.Day, shift))).ToLookup(x => x.Day, x => x.shift);
+        var proposedExceptions = new Dictionary<DateOnly, IReadOnlyList<ScheduleTimeRange>>(currentExceptions);
+        if (exception is { } change)
+        {
+            if (change.Shifts is null) proposedExceptions.Remove(change.Date);
+            else proposedExceptions[change.Date] = change.Shifts;
+        }
+
+        var count = 0;
+        DateTimeOffset? first = null;
+        foreach (var appointment in appointments)
+        {
+            if (!zoneIds.TryGetValue(appointment.BranchId, out var zoneId) || FindTimeZone(zoneId) is not { } zone)
+                continue;
+            // Only bookings this change pushes out of hours: one already outside them isn't made worse, and
+            // counting it would block every unrelated edit until it is fixed.
+            if (!StaffScheduleRules.Fits(appointment.StartsAt, appointment.EndsAt, zone, currentWeekly, currentExceptions) ||
+                StaffScheduleRules.Fits(appointment.StartsAt, appointment.EndsAt, zone, proposedWeekly, proposedExceptions))
+                continue;
+            count++;
+            first ??= TimeZoneInfo.ConvertTime(appointment.StartsAt, zone);
+        }
+
+        return count == 0
+            ? null
+            : Conflict(new
+            {
+                error = $"ตารางงานใหม่ทำให้คิวนัดที่ยังไม่ปิด {count} รายการอยู่นอกเวลาทำงาน " +
+                        $"(คิวแรก {first!.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}) กรุณาย้ายหรือยกเลิกคิวก่อน"
+            });
+    }
+
+    private static TimeZoneInfo? FindTimeZone(string id)
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException) { return null; }
     }
 
     private static List<ScheduleTimeRange>? ParseShifts(IReadOnlyList<ScheduleShiftRequest> shifts)

@@ -21,6 +21,7 @@
             @if (store.canManage) {
               <td class="users-row-actions">
                 <button class="users-manage-button" type="button" (click)="editService(service)" [disabled]="store.busy">แก้ไข</button>
+                <button class="users-manage-button" type="button" (click)="toggleServiceActive(service)" [disabled]="store.busy">{{ service.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
                 <button class="users-delete-button" type="button" (click)="serviceDeleteTarget = service" [disabled]="store.busy">ลบ</button>
               </td>
             }
@@ -44,5 +45,5 @@
   </section></div>
 }
 @if (serviceDeleteTarget; as service) {
-  <div class="user-dialog-backdrop" (click)="cancelServiceDelete()"><section class="branch-delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="service-delete-title" (click)="$event.stopPropagation()"><div class="user-delete-icon">!</div><h2 id="service-delete-title">ยืนยันลบบริการ</h2><p>ต้องการลบบริการ <strong>{{ service.name }}</strong> หรือไม่?</p><div class="user-delete-actions"><button type="button" class="customer-cancel-button" (click)="cancelServiceDelete()">ยกเลิก</button><button type="button" class="user-delete-confirm-button" [disabled]="store.busy" (click)="confirmDeleteService()">ยืนยันลบ</button></div></section></div>
+  <div class="user-dialog-backdrop" (click)="cancelServiceDelete()"><section class="branch-delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="service-delete-title" (click)="$event.stopPropagation()"><div class="user-delete-icon">!</div><h2 id="service-delete-title">ยืนยันลบบริการ</h2><p>ต้องการลบบริการ <strong>{{ service.name }}</strong> หรือไม่?</p><p class="branch-delete-note">บริการที่เคยมีคิวนัดจะลบไม่ได้ ให้กด “ปิดใช้งาน” แทน</p>@if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }<div class="user-delete-actions"><button type="button" class="customer-cancel-button" (click)="cancelServiceDelete()">ยกเลิก</button><button type="button" class="user-delete-confirm-button" [disabled]="store.busy" (click)="confirmDeleteService()">ยืนยันลบ</button></div></section></div>
 }

@@ -30,10 +30,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    // Shop and platform-admin logins: slows password guessing from one address.
+    // Shop and platform-admin logins: slows password guessing from one address. Partitioned per address *and*
+    // host (= shop), so devices of different shops behind one NAT don't share a single budget.
     options.AddPolicy("login", context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}|{context.Request.Host.Host.ToLowerInvariant()}",
             _ => new FixedWindowRateLimiterOptions
             {
                 AutoReplenishment = true,

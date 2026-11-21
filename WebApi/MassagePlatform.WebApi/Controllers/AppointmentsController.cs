@@ -55,8 +55,7 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Same lock as paying: otherwise an edit read before a payment could overwrite the paid appointment's
         // staff/room/service after the sale was checked against them.
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock({SalesController.SaleNumberLockKey})", ct);
+        await db.Database.SaleLockAsync(ct);
         var appointment = await db.Appointments.FindAsync([id], ct);
         if (appointment is null) return NotFound();
         if (appointment.Status == "Cancelled" || appointment.Status == "Completed")
@@ -82,12 +81,16 @@ public sealed class AppointmentsController(TenantDbContext db) : ControllerBase
             return BadRequest(new { error = "สถานะต้องเป็นกำลังให้บริการ เสร็จสิ้น หรือยกเลิก" });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Same lock as paying and voiding, so a status change can't race a payment of this appointment.
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock({SalesController.SaleNumberLockKey})", ct);
+        await db.Database.SaleLockAsync(ct);
         var appointment = await db.Appointments.FindAsync([id], ct);
         if (appointment is null) return NotFound();
-        if (appointment.Status is "Completed" or "Cancelled")
+        // Completed -> Cancelled is the only way out of an unpaid completed visit (e.g. a no-pay walk-out);
+        // a paid one must have its bill voided first.
+        if (appointment.Status == "Cancelled" ||
+            (appointment.Status == "Completed" && request.Status != "Cancelled"))
             return Conflict(new { error = "คิวนัดที่เสร็จสิ้นหรือยกเลิกแล้วเปลี่ยนสถานะไม่ได้" });
+        if (appointment.Status == "Completed" && appointment.PaidSaleId.HasValue)
+            return Conflict(new { error = "คิวนัดที่ชำระเงินแล้วยกเลิกไม่ได้ กรุณายกเลิกบิลก่อน" });
         if (appointment.PaidSaleId.HasValue && request.Status != "Completed")
             return Conflict(new { error = "คิวนัดที่ชำระเงินแล้วเปลี่ยนสถานะได้เป็นเสร็จสิ้นเท่านั้น" });
         if (request.Status == "InProgress" && appointment.Status != "Scheduled")

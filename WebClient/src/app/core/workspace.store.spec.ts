@@ -159,4 +159,50 @@ describe('WorkspaceStore', () => {
 
     expect(store.planLimits).toBeNull();
   });
+
+  describe('session end', () => {
+    const expired = () => new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' });
+
+    beforeEach(() => {
+      api['logout'] = vi.fn();
+    });
+
+    it('keeps "session expired" when a second request of the same expiry also fails', async () => {
+      store.isAuthenticated = true;
+      await Promise.all([
+        store.run(async () => { throw expired(); }),
+        store.run(async () => { throw expired(); }),
+      ]);
+      expect(store.isAuthenticated).toBe(false);
+      expect(store.errorMessage).toContain('เซสชันหมดอายุ');
+      expect(store.errorMessage).not.toContain('ตรวจสอบอีเมลและรหัสผ่าน');
+    });
+
+    it('starts the next user on today\'s overview and tells the shell to clear the login form', () => {
+      const ended = vi.fn();
+      store.sessionEnded.subscribe(ended);
+      store.activeSection = 'users';
+      store.selectedDate = '2026-01-01';
+      store.logout();
+      expect(store.activeSection).toBe('overview');
+      expect(store.selectedDate).not.toBe('2026-01-01');
+      expect(ended).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not refill the workspace when it finishes loading after logout', async () => {
+      let resolveBranches!: (value: unknown) => void;
+      api['branches'] = vi.fn().mockReturnValue(new Promise((resolve) => { resolveBranches = resolve; }));
+      const loading = store.loadWorkspace();
+      store.logout();
+      resolveBranches([{ id: 'branch', name: 'สาขา', address: null, timeZone: 'Asia/Bangkok', isActive: true }]);
+      await loading;
+      expect(store.branches).toEqual([]);
+      expect(store.workspaceLoaded).toBe(false);
+    });
+
+    it('says "too many attempts" in Thai for HTTP 429', async () => {
+      await store.run(async () => { throw new HttpErrorResponse({ status: 429 }); });
+      expect(store.errorMessage).toBe('ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่');
+    });
+  });
 });

@@ -62,6 +62,16 @@ export class ServicesPage {
     this.serviceDeleteTarget = null;
   }
 
+  /** A used service can't be deleted; retiring hides it from Booking and POS but keeps its history. */
+  protected async toggleServiceActive(service: MassageService): Promise<void> {
+    const reopening = !service.isActive;
+    if (!reopening && !confirm(`ปิดใช้งานบริการ “${service.name}”? จะไม่แสดงให้เลือกในการจองและ POS`)) return;
+    await this.store.run(async () => {
+      await this.api.setServiceActive(service.id, reopening);
+      await this.store.reloadServices();
+    });
+  }
+
   protected async confirmDeleteService(): Promise<void> {
     const service = this.serviceDeleteTarget;
     if (!service) return;

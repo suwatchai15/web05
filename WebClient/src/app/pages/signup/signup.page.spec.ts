@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MassageApi } from '../../core/massage-api';
 import { WorkspaceStore } from '../../core/workspace.store';
-import { SignupPage } from './signup.page';
+import { SignupPage, signupProblem } from './signup.page';
 
 describe('SignupPage', () => {
   let api: { trialSignup: ReturnType<typeof vi.fn>; site: ReturnType<typeof vi.fn> };
@@ -62,5 +62,14 @@ describe('SignupPage', () => {
     await (page as any).submit();
 
     expect(api.trialSignup).not.toHaveBeenCalled();
+  });
+
+  it('explains an incomplete form in Thai before sending it', () => {
+    const valid = { businessName: 'บ้านสบาย', ownerName: 'สมชาย', email: 'owner@example.com', phoneNumber: '081 234 5678', password: 'a-long-password' };
+    expect(signupProblem(valid)).toBe('');
+    expect(signupProblem({ ...valid, businessName: ' ' })).toContain('ชื่อร้าน');
+    expect(signupProblem({ ...valid, email: 'abc' })).toContain('อีเมล');
+    expect(signupProblem({ ...valid, phoneNumber: 'call me' })).toContain('เบอร์โทร');
+    expect(signupProblem({ ...valid, password: 'short' })).toContain('12');
   });
 });

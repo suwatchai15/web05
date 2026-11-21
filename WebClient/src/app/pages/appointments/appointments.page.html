@@ -46,6 +46,10 @@
                   <button class="users-delete-button" type="button" [disabled]="store.busy" (click)="updateAppointmentStatus(appointment, 'Cancelled')">ยกเลิก</button>
                 } @else if (checkout.canPay(appointment)) {
                   <button class="appointment-pay-button" type="button" [disabled]="store.busy" (click)="checkout.pay(appointment)">ชำระ</button>
+                  @if (appointment.status === 'Completed' && !appointment.paidSaleId) {
+                    <!-- Finished but never paid (the customer left): without this it would wait for payment forever. -->
+                    <button class="users-delete-button" type="button" [disabled]="store.busy" (click)="updateAppointmentStatus(appointment, 'Cancelled')">ยกเลิก</button>
+                  }
                 } @else {
                   <span class="appointment-no-actions">—</span>
                 }

@@ -41,6 +41,13 @@ export class WorkspaceStore {
   currentUserRole = '';
   subscriptionEndsAt: string | null = null;
   isTrial = false;
+  /**
+   * The trial/plan has lapsed. The API then refuses everything but signing in and renewing, so an
+   * Owner/Manager is kept on the renewal page instead of being logged out with no way to pay.
+   */
+  subscriptionLocked = false;
+  /** Fires when the shop becomes locked, so the shell can open the renewal page. */
+  readonly locked = new Subject<void>();
   /** Plan limits and usage; null until loaded (or if loading failed), which never blocks anything. */
   planLimits: PlanLimitsStatus | null = null;
   selectedDate = todayValue(defaultTimeZone);
@@ -59,6 +66,13 @@ export class WorkspaceStore {
   demoDataStatus: DemoDataStatus | null = null;
   /** Emits the new branch id whenever the working branch changes, so pages can reload branch-scoped data. */
   readonly branchChanged = new Subject<string>();
+  /** Fires when a session ends (logout, expiry, access revoked), so the shell can clear the login form. */
+  readonly sessionEnded = new Subject<void>();
+  /**
+   * Bumped on every logout. Work started in an earlier session (a late 401 or a late workspace load)
+   * must not overwrite the logged-out state or its message.
+   */
+  private session = 0;
   private notifyView: () => void = () => {};
   /** Date/branch filter the current `appointments` were fetched for. */
   private appointmentsKey = '';
@@ -84,11 +98,13 @@ export class WorkspaceStore {
   }
 
   canView(section: Section): boolean {
+    if (this.subscriptionLocked) return section === 'settings';
     return this.canManage || !manageOnlySections.has(section);
   }
 
   /** Thai warning shown while the trial/plan is about to end, so the shop isn't cut off mid-sale. */
   subscriptionWarning(now = new Date()): string {
+    if (this.subscriptionLocked) return 'แพ็กเกจของร้านหมดอายุแล้ว ระบบเปิดให้ใช้เฉพาะการต่ออายุ เมื่อผู้ดูแลยืนยันการชำระเงินแล้วกด “ตรวจสอบอีกครั้ง”';
     if (!this.subscriptionEndsAt) return '';
     const endsAt = new Date(this.subscriptionEndsAt);
     const msLeft = endsAt.getTime() - now.getTime();
@@ -97,7 +113,7 @@ export class WorkspaceStore {
     const when = subscriptionEndLabel(endsAt);
     const hoursLeft = Math.ceil(msLeft / (60 * 60 * 1000));
     const remaining = hoursLeft <= 24 ? `อีก ${hoursLeft} ชั่วโมง` : `อีก ${Math.ceil(hoursLeft / 24)} วัน`;
-    return `${what}จะหมดใน${remaining} (${when}) หลังจากนั้นจะใช้งานระบบไม่ได้ กรุณาติดต่อผู้ดูแลแพลตฟอร์มเพื่อต่ออายุ`;
+    return `${what}จะหมดใน${remaining} (${when}) หลังจากนั้นจะใช้งานระบบไม่ได้ เจ้าของร้านหรือผู้จัดการต่ออายุได้ที่ ตั้งค่า → แพ็กเกจ`;
   }
 
   get currentBranchName(): string {
@@ -210,7 +226,7 @@ export class WorkspaceStore {
     if (!this.api.hasSession) return;
     const error = await this.run(async () => {
       await this.loadCurrentUser();
-      await this.loadWorkspace();
+      await this.loadWorkspaceOrLock();
     });
     if (error instanceof HttpErrorResponse && error.status === 401 && this.api.hasSession) {
       // A stored token that no longer works: the user never submitted the login form, so don't say login failed.
@@ -223,7 +239,7 @@ export class WorkspaceStore {
     await this.run(async () => {
       await this.api.login(email, password);
       await this.loadCurrentUser();
-      await this.loadWorkspace();
+      await this.loadWorkspaceOrLock();
     });
     if (!this.isAuthenticated) {
       this.api.logout();
@@ -238,6 +254,7 @@ export class WorkspaceStore {
 
   /** Ends the session and drops everything tied to it, so the next login in this tab starts clean. */
   logout(): void {
+    this.session += 1;
     this.api.logout();
     this.pos.reset();
     sessionStorage.removeItem(branchStorageKey);
@@ -255,6 +272,7 @@ export class WorkspaceStore {
     this.currentUserRole = '';
     this.subscriptionEndsAt = null;
     this.isTrial = false;
+    this.subscriptionLocked = false;
     this.planLimits = null;
     this.demoDataStatus = null;
     this.branches = [];
@@ -264,6 +282,10 @@ export class WorkspaceStore {
     this.customers = [];
     this.appointments = [];
     this.errorMessage = '';
+    // The next user in this tab starts on the overview of today, not where the last one left off.
+    this.activeSection = 'overview';
+    this.selectedDate = todayValue(defaultTimeZone);
+    this.sessionEnded.next();
   }
 
   openBranchDialog(pendingBranchId = this.selectedBranchId): void {
@@ -300,6 +322,15 @@ export class WorkspaceStore {
    * Re-reads plan limits and usage, e.g. after adding a branch, a user or a sale. A failure only leaves the
    * buttons enabled (the API still enforces the limits), so it never fails the surrounding `run`.
    */
+  /**
+   * Keeps the "plan ends soon" banner in step when the settings page re-reads the plan, e.g. after
+   * the platform admin confirmed a renewal; otherwise it only changes at the next login.
+   */
+  syncSubscription(endsAt: string | null, isTrial: boolean): void {
+    this.subscriptionEndsAt = endsAt;
+    this.isTrial = isTrial;
+  }
+
   async reloadPlanLimits(): Promise<void> {
     try {
       this.planLimits = await this.api.planLimits();
@@ -379,6 +410,7 @@ export class WorkspaceStore {
   }
 
   async loadWorkspace(): Promise<void> {
+    const session = this.session;
     const [branches, services, staff, rooms, customers] = await Promise.all([
       this.api.branches(),
       this.api.services(),
@@ -386,6 +418,8 @@ export class WorkspaceStore {
       this.api.rooms(),
       this.api.customers(),
     ]);
+    // Logged out while loading: don't refill the workspace of a session that has ended.
+    if (session !== this.session) return;
     this.branches = branches;
     if (this.dashboardBranchId !== 'all' && !branches.some((branch) => branch.id === this.dashboardBranchId && branch.isActive)) {
       this.dashboardBranchId = 'all';
@@ -414,6 +448,7 @@ export class WorkspaceStore {
   }
 
   async run(action: () => Promise<void>): Promise<unknown | null> {
+    const session = this.session;
     this.running += 1;
     this.busy = true;
     this.errorMessage = '';
@@ -421,11 +456,25 @@ export class WorkspaceStore {
       await action();
       return null;
     } catch (error) {
+      // Started before a logout: the session's end already set the message (e.g. "session expired");
+      // a second 401 from the same expiry must not replace it with "login failed".
+      if (session !== this.session) return error;
+      if (error instanceof HttpErrorResponse && this.isAuthenticated && error.error?.code === 'subscription_inactive' && this.canManage) {
+        // Lapsed mid-session: an Owner/Manager can still renew, so lock instead of logging out.
+        this.enterLock(typeof error.error?.error === 'string' ? error.error.error : '');
+        return error;
+      }
       const endsSession = error instanceof HttpErrorResponse && this.isAuthenticated &&
         (sessionEndingCodes.has(error.error?.code) || error.status === 401);
       if (endsSession) {
         const serverMessage = typeof error.error?.error === 'string' ? error.error.error : '';
+        const shopGone = error.error?.code === 'tenant_unavailable';
         this.logout();
+        if (shopGone) {
+          // The shop was switched off: re-read the host so the shell shows "shop not found", not its login form.
+          this.site = null;
+          void this.restoreSession();
+        }
         // A plain 401 (expired token) has no body; the coded responses carry their own Thai message.
         this.errorMessage = serverMessage || sessionEndedMessage;
         return error;
@@ -439,6 +488,39 @@ export class WorkspaceStore {
       this.busy = this.running > 0;
       this.notifyView();
     }
+  }
+
+  /**
+   * After the platform admin confirmed a renewal: re-reads the plan and, if the shop is active again,
+   * loads the workspace and leaves the lock.
+   */
+  async recheckSubscription(): Promise<void> {
+    await this.run(async () => {
+      await this.loadCurrentUser();
+      if (!this.subscriptionLocked) await this.loadWorkspace();
+    });
+  }
+
+  private async loadWorkspaceOrLock(): Promise<void> {
+    if (!this.subscriptionLocked) {
+      await this.loadWorkspace();
+      return;
+    }
+    if (!this.canManage) {
+      // Staff can't renew; only the owner or a manager can.
+      this.logout();
+      this.errorMessage = 'แพ็กเกจของร้านหมดอายุแล้ว กรุณาแจ้งเจ้าของร้านหรือผู้จัดการให้ต่ออายุ';
+      return;
+    }
+    this.enterLock('');
+  }
+
+  private enterLock(message: string): void {
+    this.subscriptionLocked = true;
+    this.workspaceLoaded = true;
+    this.activeSection = 'settings';
+    this.errorMessage = message;
+    this.locked.next();
   }
 
   /** Re-reads the signed-in user's details, e.g. after they edited their own account. For use inside `run`. */
@@ -460,6 +542,7 @@ export class WorkspaceStore {
     this.currentUserRole = user.role;
     this.subscriptionEndsAt = user.subscriptionEndsAt ?? null;
     this.isTrial = user.isTrial ?? false;
+    this.subscriptionLocked = user.subscriptionActive === false;
     this.isAuthenticated = true;
     this.notifyView();
   }
@@ -480,6 +563,7 @@ export class WorkspaceStore {
       if (error.status === 0) return 'เชื่อมต่อ API ไม่ได้ ตรวจสอบว่า API ทำงานอยู่ที่พอร์ต 5080';
       if (error.status === 401) return 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';
       if (error.status === 409) return 'เวลานี้มีคิวนัดซ้อนกัน กรุณาเลือกเวลา ห้อง หรือหมอนวดอื่น';
+      if (error.status === 429) return 'ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่';
       return `คำขอไม่สำเร็จ (HTTP ${error.status})`;
     }
     return error instanceof Error ? error.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';

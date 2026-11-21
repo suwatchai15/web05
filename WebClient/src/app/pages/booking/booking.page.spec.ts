@@ -111,8 +111,11 @@ describe('BookingPage', () => {
 
   it('cancels the appointment from the edit dialog', async () => {
     const store = TestBed.inject(WorkspaceStore);
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     page.editBooking(appointment);
     await page.setBookingStatus('Cancelled');
+    // Cancelling can't be undone, so it asks first.
+    expect(confirmSpy).toHaveBeenCalled();
     expect(api['setAppointmentStatus']).toHaveBeenCalledWith('appt', 'Cancelled');
     expect(store.appointments.find((item) => item.id === 'appt')?.status).toBe('Cancelled');
     expect(page.bookingDialogOpen).toBe(false);

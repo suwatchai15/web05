@@ -113,6 +113,8 @@ export class AppointmentsPage implements OnInit {
   }
 
   protected async updateAppointmentStatus(appointment: Appointment, status: 'InProgress' | 'Completed' | 'Cancelled'): Promise<void> {
+    // Cancelling can't be undone, so it is the one status change that asks first.
+    if (status === 'Cancelled' && !confirm(`ยกเลิกคิวนัดของ “${this.store.customerName(appointment.customerId)}”? ยกเลิกแล้วย้อนกลับไม่ได้`)) return;
     await this.store.run(async () => {
       await this.api.setAppointmentStatus(appointment.id, status);
       await this.store.reloadAppointments();

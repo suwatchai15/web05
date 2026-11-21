@@ -41,6 +41,11 @@ export class SignupPage {
 
   protected async submit(): Promise<void> {
     this.errorMessage = '';
+    const problem = signupProblem(this.form);
+    if (problem) {
+      this.errorMessage = problem;
+      return;
+    }
     if (this.form.password !== this.form.confirmPassword) {
       this.errorMessage = 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน';
       return;
@@ -116,4 +121,17 @@ export class SignupPage {
     }
     return error instanceof Error ? error.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';
   }
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phonePattern = /^[0-9+()\-\s]{6,32}$/;
+
+/** The first thing wrong with the signup form, in Thai, mirroring the API's TrialSignupRequest rules; '' when fine. */
+export function signupProblem(form: { businessName: string; ownerName: string; email: string; phoneNumber: string; password: string }): string {
+  if (form.businessName.trim().length < 2) return 'กรุณากรอกชื่อร้านอย่างน้อย 2 ตัวอักษร';
+  if (form.ownerName.trim().length < 2) return 'กรุณากรอกชื่อเจ้าของร้านอย่างน้อย 2 ตัวอักษร';
+  if (!emailPattern.test(form.email.trim())) return 'กรุณากรอกอีเมลให้ถูกต้อง เช่น you@example.com';
+  if (!phonePattern.test(form.phoneNumber.trim())) return 'กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (ตัวเลข 6 หลักขึ้นไป)';
+  if (form.password.length < 12) return 'รหัสผ่านต้องมีอย่างน้อย 12 ตัวอักษร';
+  return '';
 }

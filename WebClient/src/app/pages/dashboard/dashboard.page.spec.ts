@@ -29,4 +29,36 @@ describe('DashboardPage', () => {
 
     expect(page.completedRevenue).toBe(500);
   });
+
+  it('keeps the last date when the date input is cleared', async () => {
+    const api: Record<string, ReturnType<typeof vi.fn>> = {
+      sales: vi.fn().mockResolvedValue([]),
+      appointments: vi.fn().mockResolvedValue([]),
+    };
+    TestBed.configureTestingModule({ imports: [DashboardPage], providers: [{ provide: MassageApi, useValue: api }] });
+    const store = TestBed.inject(WorkspaceStore);
+    store.selectedDate = '2026-11-21';
+    const fixture = TestBed.createComponent(DashboardPage);
+    const page: any = fixture.componentInstance;
+    api['sales'].mockClear();
+    await page.setDate('');
+    // An empty date made the labels throw and broke Dashboard and Booking.
+    expect(store.selectedDate).toBe('2026-11-21');
+    expect(page.selectedDateLabel).toContain('2569');
+    expect(api['sales']).not.toHaveBeenCalled();
+  });
+
+  it('counts customers only for bookings that still stand', () => {
+    TestBed.configureTestingModule({ imports: [DashboardPage], providers: [{ provide: MassageApi, useValue: {} }] });
+    const store = TestBed.inject(WorkspaceStore);
+    Object.defineProperty(store, 'selectedAppointments', {
+      get: () => [
+        { customerId: 'a', status: 'Scheduled' },
+        { customerId: 'b', status: 'Cancelled' },
+        { customerId: 'a', status: 'Completed' },
+      ],
+    });
+    const page: any = TestBed.createComponent(DashboardPage).componentInstance;
+    expect(page.customerCountToday).toBe(1);
+  });
 });

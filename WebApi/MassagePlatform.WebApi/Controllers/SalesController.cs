@@ -61,7 +61,27 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
             .SingleOrDefaultAsync(ct);
         if (branch is null)
             return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.SaleLockAsync(ct);
+        // Counted under the lock, so two concurrent sales can't both take the day's last bill.
         if (await planLimits.BillLimitErrorAsync(ct) is { } limitError) return BadRequest(new { error = limitError });
+
+        // Read the appointment under the lock: AppointmentsController.SetStatus takes it too, so a cancel can't
+        // slip in between this check and the payment.
+        Appointment? appointment = null;
+        if (request.AppointmentId.HasValue)
+        {
+            appointment = await db.Appointments.SingleOrDefaultAsync(x => x.Id == request.AppointmentId.Value, ct);
+            if (appointment is null)
+                return BadRequest(new { error = "ไม่พบคิวนัด" });
+            if (appointment.Status is "Cancelled")
+                return Conflict(new { error = "คิวนัดนี้ถูกยกเลิกแล้ว" });
+            if (appointment.PaidSaleId.HasValue)
+                return Conflict(new { error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
+            if (appointment.Status is not ("InProgress" or "Completed"))
+                return Conflict(new { error = "กรุณาเริ่มให้บริการคิวนัดนี้ก่อนรับชำระเงิน" });
+        }
+
         var buyerName = "ลูกค้าทั่วไป";
         if (request.CustomerId.HasValue)
         {
@@ -73,16 +93,34 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
                 return BadRequest(new { error = "ไม่พบลูกค้า" });
             buyerName = customerName;
         }
-        if (request.StaffId.HasValue &&
-            !await db.Staff.AnyAsync(x => x.Id == request.StaffId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
-            return BadRequest(new { error = "ไม่พบหมอนวดนี้ในสาขาที่เลือก หรือหมอนวดถูกปิดใช้งาน" });
-        if (request.RoomId.HasValue &&
-            !await db.Rooms.AnyAsync(x => x.Id == request.RoomId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
-            return BadRequest(new { error = "ไม่พบห้องนี้ในสาขาที่เลือก หรือห้องถูกปิดใช้งาน" });
+
+        if (appointment is not null)
+        {
+            // A booked visit is paid with its own therapist and room even if they were switched off or moved to
+            // another branch since booking; otherwise the appointment could never be paid.
+            if (appointment.BranchId != request.BranchId
+                || appointment.CustomerId != request.CustomerId
+                || appointment.StaffId != request.StaffId
+                || appointment.RoomId != request.RoomId
+                || !request.Items.Any(x => x.ServiceId == appointment.ServiceId))
+                return BadRequest(new { error = "รายละเอียดบิลต้องตรงกับคิวนัดที่เชื่อมไว้" });
+        }
+        else
+        {
+            // Walk-in lines need a therapist and room that are active in this branch.
+            if (request.StaffId.HasValue &&
+                !await db.Staff.AnyAsync(x => x.Id == request.StaffId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
+                return BadRequest(new { error = "ไม่พบหมอนวดนี้ในสาขาที่เลือก หรือหมอนวดถูกปิดใช้งาน" });
+            if (request.RoomId.HasValue &&
+                !await db.Rooms.AnyAsync(x => x.Id == request.RoomId.Value && x.BranchId == request.BranchId && x.IsActive, ct))
+                return BadRequest(new { error = "ไม่พบห้องนี้ในสาขาที่เลือก หรือห้องถูกปิดใช้งาน" });
+        }
 
         var serviceIds = request.Items.Select(x => x.ServiceId).ToArray();
+        // Likewise the booked service stays payable if it was switched off after booking.
+        var appointmentServiceId = appointment?.ServiceId;
         var services = await db.Services.AsNoTracking()
-            .Where(x => serviceIds.Contains(x.Id) && x.IsActive)
+            .Where(x => serviceIds.Contains(x.Id) && (x.IsActive || x.Id == appointmentServiceId))
             .ToDictionaryAsync(x => x.Id, ct);
         if (services.Count != serviceIds.Length)
             return BadRequest(new { error = "ไม่พบบริการบางรายการ หรือบริการถูกปิดใช้งาน" });
@@ -102,29 +140,6 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
         var subtotal = items.Sum(x => x.LineTotal);
         if (subtotal > 99_999_999.99m)
             return BadRequest(new { error = "ยอดรวมของบิลเกินจำนวนที่ระบบรองรับ" });
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
-
-        // Read the appointment under the lock: AppointmentsController.SetStatus takes it too, so a cancel can't
-        // slip in between this check and the payment.
-        Appointment? appointment = null;
-        if (request.AppointmentId.HasValue)
-        {
-            appointment = await db.Appointments.SingleOrDefaultAsync(x => x.Id == request.AppointmentId.Value, ct);
-            if (appointment is null)
-                return BadRequest(new { error = "ไม่พบคิวนัด" });
-            if (appointment.Status is "Cancelled" || appointment.PaidSaleId.HasValue)
-                return Conflict(new { error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
-            if (appointment.Status is not ("InProgress" or "Completed"))
-                return Conflict(new { error = "กรุณาเริ่มให้บริการคิวนัดนี้ก่อนรับชำระเงิน" });
-            if (appointment.BranchId != request.BranchId
-                || appointment.CustomerId != request.CustomerId
-                || appointment.StaffId != request.StaffId
-                || appointment.RoomId != request.RoomId
-                || !serviceIds.Contains(appointment.ServiceId))
-                return BadRequest(new { error = "รายละเอียดบิลต้องตรงกับคิวนัดที่เชื่อมไว้" });
-        }
-
         CustomerMembership? membership = null;
         MembershipTier? membershipTier = null;
         var discount = 0m;
@@ -331,7 +346,7 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Same key as sale creation and document issuing, so none of them interleave with a void.
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SaleNumberLockKey})", ct);
+        await db.Database.SaleLockAsync(ct);
         var sale = await db.Sales.Include(x => x.Items).SingleOrDefaultAsync(x => x.Id == id, ct);
         if (sale is null) return NotFound();
         if (sale.Status != "Paid") return Conflict(new { error = "บิลนี้ถูกยกเลิกไปแล้ว" });

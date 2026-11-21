@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using MassagePlatform.WebApi.Data;
+using MassagePlatform.WebApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,7 @@ public sealed class StaffController(TenantDbContext db) : ControllerBase
         var staff = await db.Staff.FindAsync([id], ct);
         if (staff is null) return NotFound();
         if (!await db.Branches.AnyAsync(x => x.Id == request.BranchId && x.IsActive, ct)) return BadRequest(new { error = "ไม่พบสาขานี้ หรือสาขาถูกปิดใช้งาน" });
+        if (staff.BranchId != request.BranchId && await OpenAppointmentsConflictAsync(id, ct) is { } conflict) return conflict;
         staff.BranchId = request.BranchId; staff.Name = request.Name.Trim(); staff.Email = request.Email?.Trim();
         await db.SaveChangesAsync(ct);
         return Ok(staff);
@@ -42,6 +44,7 @@ public sealed class StaffController(TenantDbContext db) : ControllerBase
     {
         var staff = await db.Staff.FindAsync([id], ct);
         if (staff is null) return NotFound();
+        if (!request.IsActive && staff.IsActive && await OpenAppointmentsConflictAsync(id, ct) is { } conflict) return conflict;
         staff.IsActive = request.IsActive;
         await db.SaveChangesAsync(ct);
         return NoContent();
@@ -53,9 +56,17 @@ public sealed class StaffController(TenantDbContext db) : ControllerBase
     {
         var staff = await db.Staff.FindAsync([id], ct);
         if (staff is null) return NotFound();
+        if (staff.IsActive && await OpenAppointmentsConflictAsync(id, ct) is { } conflict) return conflict;
         staff.IsActive = false;
         await db.SaveChangesAsync(ct);
         return NoContent();
+    }
+
+    /// <summary>409 when deactivating or moving this therapist would strand open appointments, otherwise null.</summary>
+    private async Task<IActionResult?> OpenAppointmentsConflictAsync(Guid id, CancellationToken ct)
+    {
+        var count = await db.Appointments.Open().CountAsync(x => x.StaffId == id, ct);
+        return count == 0 ? null : Conflict(new { error = $"หมอนวดคนนี้ยังมีคิวนัดที่ยังไม่ปิด {count} รายการ กรุณาย้ายหรือยกเลิกคิวก่อน" });
     }
 }
 

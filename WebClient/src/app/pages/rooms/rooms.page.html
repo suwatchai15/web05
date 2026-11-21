@@ -16,7 +16,9 @@
       }
     </div>
     <button class="room-refresh-button" type="button" (click)="loadRoomBoardAppointments()" [disabled]="store.busy">รีเฟรช</button>
-    <button class="room-add-button" type="button" (click)="openRoomCreate()"><span>＋</span> เพิ่มห้อง</button>
+    @if (store.canManage) {
+      <button class="room-add-button" type="button" (click)="openRoomCreate()"><span>＋</span> เพิ่มห้อง</button>
+    }
   </div>
   @if (roomFormDialogOpen) {
     <app-room-form-dialog [room]="editingRoom" (closed)="closeRoomForm()" (saved)="roomSaved()" />

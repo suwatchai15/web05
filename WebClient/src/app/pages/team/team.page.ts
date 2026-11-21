@@ -44,6 +44,8 @@ export class TeamPage implements OnInit {
   protected editingRoom: Room | null = null;
   protected roomDeleteTarget: Room | null = null;
   protected scheduleStaffId = '';
+  /** Therapist whose shifts the form holds; saving waits until it matches the selection. */
+  protected scheduleLoadedFor = '';
   protected scheduleDays: StaffScheduleDay[] = emptyWeek();
   protected scheduleExceptions: StaffScheduleException[] = [];
   protected exceptionForm = { date: '', isDayOff: true, startTime: '09:00', endTime: '18:00' };
@@ -167,18 +169,22 @@ export class TeamPage implements OnInit {
       return;
     }
     this.scheduleStaffId = staffId;
+    this.scheduleLoadedFor = '';
     await this.store.run(async () => {
       const [schedule, exceptions] = await Promise.all([
         this.api.staffSchedule(staffId),
         this.api.staffScheduleExceptions(staffId),
       ]);
+      // Switched to another therapist meanwhile: a late answer must not show (and then save) A's shifts under B.
+      if (this.scheduleStaffId !== staffId) return;
       this.scheduleDays = weekFrom(schedule.days);
       this.scheduleExceptions = exceptions;
+      this.scheduleLoadedFor = staffId;
     });
   }
 
   protected async saveSchedule(): Promise<void> {
-    if (!this.scheduleStaffId) return;
+    if (!this.scheduleStaffId || this.scheduleLoadedFor !== this.scheduleStaffId) return;
     await this.store.run(async () => {
       const schedule = await this.api.saveStaffSchedule(this.scheduleStaffId, { days: this.scheduleDays });
       this.scheduleDays = weekFrom(schedule.days);
@@ -227,6 +233,7 @@ export class TeamPage implements OnInit {
 
   private clearSchedule(): void {
     this.scheduleStaffId = '';
+    this.scheduleLoadedFor = '';
     this.scheduleDays = emptyWeek();
     this.scheduleExceptions = [];
   }
