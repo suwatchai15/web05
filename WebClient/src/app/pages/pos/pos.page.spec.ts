@@ -21,6 +21,13 @@ const appointment: Appointment = {
   notes: null,
 };
 
+/** A paid ฿500 walk-in sale, for receipt tests. */
+const receiptSale = (): Sale => ({
+  id: 'sale-id', saleNumber: 'S-261114-0001', branchId: 'branch-a', customerId: null, staffId: null, roomId: null,
+  paymentMethod: 'Cash', status: 'Paid', subtotal: 500, discount: 0, taxRate: 0, taxAmount: 0, total: 500,
+  redeemedPoints: 0, earnedPoints: 0, createdAt: '2026-11-14T04:00:00Z', items: [],
+});
+
 describe('PosPage', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let store: WorkspaceStore;
@@ -43,6 +50,7 @@ describe('PosPage', () => {
         tierIsActive: true,
       }),
       rewards: vi.fn().mockResolvedValue([]),
+      services: vi.fn().mockResolvedValue([service]),
       taxSettings: vi.fn().mockResolvedValue({
         vatEnabled: false, vatRate: 7, sellerName: '', sellerTaxId: '',
         sellerAddress: '', sellerPhone: '', sellerBranchCode: '00000',
@@ -238,6 +246,65 @@ describe('PosPage', () => {
       expect(page.rewardProblem).toContain('ครบจำนวน');
       expect(page.canPay).toBe(false);
     });
+
+    it('clears the chosen points and reward with the cart', async () => {
+      await withRewards([reward()]);
+      page.chooseReward('free-foot');
+      page.pointsToRedeem = 20;
+
+      page.clearPosCart();
+
+      expect(page.selectedRewardId).toBe('');
+      expect(page.pointsToRedeem).toBe(0);
+      expect(page.rewardProblem).toBe('');
+    });
+  });
+
+  it('charges the current price of a service that changed after it went into the cart', () => {
+    page.addPosService(service); // ฿500 when added
+    store.services = [{ ...service, price: 550 }];
+
+    expect(page.posSubtotal).toBe(550);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.pos-item-price').textContent).toContain('550');
+  });
+
+  it('warns on the receipt when the recorded total differs from the one shown', async () => {
+    page.addPosService(service);
+    api['createSale'].mockResolvedValue({ ...receiptSale(), total: 550 });
+    api['planLimits'] = vi.fn().mockResolvedValue(null);
+
+    await page.submitPosSale();
+
+    expect(page.saleTotalNotice).toContain('550.00');
+    expect(page.saleTotalNotice).toContain('500.00');
+    expect(api['services']).toHaveBeenCalledTimes(2); // on entry, and again after the mismatch
+  });
+
+  it('keeps a service at 99 per bill, the most the API accepts', () => {
+    page.addPosService(service);
+    pos.cart[0].quantity = 99;
+
+    page.changePosQuantity('service', 1);
+
+    expect(pos.cart[0].quantity).toBe(99);
+  });
+
+  it('shows the reward as part of the discount on the receipt, not as a second deduction', () => {
+    pos.lastSale = {
+      ...receiptSale(), subtotal: 900, discount: 450, total: 450, rewardName: 'นวดเท้าฟรี', rewardDiscount: 400,
+      rewardPoints: 300, redeemedPoints: 100,
+    };
+    page.receiptDialogOpen = true;
+    fixture.detectChanges();
+    const rows = [...fixture.nativeElement.querySelectorAll('.receipt-totals > div')].map((row: Element) => row.textContent!.replace(/\s+/g, ' ').trim());
+
+    expect(rows).toContain('ของรางวัล: นวดเท้าฟรี฿400');
+    expect(rows).toContain('ส่วนลดจากคะแนน฿50');
+    expect(rows.some((row) => row.includes('-฿'))).toBe(false);
+    expect(rows).toContain('ใช้แต้มแลกของรางวัล300');
+    // The breakdown sits right under the discount line, before VAT and the grand total.
+    expect(rows.indexOf('ของรางวัล: นวดเท้าฟรี฿400')).toBe(rows.indexOf('ส่วนลด฿450') + 1);
   });
 
   it('adds VAT to the discounted subtotal when the shop has enabled VAT', async () => {

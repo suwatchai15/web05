@@ -102,7 +102,7 @@
                 <button type="button" [attr.aria-label]="'เพิ่มจำนวน ' + item.service.name" (click)="changePosQuantity(item.service.id, 1)">＋</button>
               </div>
             </div>
-            <strong class="pos-item-price">฿{{ item.service.price * item.quantity | number:'1.0-2' }}</strong>
+            <strong class="pos-item-price">฿{{ unitPrice(item.service) * item.quantity | number:'1.0-2' }}</strong>
             <button class="pos-remove-item" type="button" [attr.aria-label]="'นำ ' + item.service.name + ' ออกจากตะกร้า'" (click)="removePosService(item.service.id)">×</button>
           </article>
         }
@@ -222,15 +222,23 @@
           <div class="receipt-totals">
             <div><span>ยอดรวม</span><strong>฿{{ sale.subtotal | number:'1.0-2' }}</strong></div>
             <div><span>ส่วนลด</span><strong>฿{{ sale.discount | number:'1.0-2' }}</strong></div>
+            <!-- What the discount is made of, indented under it (already included above, not taken off again). -->
+            @if (sale.rewardName) {
+              <div class="receipt-breakdown"><span>ของรางวัล: {{ sale.rewardName }}</span><span>฿{{ sale.rewardDiscount | number:'1.0-2' }}</span></div>
+              @if (sale.discount - (sale.rewardDiscount ?? 0) > 0) {
+                <div class="receipt-breakdown"><span>ส่วนลดจากคะแนน</span><span>฿{{ sale.discount - (sale.rewardDiscount ?? 0) | number:'1.0-2' }}</span></div>
+              }
+            }
             @if (sale.taxRate > 0) { <div><span>VAT ({{ sale.taxRate | number:'1.0-2' }}%)</span><strong>฿{{ sale.taxAmount | number:'1.0-2' }}</strong></div> }
             <div class="receipt-grand-total"><span>ยอดสุทธิ</span><strong>฿{{ sale.total | number:'1.0-2' }}</strong></div>
-            @if (sale.rewardName) { <div><span>แลกของรางวัล: {{ sale.rewardName }}</span><strong>-฿{{ sale.rewardDiscount | number:'1.0-2' }} · {{ sale.rewardPoints }} แต้ม</strong></div> }
-            @if (sale.redeemedPoints) { <div><span>ใช้คะแนน</span><strong>{{ sale.redeemedPoints }}</strong></div> }
+            @if (sale.rewardPoints) { <div><span>ใช้แต้มแลกของรางวัล</span><strong>{{ sale.rewardPoints }}</strong></div> }
+            @if (sale.redeemedPoints) { <div><span>ใช้คะแนนเป็นส่วนลด</span><strong>{{ sale.redeemedPoints }}</strong></div> }
             @if (sale.earnedPoints) { <div><span>คะแนนที่ได้รับ</span><strong>{{ sale.earnedPoints }}</strong></div> }
           </div>
           <p class="receipt-payment">ชำระโดย {{ paymentMethodLabel(sale.paymentMethod) }}</p>
           <p class="receipt-thankyou">ขอบคุณที่ใช้บริการ</p>
         </div>
+        @if (saleTotalNotice) { <p class="receipt-total-notice" role="alert">{{ saleTotalNotice }}</p> }
         <div class="receipt-actions">
           <button class="receipt-close-button" type="button" (click)="closeReceiptDialog()">ปิด</button>
           <button class="receipt-print-button" type="button" (click)="printReceipt()">พิมพ์ใบเสร็จ</button>

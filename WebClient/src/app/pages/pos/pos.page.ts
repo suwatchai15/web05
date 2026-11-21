@@ -57,6 +57,8 @@ export class PosPage implements OnInit {
   protected customerRewards: Reward[] = [];
   /** At most one reward per bill; '' = none. */
   protected selectedRewardId = '';
+  /** Set after a sale whose recorded total differs from what the till showed (a price changed meanwhile). */
+  protected saleTotalNotice = '';
 
   constructor(
     protected readonly store: WorkspaceStore,
@@ -73,7 +75,10 @@ export class PosPage implements OnInit {
     this.ensureStaffAndRoom();
     void this.store.run(async () => {
       // Re-read today's bill count on entry: the shell may have loaded it yesterday or before other devices sold.
-      [this.taxSettings] = await Promise.all([this.api.taxSettings(), this.store.reloadPlanLimits()]);
+      // Services too, so the cart shows the prices the server will charge.
+      [this.taxSettings] = await Promise.all([
+        this.api.taxSettings(), this.store.reloadPlanLimits(), this.store.reloadServices(),
+      ]);
     });
     if (this.pos.customerId) this.selectCustomer(this.pos.customerId);
     // The store has already dropped another branch's checkout and the old staff/room on branch change.
@@ -101,7 +106,15 @@ export class PosPage implements OnInit {
   }
 
   protected get posSubtotal(): number {
-    return toSatang(this.pos.cart.reduce((total, item) => total + item.service.price * item.quantity, 0));
+    return toSatang(this.pos.cart.reduce((total, item) => total + this.unitPrice(item.service) * item.quantity, 0));
+  }
+
+  /**
+   * A service's price as the server will charge it: the current one from the service list, not the copy the cart
+   * took when the item was added (the cart outlives the page, and prices can change meanwhile).
+   */
+  protected unitPrice(service: MassageService): number {
+    return this.store.services.find((item) => item.id === service.id)?.price ?? service.price;
   }
 
   protected get selectedReward(): Reward | null {
@@ -116,7 +129,8 @@ export class PosPage implements OnInit {
     const reward = this.selectedReward;
     if (!reward) return 0;
     if (reward.kind === 'Discount') return reward.discountAmount;
-    return this.pos.cart.find((item) => item.service.id === reward.serviceId)?.service.price ?? 0;
+    const line = this.pos.cart.find((item) => item.service.id === reward.serviceId);
+    return line ? this.unitPrice(line.service) : 0;
   }
 
   /** Why the chosen reward can't go on this bill, or '' when it can. */
@@ -194,7 +208,8 @@ export class PosPage implements OnInit {
       this.removePosService(serviceId);
       return;
     }
-    item.quantity += change;
+    // The API takes at most 99 of a service per bill, as addPosService already keeps it.
+    item.quantity = Math.min(99, item.quantity + change);
   }
 
   protected removePosService(serviceId: string): void {
@@ -208,10 +223,16 @@ export class PosPage implements OnInit {
     }
   }
 
-  /** Empties the cart; an appointment checkout also gives back its customer, therapist and room. */
+  /**
+   * Empties the cart, and with it the points and reward chosen for it (a free-service reward would otherwise
+   * keep asking for a service that is gone). An appointment checkout also gives back its customer, therapist
+   * and room.
+   */
   protected clearPosCart(): void {
     const hadAppointment = !!this.pos.pendingAppointment;
     this.pos.clearCart();
+    this.pointsToRedeem = 0;
+    this.selectedRewardId = '';
     if (!hadAppointment) return;
     this.selectCustomer('');
     this.ensureStaffAndRoom();
@@ -275,6 +296,8 @@ export class PosPage implements OnInit {
       }
       const paidAppointmentId = pending?.id ?? '';
       const saleCustomerId = this.pos.customerId;
+      const shownTotal = this.posTotal;
+      this.saleTotalNotice = '';
       let sale: Sale;
       try {
         sale = await this.api.createSale({
@@ -308,6 +331,13 @@ export class PosPage implements OnInit {
         await this.store.reloadPlanLimits();
       }
       this.pos.lastSale = sale;
+      // The server prices the bill itself; if a price changed after the till last loaded it, say so plainly
+      // so the cashier collects the recorded amount, not the one shown before.
+      if (Math.abs(sale.total - shownTotal) >= 0.005) {
+        this.saleTotalNotice = `ยอดในบิลคือ ฿${formatBaht(sale.total)} ไม่ตรงกับที่หน้าจอแสดงก่อนชำระ (฿${formatBaht(shownTotal)}) ` +
+          'เพราะราคาบริการเพิ่งถูกเปลี่ยน กรุณาเก็บเงินตามยอดในบิลนี้';
+        await this.store.reloadServices();
+      }
       this.pos.cart = [];
       this.pos.pendingAppointment = null;
       // The next bill starts as a walk-in, so it can't earn points for this customer by mistake.
@@ -368,6 +398,10 @@ export class PosPage implements OnInit {
 
 /** Sale refusals meaning the linked booking was cancelled or paid elsewhere. */
 const staleAppointmentCodes = new Set(['appointment_cancelled', 'appointment_paid']);
+
+function formatBaht(amount: number): string {
+  return amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 /** Rounds baht to satang, so summing prices like 0.1 + 0.2 doesn't drift. */
 function toSatang(amount: number): number {

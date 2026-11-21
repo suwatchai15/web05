@@ -4382,6 +4382,26 @@ textarea:focus-visible {
   color: #68766d;
 }
 
+// The parts of the discount, under its line.
+.receipt-totals > .receipt-breakdown {
+  margin-top: -4px;
+  padding-left: 12px;
+  color: #8a968f;
+  font-size: 12px;
+}
+
+// Shown on screen only, outside the printed paper.
+.receipt-total-notice {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f0c9a8;
+  border-radius: 10px;
+  background: #fdf1e6;
+  color: #8a4a17;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .receipt-grand-total {
   padding-top: 9px;
   border-top: 1px solid #dfe5df;
