@@ -64,6 +64,10 @@ public sealed class UsersController(TenantDbContext db, TenantScope tenantScope,
         var isSelf = IsCurrentUser(id);
         if (isSelf && request.Role != user.Role)
             return Conflict(new { error = "เปลี่ยนบทบาทของตัวเองไม่ได้" });
+        // Own password goes through POST /api/auth/change-password, which checks the current one; allowing it
+        // here would let a hijacked session lock the real user out without knowing their password.
+        if (isSelf && !string.IsNullOrWhiteSpace(request.Password))
+            return BadRequest(new { error = "เปลี่ยนรหัสผ่านของตัวเองที่เมนู “เปลี่ยนรหัสผ่าน” (ต้องใส่รหัสผ่านปัจจุบัน)" });
         if (!CanManage(user) || (request.Role == "Manager" && !isSelf && !User.IsInRole("Owner")))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "เฉพาะเจ้าของร้านเท่านั้นที่จัดการบัญชีผู้จัดการได้" });
 

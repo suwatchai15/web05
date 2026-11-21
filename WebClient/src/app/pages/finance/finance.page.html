@@ -28,6 +28,14 @@
     <form class="finance-filters" (ngSubmit)="applyFilters()">
       <label>ตั้งแต่วันที่<input name="fromDate" type="date" [(ngModel)]="fromDate"></label>
       <label>ถึงวันที่<input name="toDate" type="date" [(ngModel)]="toDate"></label>
+    @if (closedBranches.length) {
+      <label>สาขา
+        <ng-select name="financeBranch" [ngModel]="branchFilter" (ngModelChange)="setBranchFilter($event)" [clearable]="false" [searchable]="false">
+          <ng-option value="">{{ store.currentBranchName }} (สาขาที่ใช้งาน)</ng-option>
+          @for (branch of closedBranches; track branch.id) { <ng-option [value]="branch.id">{{ branch.name }} (ปิดแล้ว)</ng-option> }
+        </ng-select>
+      </label>
+    }
       <label>ประเภทเอกสาร
         <ng-select name="typeFilter" [(ngModel)]="typeFilter" [items]="typeOptions"
           bindLabel="label" bindValue="value" [clearable]="false" [searchable]="false"></ng-select>

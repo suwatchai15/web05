@@ -52,11 +52,23 @@ export class PosPage implements OnInit {
   };
   protected customerMembership: CustomerMembership | null = null;
   /** Bound to a number input, so clearing the field yields null. */
-  protected pointsToRedeem: number | null = 0;
+  protected get pointsToRedeem(): number | null {
+    return this.pos.pointsToRedeem;
+  }
+
+  protected set pointsToRedeem(value: number | null) {
+    this.pos.pointsToRedeem = value;
+  }
   /** The member's rewards, each saying why it can't be redeemed (if so); empty for non-members. */
   protected customerRewards: Reward[] = [];
   /** At most one reward per bill; '' = none. */
-  protected selectedRewardId = '';
+  protected get selectedRewardId(): string {
+    return this.pos.rewardId;
+  }
+
+  protected set selectedRewardId(value: string) {
+    this.pos.rewardId = value;
+  }
   /** Set after a sale whose recorded total differs from what the till showed (a price changed meanwhile). */
   protected saleTotalNotice = '';
 
@@ -80,7 +92,9 @@ export class PosPage implements OnInit {
         this.api.taxSettings(), this.store.reloadPlanLimits(), this.store.reloadServices(),
       ]);
     });
-    if (this.pos.customerId) this.selectCustomer(this.pos.customerId);
+    // Back on POS with a member's cart: reload their points and rewards, keeping what was chosen for this cart.
+    const customerId = this.pos.customerId;
+    if (customerId) void this.store.run(() => this.loadMember(customerId));
     // The store has already dropped another branch's checkout and the old staff/room on branch change.
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.ensureStaffAndRoom());
   }
@@ -235,7 +249,8 @@ export class PosPage implements OnInit {
     this.selectedRewardId = '';
     if (!hadAppointment) return;
     this.selectCustomer('');
-    this.ensureStaffAndRoom();
+    this.pos.staffId = '';
+    this.pos.roomId = '';
   }
 
   /** `null` comes from clearing the select, which means a walk-in ("ลูกค้าทั่วไป"). */
@@ -314,7 +329,8 @@ export class PosPage implements OnInit {
       } catch (error) {
         // 409: the member's points or a reward's quota changed since they were loaded (e.g. another device sold).
         // Show the current state — a sold-out reward now says why and blocks payment — so the cashier can choose again.
-        if (error instanceof HttpErrorResponse && error.status === 409 && saleCustomerId) {
+        const rewardRefused = error instanceof HttpErrorResponse && error.status === 400 && !!this.selectedRewardId;
+        if (error instanceof HttpErrorResponse && (error.status === 409 || rewardRefused) && saleCustomerId) {
           this.paymentDialogOpen = false;
           await this.loadMember(saleCustomerId).catch(() => undefined);
         }
@@ -340,8 +356,11 @@ export class PosPage implements OnInit {
       }
       this.pos.cart = [];
       this.pos.pendingAppointment = null;
-      // The next bill starts as a walk-in, so it can't earn points for this customer by mistake.
+      // The next bill starts as a walk-in, so it can't earn points for this customer by mistake, nor credit this
+      // bill's therapist (e.g. a booking's) with the next walk-in's commission.
       this.pos.customerId = '';
+      this.pos.staffId = '';
+      this.pos.roomId = '';
       this.customerMembership = null;
       this.customerRewards = [];
       this.pointsToRedeem = 0;

@@ -21,9 +21,11 @@ export class AppointmentCheckout {
 
   pay(appointment: Appointment): void {
     if (!this.canPay(appointment)) return;
-    const service = this.store.services.find((item) => item.id === appointment.serviceId && item.isActive);
+    // The booked service may have been switched off since (a voided sale reopens its booking); the server still
+    // accepts it for that booking, so don't require it to be active here.
+    const service = this.store.services.find((item) => item.id === appointment.serviceId);
     if (!service) {
-      this.store.errorMessage = 'ไม่พบบริการที่เปิดใช้งานสำหรับนัดหมายนี้';
+      this.store.errorMessage = 'ไม่พบบริการของนัดหมายนี้';
       return;
     }
     this.store.selectedDate = localDateValue(new Date(appointment.startsAt), this.store.timeZoneOf(appointment.branchId));

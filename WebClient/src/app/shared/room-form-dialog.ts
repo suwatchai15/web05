@@ -20,6 +20,7 @@ import { WorkspaceStore } from '../core/workspace.store';
         <form class="form-stack" (ngSubmit)="save()">
           <label>สาขา<ng-select name="roomBranch" [(ngModel)]="form.branchId" [clearable]="false" [searchable]="false" required>@for (branch of store.activeBranches; track branch.id) { <ng-option [value]="branch.id">{{ branch.name }}</ng-option> }</ng-select></label>
           <label>ชื่อห้อง / เตียง<input name="roomName" [(ngModel)]="form.name" placeholder="เช่น ห้อง 01 หรือ เตียง A1" required maxlength="80"></label>
+          @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
           <div class="form-actions"><button class="primary-button" type="submit" [disabled]="store.busy || !store.branches.length">{{ room() ? 'บันทึกการแก้ไข' : 'เพิ่มห้อง' }}</button><button class="customer-cancel-button" type="button" (click)="closed.emit()">ยกเลิก</button></div>
         </form>
       </section>

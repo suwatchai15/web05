@@ -1,3 +1,4 @@
+import { Branch } from '../../core/models';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -93,7 +94,10 @@ export class FinancePage implements OnInit {
     this.toDate = this.store.selectedDate;
     void this.loadDocuments(true);
     this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => void this.loadDocuments());
+      .subscribe(() => {
+        this.branchFilter = '';
+        void this.loadDocuments();
+      });
   }
 
   protected get issuedCount(): number {
@@ -269,11 +273,32 @@ export class FinancePage implements OnInit {
     return this.store.branchName(branchId);
   }
 
+  /**
+   * A closed branch can't be picked as the working branch any more, but its bills (and their tax documents)
+   * may still need voiding or issuing; this filter reaches them. '' = the working branch.
+   */
+  protected branchFilter = '';
+
+  /** The working branch plus closed ones; only offered when the shop has closed branches. */
+  protected get closedBranches(): Branch[] {
+    return this.store.branches.filter((branch) => !branch.isActive);
+  }
+
+  private get viewBranchId(): string {
+    return this.branchFilter || this.store.selectedBranchId;
+  }
+
+  protected setBranchFilter(branchId: string | null): void {
+    this.branchFilter = branchId ?? '';
+    void this.loadDocuments();
+  }
+
   private requestDocuments(): Promise<FinancialDocument[]> {
-    const { from } = dayRange(this.fromDate, this.store.timeZone);
-    const { to } = dayRange(this.toDate, this.store.timeZone);
+    const timeZone = this.store.timeZoneOf(this.viewBranchId);
+    const { from } = dayRange(this.fromDate, timeZone);
+    const { to } = dayRange(this.toDate, timeZone);
     return this.api.financialDocuments(from, to, {
-      branchId: this.store.selectedBranchId || undefined,
+      branchId: this.viewBranchId || undefined,
       type: this.typeFilter ?? undefined,
       status: this.statusFilter ?? undefined,
       search: this.searchText.trim() || undefined,

@@ -4,6 +4,14 @@
     <label>วันที่
       <input type="date" [ngModel]="store.selectedDate" (ngModelChange)="loadOrdersForDate($event)">
     </label>
+    @if (closedBranches.length) {
+      <label>สาขา
+        <ng-select name="ordersBranch" [ngModel]="branchFilter" (ngModelChange)="setBranchFilter($event)" [clearable]="false" [searchable]="false">
+          <ng-option value="">{{ store.currentBranchName }} (สาขาที่ใช้งาน)</ng-option>
+          @for (branch of closedBranches; track branch.id) { <ng-option [value]="branch.id">{{ branch.name }} (ปิดแล้ว)</ng-option> }
+        </ng-select>
+      </label>
+    }
   </header>
   <div class="orders-summary">
     <div><span>จำนวนรายการ</span><strong>{{ paidSales.length }}</strong></div>

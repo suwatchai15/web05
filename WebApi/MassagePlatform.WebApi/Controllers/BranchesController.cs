@@ -83,6 +83,9 @@ public sealed class BranchesController(TenantDbContext db, PlanLimits planLimits
     {
         var branch = await db.Branches.FindAsync([id], ct);
         if (branch is null) return NotFound();
+        // Same rule as SetActive: a shop must keep at least one open branch.
+        if (branch.IsActive && !await db.Branches.AnyAsync(x => x.Id != id && x.IsActive, ct))
+            return Conflict(new { error = "ต้องมีสาขาที่เปิดใช้งานอย่างน้อย 1 สาขา" });
         db.Branches.Remove(branch);
         try { await db.SaveChangesAsync(ct); return NoContent(); }
         catch (DbUpdateException) { return Conflict(new { error = "ลบสาขานี้ไม่ได้ เพราะยังมีข้อมูลที่ใช้สาขานี้อยู่" }); }

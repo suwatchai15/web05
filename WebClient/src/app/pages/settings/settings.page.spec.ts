@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { MassageApi } from '../../core/massage-api';
 import { WorkspaceStore } from '../../core/workspace.store';
@@ -68,6 +69,7 @@ describe('SettingsPage', () => {
       services: [{ id: 'thai', name: 'นวดไทย', price: 500, isActive: true }],
       staff: [],
       subscriptionWarning: () => '',
+      locked: new Subject<void>(),
       syncSubscription: vi.fn(),
       branchName: () => '',
       serviceName: (id: string) => id === 'thai' ? 'นวดไทย' : '',

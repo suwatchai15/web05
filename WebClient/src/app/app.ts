@@ -103,6 +103,10 @@ export class App implements OnInit {
       this.store.errorMessage = 'กรุณากรอกอีเมลและรหัสผ่าน';
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.loginForm.email.trim())) {
+      this.store.errorMessage = 'กรุณากรอกอีเมลให้ถูกต้อง เช่น you@example.com';
+      return;
+    }
     await this.store.login(this.loginForm.email, this.loginForm.password);
     // Signed in: the password has done its job. A failed attempt keeps it so the user can fix a typo.
     if (this.store.isAuthenticated) this.loginForm.password = '';
@@ -135,6 +139,10 @@ export class App implements OnInit {
 
   protected logout(): void {
     this.store.logout();
+  }
+
+  protected openRenewal(): void {
+    void this.router.navigateByUrl('/settings?tab=renew');
   }
 
   protected openPasswordDialog(): void {

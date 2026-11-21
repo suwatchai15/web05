@@ -45,7 +45,12 @@
         <p class="user-dialog-description">กำหนดอีเมลและบทบาทการใช้งานในร้าน</p>
         <form class="form-stack" (ngSubmit)="saveUser()">
           <label>อีเมล<input name="userEmail" type="email" [(ngModel)]="userForm.email" required maxlength="254" autocomplete="username"></label>
-          <label>รหัสผ่าน{{ editingUserId ? 'ใหม่ (เว้นว่างหากไม่เปลี่ยน)' : 'เริ่มต้น' }}<input name="userPassword" type="password" [(ngModel)]="userForm.password" [required]="!editingUserId" minlength="12" autocomplete="new-password"></label>
+          @if (editingUserId && editingUserId === store.currentUserId) {
+            <!-- Your own password needs the current one, so it is changed from the sidebar, not here. -->
+            <p class="plan-limit-note">เปลี่ยนรหัสผ่านของตัวเองที่ปุ่ม “เปลี่ยนรหัสผ่าน” ในเมนูด้านข้าง</p>
+          } @else {
+            <label>รหัสผ่าน{{ editingUserId ? 'ใหม่ (เว้นว่างหากไม่เปลี่ยน)' : 'เริ่มต้น' }}<input name="userPassword" type="password" [(ngModel)]="userForm.password" [required]="!editingUserId" minlength="12" autocomplete="new-password"></label>
+          }
           @if (userForm.role === 'Owner') {
             <label>บทบาท<input name="userOwnerRole" value="เจ้าของร้าน" disabled></label>
           } @else {

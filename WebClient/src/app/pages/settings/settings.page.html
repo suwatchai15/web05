@@ -44,6 +44,7 @@
         <span>แพ็กเกจของร้านหมดอายุแล้ว ส่งคำขอต่ออายุพร้อมสลิปที่แท็บ “จ่ายเพื่อต่ออายุ” เมื่อผู้ดูแลยืนยันแล้วกดตรวจสอบอีกครั้ง</span>
         <button type="button" class="primary-button" [disabled]="store.busy" (click)="recheckSubscription()">ตรวจสอบอีกครั้ง</button>
       </div>
+      @if (recheckNote) { <p class="plan-limit-note" role="status">{{ recheckNote }}</p> }
     }
     @if (store.errorMessage && !tierForm && !ruleForm && !ruleDeleteTarget && !rewardForm && !rewardDeleteTarget) {
       <div class="error-banner" role="alert">{{ store.errorMessage }}</div>
@@ -469,17 +470,17 @@
         <label>ชื่อกฎ<input name="ruleName" [(ngModel)]="form.name" required maxlength="120" placeholder="เช่น นวดไทย 10%"></label>
         <label>สาขา
           <ng-select name="ruleBranch" [(ngModel)]="form.branchId" placeholder="ทุกสาขา" [clearable]="true">
-            @for (branch of store.branches; track branch.id) { <ng-option [value]="branch.id">{{ branch.name }}</ng-option> }
+            @for (branch of ruleBranchOptions; track branch.id) { <ng-option [value]="branch.id">{{ branch.name }}</ng-option> }
           </ng-select>
         </label>
         <label>บริการ
           <ng-select name="ruleService" [(ngModel)]="form.serviceId" placeholder="ทุกบริการ" [clearable]="true">
-            @for (service of store.services; track service.id) { <ng-option [value]="service.id">{{ service.name }}</ng-option> }
+            @for (service of ruleServiceOptions; track service.id) { <ng-option [value]="service.id">{{ service.name }}</ng-option> }
           </ng-select>
         </label>
         <label>หมอนวด
           <ng-select name="ruleStaff" [(ngModel)]="form.staffId" placeholder="หมอนวดทุกคน" [clearable]="true">
-            @for (member of store.staff; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
+            @for (member of ruleStaffOptions; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
           </ng-select>
         </label>
         <div class="form-grid">

@@ -1,5 +1,7 @@
 using MassagePlatform.WebApi.Security;
 using MassagePlatform.WebApi.Tenancy;
+using System.Net;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace MassagePlatform.WebApi.Tests;
@@ -35,4 +37,34 @@ public sealed class TenantHostTests
         Assert.Equal(hash, HandoffCodeService.Hash("code"));
         Assert.NotEqual(hash, HandoffCodeService.Hash("code2"));
     }
+
+    private static string LoginKey(string host, string path)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
+        context.Request.Host = new HostString(host);
+        context.Request.Path = path;
+        return LoginRateLimit.PartitionKey(context, "example.com");
+    }
+
+    [Theory]
+    [InlineData("shop.example.com")]
+    [InlineData("SHOP.example.com.")]
+    [InlineData("shop.example.com..")]
+    public void Login_rate_limit_keys_spellings_of_a_shop_host_to_one_bucket(string host) =>
+        Assert.Equal("203.0.113.7|shop", LoginKey(host, "/api/auth/login"));
+
+    [Theory]
+    [InlineData("shop.example.com")]
+    [InlineData("anything.invalid")]
+    [InlineData("x1.example.com")]
+    public void Login_rate_limit_ignores_the_host_on_platform_routes(string host) =>
+        Assert.Equal("203.0.113.7|platform", LoginKey(host, "/api/platform/auth/login"));
+
+    [Theory]
+    [InlineData("anything.invalid")]
+    [InlineData("example.com")]
+    [InlineData("a.b.example.com")]
+    public void Login_rate_limit_puts_non_shop_hosts_in_one_bucket(string host) =>
+        Assert.Equal("203.0.113.7|unknown", LoginKey(host, "/api/auth/login"));
 }

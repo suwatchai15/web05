@@ -486,4 +486,29 @@ describe('PosPage', () => {
     // The items stay, so the cashier can still charge them as a walk-in on purpose.
     expect(pos.cart.length).toBe(1);
   });
+
+  it('does not carry a paid booking\'s therapist and room over to the next bill', async () => {
+    store.staff = [{ id: 'staff', branchId: 'branch-a', name: 'หมอนวด', email: null, isActive: true }];
+    store.rooms = [{ id: 'room', branchId: 'branch-a', name: 'ห้อง', isActive: true }];
+    api['planLimits'] = vi.fn().mockResolvedValue(null);
+    api['createSale'].mockResolvedValue({ id: 'sale', total: 500 });
+    pos.startCheckout(appointment, service);
+    await page.submitPosSale();
+    // The next walk-in would otherwise credit the booking's therapist with its commission.
+    expect(pos.staffId).toBe('');
+    expect(pos.roomId).toBe('');
+  });
+
+  it('keeps the chosen points and reward when leaving POS and coming back', async () => {
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership?.pointsBalance).toBe(120));
+    page.pointsToRedeem = 10;
+    fixture.destroy();
+
+    const again: any = TestBed.createComponent(PosPage).componentInstance;
+    again.ngOnInit();
+    await vi.waitFor(() => expect(again.customerMembership?.pointsBalance).toBe(120));
+    expect(again.pointsToRedeem).toBe(10);
+  });
 });

@@ -104,8 +104,13 @@
         @if (store.workspaceLoaded && !store.canView(store.activeSection)) {
           <!-- Not rendering the outlet keeps a Staff user who typed the URL from loading the page and its API calls. -->
           <div class="workspace-retry">
-            <p>หน้านี้สำหรับเจ้าของร้านและผู้จัดการเท่านั้น</p>
-            <button class="primary-button" type="button" (click)="selectSection('overview')">กลับหน้าภาพรวม</button>
+            @if (store.subscriptionLocked) {
+              <p>แพ็กเกจของร้านหมดอายุแล้ว ระบบเปิดให้ใช้เฉพาะการต่ออายุ</p>
+              <button class="primary-button" type="button" (click)="openRenewal()">ไปหน้าต่ออายุ</button>
+            } @else {
+              <p>หน้านี้สำหรับเจ้าของร้านและผู้จัดการเท่านั้น</p>
+              <button class="primary-button" type="button" (click)="selectSection('overview')">กลับหน้าภาพรวม</button>
+            }
           </div>
         } @else if (store.workspaceLoaded) {
           <router-outlet />

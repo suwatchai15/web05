@@ -20,7 +20,7 @@
               @if (store.canManage) {
                 <td class="branches-row-actions users-row-actions">
                   <button type="button" class="users-manage-button" (click)="editBranch(branch)" [disabled]="store.busy">แก้ไข</button>
-                  <button type="button" class="users-manage-button" (click)="toggleBranchActive(branch)" [disabled]="store.busy">{{ branch.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
+                  <button type="button" class="users-manage-button" (click)="toggleBranchActive(branch)" [disabled]="store.busy || (!branch.isActive && !!store.branchLimitMessage)" [title]="!branch.isActive ? store.branchLimitMessage : ''">{{ branch.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</button>
                   <button type="button" class="users-delete-button" (click)="openBranchDeleteConfirm(branch)" [disabled]="store.busy">ลบ</button>
                 </td>
               }

@@ -14,6 +14,12 @@ export class PosSession {
   staffId = '';
   roomId = '';
   paymentMethod: Sale['paymentMethod'] = 'Cash';
+  /**
+   * Points and reward chosen for this cart. They live here, with the cart, so leaving POS and coming back
+   * doesn't drop them while a free-service reward's service is still in the cart (it would then be charged).
+   */
+  pointsToRedeem: number | null = 0;
+  rewardId = '';
   /** Appointment being paid for; the sale is linked to it so Booking shows it as paid. */
   pendingAppointment: Appointment | null = null;
   lastSale: Sale | null = null;
@@ -25,6 +31,8 @@ export class PosSession {
     this.cart = [{ service, quantity: 1 }];
     this.pendingAppointment = appointment;
     this.lastSale = null;
+    this.pointsToRedeem = 0;
+    this.rewardId = '';
   }
 
   /** Empties the cart and drops the appointment it was paying for. */
@@ -35,6 +43,8 @@ export class PosSession {
 
   reset(): void {
     this.cart = [];
+    this.pointsToRedeem = 0;
+    this.rewardId = '';
     this.customerId = '';
     this.staffId = '';
     this.roomId = '';

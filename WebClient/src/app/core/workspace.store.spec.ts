@@ -49,10 +49,11 @@ describe('WorkspaceStore', () => {
     expect(api['appointments']).not.toHaveBeenCalled();
   });
 
-  it('clears the shop session when the trial expires', async () => {
+  it('logs Staff out when the trial expires and tells them who can renew', async () => {
     api['logout'] = vi.fn();
     store.isAuthenticated = true;
-    store.email = 'owner@example.test';
+    store.email = 'staff@example.test';
+    store.currentUserRole = 'Staff';
     const error = new HttpErrorResponse({
       status: 403,
       error: { code: 'subscription_inactive', error: 'ช่วงทดลองหมดอายุ' },
@@ -64,7 +65,24 @@ describe('WorkspaceStore', () => {
 
     expect(api['logout']).toHaveBeenCalled();
     expect(store.isAuthenticated).toBe(false);
-    expect(store.errorMessage).toContain('ช่วงทดลองหมดอายุ');
+    // Staff can't renew; the server's "contact the platform admin" was the wrong advice for them.
+    expect(store.errorMessage).toContain('เจ้าของร้านหรือผู้จัดการ');
+  });
+
+  it('keeps an Owner signed in on the renewal page when the plan lapses mid-session', async () => {
+    api['logout'] = vi.fn();
+    store.isAuthenticated = true;
+    store.currentUserRole = 'Owner';
+    const locked = vi.fn();
+    store.locked.subscribe(locked);
+    await store.run(async () => {
+      throw new HttpErrorResponse({ status: 403, error: { code: 'subscription_inactive', error: 'ช่วงทดลองหมดอายุ' } });
+    });
+    expect(api['logout']).not.toHaveBeenCalled();
+    expect(store.subscriptionLocked).toBe(true);
+    expect(store.canView('pos')).toBe(false);
+    expect(store.canView('settings')).toBe(true);
+    expect(locked).toHaveBeenCalled();
   });
 
   it('warns only during the last days before the trial ends', () => {
@@ -204,5 +222,19 @@ describe('WorkspaceStore', () => {
       await store.run(async () => { throw new HttpErrorResponse({ status: 429 }); });
       expect(store.errorMessage).toBe('ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่');
     });
+  });
+
+  it('does not mark the workspace loaded when appointments arrive after logout', async () => {
+    api['logout'] = vi.fn();
+    api['planLimits'] = vi.fn().mockResolvedValue(null);
+    let resolveAppointments!: (value: unknown) => void;
+    api['appointments'] = vi.fn().mockReturnValue(new Promise((resolve) => { resolveAppointments = resolve; }));
+    const loading = store.loadWorkspace();
+    await vi.waitFor(() => expect(api['appointments']).toHaveBeenCalled());
+    store.logout();
+    resolveAppointments([{ id: 'late' }]);
+    await loading;
+    expect(store.workspaceLoaded).toBe(false);
+    expect(store.appointments).toEqual([]);
   });
 });

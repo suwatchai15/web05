@@ -86,6 +86,8 @@ describe('FinancePage', () => {
     const store = {
       selectedDate: '2026-11-14',
       selectedBranchId: 'branch-id',
+      branches: [],
+      timeZoneOf: () => 'Asia/Bangkok',
       canManage: true,
       busy: false,
       errorMessage: '',

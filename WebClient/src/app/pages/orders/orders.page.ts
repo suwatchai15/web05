@@ -1,3 +1,5 @@
+import { Branch } from '../../core/models';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,7 +13,7 @@ import { DATA_TABLE, TableView } from '../../shared/data-table';
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [DecimalPipe, FormsModule, ...DATA_TABLE],
+  imports: [DecimalPipe, FormsModule, NgSelectModule, ...DATA_TABLE],
   selector: 'app-orders-page',
   styles: `
     :host { display: contents; }
@@ -49,7 +51,10 @@ export class OrdersPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadOrders();
-    this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadOrders());
+    this.store.branchChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.branchFilter = '';
+      void this.loadOrders();
+    });
   }
 
   /** Voided sales stay in the list but never count towards the totals. */
@@ -95,13 +100,34 @@ export class OrdersPage implements OnInit {
     await this.loadOrders(() => this.store.reloadAppointments());
   }
 
+  /**
+   * A closed branch can't be picked as the working branch any more, but its bills (and their tax documents)
+   * may still need voiding or issuing; this filter reaches them. '' = the working branch.
+   */
+  protected branchFilter = '';
+
+  /** The working branch plus closed ones; only offered when the shop has closed branches. */
+  protected get closedBranches(): Branch[] {
+    return this.store.branches.filter((branch) => !branch.isActive);
+  }
+
+  private get viewBranchId(): string {
+    return this.branchFilter || this.store.selectedBranchId;
+  }
+
+  protected setBranchFilter(branchId: string | null): void {
+    this.branchFilter = branchId ?? '';
+    void this.loadOrders();
+  }
+
   private ordersRequest = 0;
 
   private async loadOrders(alongside?: () => Promise<void>): Promise<void> {
-    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZone);
+    const branchId = this.viewBranchId;
+    const { from, to } = dayRange(this.store.selectedDate, this.store.timeZoneOf(branchId));
     const request = ++this.ordersRequest;
     await this.store.run(async () => {
-      const [sales] = await Promise.all([this.api.sales(from, to, this.store.selectedBranchId), alongside?.()]);
+      const [sales] = await Promise.all([this.api.sales(from, to, branchId), alongside?.()]);
       // Paging dates quickly: only the latest request may set the list, so it matches the picker.
       if (request === this.ordersRequest) this.orderSales = sales;
     });

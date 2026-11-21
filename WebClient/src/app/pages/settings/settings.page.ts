@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
@@ -7,8 +8,11 @@ import { NgSelectModule } from '@ng-select/ng-select';
 import { ICON_PATHS, IconName } from '../../core/icons';
 import { MassageApi } from '../../core/massage-api';
 import {
+  Branch,
   CommissionRule,
   CommissionRuleRequest,
+  MassageService,
+  StaffMember,
   MembershipTier,
   MembershipTierRequest,
   Reward,
@@ -163,12 +167,18 @@ export class SettingsPage implements OnInit, OnDestroy {
   protected editingRuleId = '';
   protected ruleDeleteTarget: CommissionRule | null = null;
 
+  /** Result of "check again" while the shop is still locked. */
+  protected recheckNote = '';
+
   constructor(
     protected readonly store: WorkspaceStore,
     private readonly api: MassageApi,
     private readonly route: ActivatedRoute,
     private readonly router: Router,
-  ) {}
+  ) {
+    // E4: lapsing while on, say, the VAT tab must switch to the renewal tab (ngOnInit won't run again).
+    store.locked.pipe(takeUntilDestroyed()).subscribe(() => this.enterLockedMode());
+  }
 
   ngOnInit(): void {
     const requested = this.route.snapshot.queryParamMap.get('tab');
@@ -178,10 +188,7 @@ export class SettingsPage implements OnInit, OnDestroy {
     if (this.store.subscriptionLocked) {
       if (this.active !== 'plan') this.active = 'renew';
       this.openGroupOf(this.active);
-      void this.store.run(async () => {
-        this.subscription = await this.api.subscription();
-        this.resetRenewalForm();
-      });
+      void this.loadLockedSubscription();
       return;
     }
     this.openGroupOf(this.active);
@@ -193,14 +200,47 @@ export class SettingsPage implements OnInit, OnDestroy {
         this.api.commissionRules(),
         this.api.subscription(),
       ]);
+      this.store.syncSubscription(this.subscription.endsAt, this.subscription.isTrial);
       this.resetRenewalForm();
     });
   }
 
   /** The admin confirmed the renewal: check, and go back to the shop once it is active again. */
   protected async recheckSubscription(): Promise<void> {
+    this.recheckNote = '';
     await this.store.recheckSubscription();
-    if (!this.store.subscriptionLocked) void this.router.navigateByUrl('/');
+    if (!this.store.subscriptionLocked) {
+      void this.router.navigateByUrl('/');
+      return;
+    }
+    await this.loadLockedSubscription();
+    const latest = this.subscription?.renewals[0];
+    this.recheckNote = latest?.status === 'Pending'
+      ? 'คำขอต่ออายุยังรอผู้ดูแลยืนยัน'
+      : latest?.status === 'Rejected'
+        ? `คำขอต่ออายุถูกปฏิเสธ${latest.rejectionReason ? `: ${latest.rejectionReason}` : ''} กรุณาส่งคำขอใหม่`
+        : 'ยังไม่มีคำขอต่ออายุ กรุณาส่งคำขอที่แท็บ “จ่ายเพื่อต่ออายุ”';
+  }
+
+  /** Locked (lapsed) shop: only the plan and its renewals can be read. */
+  private async loadLockedSubscription(): Promise<void> {
+    await this.store.run(async () => {
+      this.subscription = await this.api.subscription();
+      this.resetRenewalForm();
+    });
+  }
+
+  /**
+   * The plan lapsed while this page was open (the shell then routes to ?tab=renew, which reuses this page):
+   * switch to the renewal tab and stop showing settings the API now refuses.
+   */
+  private enterLockedMode(): void {
+    this.active = 'renew';
+    this.openGroupOf(this.active);
+    this.tierForm = null;
+    this.ruleForm = null;
+    this.rewardForm = null;
+    void this.loadLockedSubscription();
   }
 
   // ── Menu ──────────────────────────────────────────────────────────────────
@@ -243,6 +283,20 @@ export class SettingsPage implements OnInit, OnDestroy {
     await this.store.run(async () => {
       this.settings = await this.api.updateTaxSettings(this.settings);
     });
+  }
+
+  // Commission rule filters: only what is in use can be picked (the API refuses closed branches and switched-off
+  // services and therapists), plus the one a rule being edited already has, so its current value still shows.
+  protected get ruleBranchOptions(): Branch[] {
+    return this.store.branches.filter((branch) => branch.isActive || branch.id === this.ruleForm?.branchId);
+  }
+
+  protected get ruleServiceOptions(): MassageService[] {
+    return this.store.services.filter((service) => service.isActive || service.id === this.ruleForm?.serviceId);
+  }
+
+  protected get ruleStaffOptions(): StaffMember[] {
+    return this.store.staff.filter((member) => member.isActive || member.id === this.ruleForm?.staffId);
   }
 
   protected get vatRateInvalid(): boolean {

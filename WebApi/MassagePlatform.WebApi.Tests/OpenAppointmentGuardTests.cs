@@ -298,6 +298,21 @@ public sealed class OpenAppointmentGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task The_last_active_branch_cannot_be_deleted()
+    {
+        var controller = new BranchesController(db, Limits);
+        Assert.Equal("ต้องมีสาขาที่เปิดใช้งานอย่างน้อย 1 สาขา",
+            ErrorOf(Assert.IsType<ConflictObjectResult>(await controller.Delete(branch.Id, CancellationToken.None))));
+
+        var closed = new Branch { Name = "ปิดแล้ว", IsActive = false };
+        db.Branches.Add(closed);
+        await db.SaveChangesAsync();
+        Assert.IsType<ConflictObjectResult>(await controller.Delete(branch.Id, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await controller.Delete(closed.Id, CancellationToken.None)); // inactive: fine
+        Assert.NotNull(await db.Branches.FindAsync(branch.Id));
+    }
+
+    [Fact]
     public async Task Reactivating_a_branch_respects_the_plan_limit()
     {
         var plan = new PlatformPlan { Code = "ONE", Name = "หนึ่งสาขา", Price = 1, MaxBranches = 1 };
@@ -358,6 +373,46 @@ public sealed class OpenAppointmentGuardTests : IDisposable
         Assert.False(string.IsNullOrEmpty(token.AccessToken));
         Assert.Equal(1, user.SessionVersion);
         Assert.True(BCrypt.Net.BCrypt.Verify("new-password-456", user.PasswordHash));
+    }
+
+    [Fact]
+    public async Task Users_page_cannot_change_your_own_password_but_can_change_others()
+    {
+        var manager = new TenantUser
+        {
+            Email = "manager@shop.test", Role = "Manager", PasswordHash = BCrypt.Net.BCrypt.HashPassword("old-password-123")
+        };
+        var staffUser = new TenantUser
+        {
+            Email = "staff@shop.test", Role = "Staff", PasswordHash = BCrypt.Net.BCrypt.HashPassword("old-password-123")
+        };
+        db.Users.AddRange(manager, staffUser);
+        await db.SaveChangesAsync();
+        var tokens = new TokenService(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Jwt:SigningKey"] = "a-test-signing-key-that-is-at-least-32-bytes-long",
+            ["Jwt:Issuer"] = "test-issuer",
+            ["Jwt:Audience"] = "test-audience"
+        }).Build());
+        var controller = new UsersController(db, scope, tokens, Limits) { ControllerContext = SignedInAs("Manager", manager.Id) };
+
+        var ownPassword = await controller.Update(manager.Id,
+            new UpdateTenantUserRequest(manager.Email, "Manager", "new-password-456"), CancellationToken.None);
+        Assert.Contains("เปลี่ยนรหัสผ่าน", ErrorOf(Assert.IsType<BadRequestObjectResult>(ownPassword)));
+        Assert.True(BCrypt.Net.BCrypt.Verify("old-password-123", manager.PasswordHash));
+        Assert.Equal(0, manager.SessionVersion);
+
+        // Editing your own email without a password still works and re-issues the token.
+        var ownEmail = await controller.Update(manager.Id,
+            new UpdateTenantUserRequest("boss@shop.test", "Manager"), CancellationToken.None);
+        var updated = Assert.IsType<UpdatedTenantUserResponse>(Assert.IsType<OkObjectResult>(ownEmail).Value);
+        Assert.Equal("boss@shop.test", updated.Email);
+        Assert.False(string.IsNullOrEmpty(updated.AccessToken));
+
+        var otherPassword = await controller.Update(staffUser.Id,
+            new UpdateTenantUserRequest(staffUser.Email, "Staff", "new-password-456"), CancellationToken.None);
+        Assert.IsType<OkObjectResult>(otherPassword);
+        Assert.True(BCrypt.Net.BCrypt.Verify("new-password-456", staffUser.PasswordHash));
     }
 
     // --- #1 expired subscription ---

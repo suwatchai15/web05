@@ -15,6 +15,7 @@ export const manageOnlySections: ReadonlySet<Section> = new Set<Section>(['finan
 /** Start warning this many days before the trial or plan ends. */
 const subscriptionWarningDays = 3;
 const sessionEndedMessage = 'เซสชันหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่';
+const staffLapsedMessage = 'แพ็กเกจของร้านหมดอายุแล้ว กรุณาแจ้งเจ้าของร้านหรือผู้จัดการให้ต่ออายุ';
 /** Server error codes that mean the current session can no longer be used. */
 const sessionEndingCodes = new Set(['subscription_inactive', 'user_access_changed', 'tenant_unavailable']);
 
@@ -255,6 +256,7 @@ export class WorkspaceStore {
   /** Ends the session and drops everything tied to it, so the next login in this tab starts clean. */
   logout(): void {
     this.session += 1;
+    this.appointmentsRequest += 1;
     this.api.logout();
     this.pos.reset();
     sessionStorage.removeItem(branchStorageKey);
@@ -383,6 +385,7 @@ export class WorkspaceStore {
     const { from, to } = this.selectedDayRange(branchFilter);
     const appointments = await this.api.appointments(from, to, branchFilter);
     // Paging days quickly can return responses out of order; only the latest request may set the list.
+    // (logout() bumps the counter too, so a late answer can't refill a logged-out tab.)
     if (request !== this.appointmentsRequest) return;
     this.appointments = appointments;
     this.appointmentsKey = key;
@@ -441,7 +444,11 @@ export class WorkspaceStore {
     this.branchDialogOpen = this.branchSelectionRequired;
     if (activeBranches.length === 1) sessionStorage.setItem(branchStorageKey, branchId);
     await Promise.all([this.reloadAppointments(), this.reloadPlanLimits()]);
-    this.demoDataStatus = this.canManage ? await this.api.demoDataStatus() : null;
+    if (session !== this.session) return;
+    const demoDataStatus = this.canManage ? await this.api.demoDataStatus() : null;
+    // Logged out while these were loading: leave the tab logged out (no workspaceLoaded, no stale data).
+    if (session !== this.session) return;
+    this.demoDataStatus = demoDataStatus;
     this.appointmentsJustLoaded = !this.workspaceLoaded;
     this.workspaceLoaded = true;
     if (changed) this.branchChanged.next(branchId);
@@ -476,7 +483,10 @@ export class WorkspaceStore {
           void this.restoreSession();
         }
         // A plain 401 (expired token) has no body; the coded responses carry their own Thai message.
-        this.errorMessage = serverMessage || sessionEndedMessage;
+        // A lapsed plan reaching here means Staff (Owner/Manager lock instead): only the shop's owner can renew.
+        this.errorMessage = error.error?.code === 'subscription_inactive'
+          ? staffLapsedMessage
+          : serverMessage || sessionEndedMessage;
         return error;
       }
       this.errorMessage = error instanceof HttpErrorResponse && error.status === 400
@@ -509,7 +519,7 @@ export class WorkspaceStore {
     if (!this.canManage) {
       // Staff can't renew; only the owner or a manager can.
       this.logout();
-      this.errorMessage = 'แพ็กเกจของร้านหมดอายุแล้ว กรุณาแจ้งเจ้าของร้านหรือผู้จัดการให้ต่ออายุ';
+      this.errorMessage = staffLapsedMessage;
       return;
     }
     this.enterLock('');
