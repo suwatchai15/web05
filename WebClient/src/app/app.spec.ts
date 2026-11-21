@@ -77,6 +77,36 @@ describe('App', () => {
     expect(brand?.getAttribute('href')).toBe('/');
   });
 
+  it('keeps the account and log out in the top bar menu, not the sidebar', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const store = TestBed.inject(WorkspaceStore);
+    store.isAuthenticated = true;
+    store.fullName = 'สมศรี ใจดี';
+    store.email = 'somsri@example.test';
+    store.currentUserRole = 'Manager';
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const logout = vi.spyOn(store, 'logout').mockImplementation(() => {});
+
+    expect(root.querySelector('.sidebar .logout-button, .sidebar-bottom')).toBeNull();
+    const button = root.querySelector<HTMLButtonElement>('.topbar .account-button')!;
+    expect(button.textContent).toContain('สมศรี ใจดี');
+    expect(button.querySelector('.avatar')?.textContent?.trim()).toBe('ส');
+    expect(root.querySelector('.account-dropdown')).toBeNull();
+
+    button.click();
+    fixture.detectChanges();
+    const menu = root.querySelector('.account-dropdown')!;
+    expect(menu.textContent).toContain('ผู้จัดการ');
+    expect([...menu.querySelectorAll('button')].map((item) => item.textContent?.trim())).toEqual(['เปลี่ยนรหัสผ่าน', 'ออกจากระบบ']);
+
+    menu.querySelector<HTMLButtonElement>('button.danger')!.click();
+    fixture.detectChanges();
+    expect(logout).toHaveBeenCalled();
+    expect(root.querySelector('.account-dropdown')).toBeNull();
+  });
+
   it('recognizes direct URLs for the management menus', async () => {
     const router = TestBed.inject(Router);
     for (const menu of ['signup', 'pos', 'booking', 'orders', 'finance', 'rooms', 'appointments', 'services', 'team', 'customers', 'branches', 'users', 'settings']) {

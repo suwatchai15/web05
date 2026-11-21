@@ -39,6 +39,8 @@ export class App implements OnInit {
   protected shopCodeError = '';
   protected isSignupPage = false;
   protected passwordDialogOpen = false;
+  /** The account menu in the top bar (name, change password, log out); it was at the sidebar's foot. */
+  protected accountMenuOpen = false;
   protected passwordForm = { current: '', next: '', confirm: '' };
   protected passwordError = '';
 
@@ -138,7 +140,22 @@ export class App implements OnInit {
   }
 
   protected logout(): void {
+    this.accountMenuOpen = false;
     this.store.logout();
+  }
+
+  /** First letter of the signed-in user's name (or email), for the avatar. */
+  protected get accountInitial(): string {
+    return (this.store.fullName || this.store.email || '?').trim().charAt(0).toUpperCase();
+  }
+
+  protected get accountRoleLabel(): string {
+    return ({ Owner: 'เจ้าของร้าน', Manager: 'ผู้จัดการ', Staff: 'พนักงาน' } as Record<string, string>)[this.store.currentUserRole] ?? '';
+  }
+
+  protected openPasswordFromMenu(): void {
+    this.accountMenuOpen = false;
+    this.openPasswordDialog();
   }
 
   protected openRenewal(): void {

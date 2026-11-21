@@ -970,3 +970,142 @@ button:disabled { cursor: wait; opacity: .65; }
   font-size: 13px;
   line-height: 1.5;
 }
+
+// ─── Account menu (top bar) ──────────────────────────────────────────────────
+// Name, change password and log out; this used to sit at the sidebar's foot, which phones hid entirely.
+.account-menu {
+  position: relative;
+}
+
+.account-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 240px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid #dfe6df;
+  border-radius: 999px;
+  background: #fff;
+  color: #26352e;
+  text-align: left;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: #b9cbbf;
+    background: #f7faf7;
+  }
+
+  .avatar {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 50%;
+    background: #d9b77a;
+    color: #26352e;
+    font-weight: 700;
+  }
+}
+
+.account-copy {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+
+  strong,
+  small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  small {
+    color: #7e8a83;
+    font-size: 12px;
+  }
+}
+
+.account-caret {
+  color: #7e8a83;
+  font-size: 11px;
+}
+
+// Clicking anywhere else closes the menu.
+.account-backdrop {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+}
+
+.account-dropdown {
+  position: absolute;
+  z-index: 61;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  min-width: 230px;
+  padding: 6px;
+  border: 1px solid #e2e7e1;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(24 62 50 / 16%);
+
+  button {
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #26352e;
+    font-size: 14px;
+    text-align: left;
+
+    &:hover {
+      background: #eef3ef;
+    }
+
+    &.danger {
+      color: #b3261e;
+    }
+
+    &.danger:hover {
+      background: #fbeceb;
+    }
+  }
+}
+
+.account-dropdown-head {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 4px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid #edf0ed;
+
+  strong {
+    color: #26352e;
+    font-size: 14px;
+  }
+
+  small {
+    overflow-wrap: anywhere;
+    color: #7e8a83;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .account-button {
+    padding: 2px;
+    border-color: transparent;
+  }
+
+  .account-copy,
+  .account-caret {
+    display: none;
+  }
+}

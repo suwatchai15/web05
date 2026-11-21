@@ -77,13 +77,6 @@
         }
         }
       </nav>
-      <div class="sidebar-bottom">
-        <div class="profile"><span class="avatar">ร</span><span class="profile-copy"><strong>{{ store.fullName || store.email }}</strong><small>{{ store.tenantSlug }}</small></span></div>
-        @if (!store.subscriptionLocked) {
-          <button type="button" class="logout-button" (click)="openPasswordDialog()">เปลี่ยนรหัสผ่าน</button>
-        }
-        <button type="button" class="logout-button" (click)="logout()">ออกจากระบบ</button>
-      </div>
     </aside>
 
     <main class="main-content">
@@ -95,6 +88,28 @@
             <span aria-hidden="true">⌖</span><span>{{ store.currentBranchName }}</span><small>เปลี่ยนสาขา</small>
           </button>
           <span class="connected-badge"><span></span> เชื่อมต่อแล้ว</span>
+          <div class="account-menu" (keydown.escape)="accountMenuOpen = false">
+            <button type="button" class="account-button" aria-haspopup="menu" [attr.aria-expanded]="accountMenuOpen"
+                    [attr.aria-label]="'บัญชีของฉัน: ' + (store.fullName || store.email)" (click)="accountMenuOpen = !accountMenuOpen">
+              <span class="avatar" aria-hidden="true">{{ accountInitial }}</span>
+              <span class="account-copy"><strong>{{ store.fullName || store.email }}</strong><small>{{ accountRoleLabel || store.tenantSlug }}</small></span>
+              <span class="account-caret" aria-hidden="true">▾</span>
+            </button>
+            @if (accountMenuOpen) {
+              <div class="account-backdrop" (click)="accountMenuOpen = false"></div>
+              <div class="account-dropdown" role="menu" aria-label="บัญชีของฉัน">
+                <div class="account-dropdown-head">
+                  <strong>{{ store.fullName || store.email }}</strong>
+                  @if (store.fullName) { <small>{{ store.email }}</small> }
+                  <small>{{ accountRoleLabel }}@if (accountRoleLabel) { · }{{ store.tenantSlug }}</small>
+                </div>
+                @if (!store.subscriptionLocked) {
+                  <button type="button" role="menuitem" (click)="openPasswordFromMenu()">เปลี่ยนรหัสผ่าน</button>
+                }
+                <button type="button" role="menuitem" class="danger" (click)="logout()">ออกจากระบบ</button>
+              </div>
+            }
+          </div>
         </div>
       </header>
 
