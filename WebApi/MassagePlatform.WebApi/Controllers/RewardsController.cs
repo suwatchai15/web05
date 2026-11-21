@@ -76,12 +76,17 @@ public sealed class RewardsController(TenantDbContext db) : ControllerBase
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Same lock as sales: a sale redeeming this reward either commits first (and is seen below) or waits until
+        // the reward is gone (and is refused as "not found") — it can't fail on the foreign key mid-payment.
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SalesController.SaleNumberLockKey})", ct);
         var reward = await db.Rewards.FindAsync([id], ct);
         if (reward is null) return NotFound(new { error = "ไม่พบของรางวัล" });
         if (await db.Sales.AnyAsync(x => x.RewardId == id, ct))
             return Conflict(new { error = $"\"{reward.Name}\" เคยถูกแลกแล้ว ลบไม่ได้ ให้ปิดใช้งานแทน" });
         db.Rewards.Remove(reward);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return NoContent();
     }
 
