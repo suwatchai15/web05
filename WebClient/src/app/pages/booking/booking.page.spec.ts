@@ -168,4 +168,48 @@ describe('BookingPage', () => {
     expect(page.bookingAppointmentsForResource('staff-a').map((item: Appointment) => item.id)).toEqual(['appt', 'later']);
     expect(page.bookingAppointmentsForResource('staff-b')).toEqual([]);
   });
+
+  describe('a therapist who still has bookings but is no longer active here', () => {
+    beforeEach(() => {
+      const store = TestBed.inject(WorkspaceStore);
+      store.staff = [
+        ...store.staff,
+        { id: 'retired', branchId: 'branch', name: 'ลาออก', email: null, isActive: false },
+        { id: 'moved', branchId: 'other', name: 'ย้ายสาขา', email: null, isActive: true },
+      ];
+      store.branches = [{ id: 'branch', name: 'สาขาหลัก' } as any, { id: 'other', name: 'สาขาสอง' } as any];
+      store.appointments = [
+        { ...appointment, id: 'r', staffId: 'retired' },
+        { ...appointment, id: 'm', staffId: 'moved', startsAt: apiTime('13:00'), endsAt: apiTime('14:00') },
+        { ...appointment, id: 'g', staffId: 'gone', startsAt: apiTime('15:00'), endsAt: apiTime('16:00') },
+      ];
+    });
+
+    it('gets a row so its appointments can still be managed', () => {
+      const rows = page.bookingResourceRows;
+      expect(rows.map((row: { id: string }) => row.id)).toEqual(['staff-a', 'staff-b', 'retired', 'moved', 'gone']);
+      expect(rows.slice(2).map((row: { detail: string; bookable: boolean }) => [row.detail, row.bookable])).toEqual([
+        ['ปิดใช้งานแล้ว', false], ['ย้ายไป สาขาสอง', false], ['ไม่มีในระบบแล้ว', false],
+      ]);
+      expect(page.bookingAppointmentsForResource('retired').map((item: Appointment) => item.id)).toEqual(['r']);
+    });
+
+    it('cannot be booked on or dropped onto', () => {
+      page.startRangeSelection({ button: 0, currentTarget: row(), clientX: 50, pointerId: 1 }, 'retired');
+      expect(page.dragSelection).toBeNull();
+
+      const over = { preventDefault: vi.fn(), dataTransfer: null };
+      page.bookingDraggedAppointmentId = 'appt';
+      page.allowBookingDrop(over, 'retired');
+      expect(over.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('lets its appointment be dragged to an active therapist', async () => {
+      const retiredAppointment = { ...appointment, id: 'r', staffId: 'retired' };
+      page.startBookingDrag({ clientX: 70, dataTransfer: { setData: () => {} }, preventDefault: () => {} }, retiredAppointment);
+      await page.dropBooking({ clientX: 70, currentTarget: row(), dataTransfer: null, preventDefault: () => {} }, 'staff-b');
+
+      expect(api['updateAppointment']).toHaveBeenCalledWith('r', expect.objectContaining({ staffId: 'staff-b' }));
+    });
+  });
 });

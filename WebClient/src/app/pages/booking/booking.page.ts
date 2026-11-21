@@ -19,6 +19,8 @@ const minSelectionSlots = 2;
 const maxSelectionSlots = 4;
 
 type EventTone = 'reserved' | 'waiting' | 'started' | 'done' | 'cancelled';
+/** A timeline row; `bookable` is false for a therapist who is off this branch's active list but still has bookings. */
+type BookingResourceRow = { id: string; name: string; detail: string; bookable: boolean };
 type RangeSelection = { resourceId: string; anchor: number; start: number; duration: number };
 
 @Component({
@@ -93,12 +95,35 @@ export class BookingPage implements OnInit {
     return this.store.activeRoomsIn(this.appointmentForm.branchId);
   }
 
-  protected get bookingResourceRows(): { id: string; name: string; detail: string }[] {
-    return this.store.activeStaffIn(this.store.selectedBranchId).map((member) => ({
+  /**
+   * One row per active therapist of the branch, plus a row for anyone else who still has appointments here on
+   * this date (switched off, moved to another branch, or deleted) — otherwise those appointments were counted but
+   * had no block to start, pay, cancel or move. Such rows only show their appointments: nothing can be booked on
+   * or dropped onto them, since the API needs an active therapist of this branch.
+   */
+  protected get bookingResourceRows(): BookingResourceRow[] {
+    const branchId = this.store.selectedBranchId;
+    const rows: BookingResourceRow[] = this.store.activeStaffIn(branchId).map((member) => ({
       id: member.id,
       name: member.name,
       detail: this.store.branchName(member.branchId),
+      bookable: true,
     }));
+    const listed = new Set(rows.map((row) => row.id));
+    for (const appointment of this.timeline().sorted) {
+      if (listed.has(appointment.staffId)) continue;
+      listed.add(appointment.staffId);
+      const member = this.store.staff.find((item) => item.id === appointment.staffId);
+      rows.push({
+        id: appointment.staffId,
+        name: member?.name ?? 'หมอนวดที่ถูกลบ',
+        detail: !member ? 'ไม่มีในระบบแล้ว'
+          : !member.isActive ? 'ปิดใช้งานแล้ว'
+          : `ย้ายไป ${this.store.branchName(member.branchId)}`,
+        bookable: false,
+      });
+    }
+    return rows;
   }
 
   protected get selectedBookingAppointments(): Appointment[] {
@@ -219,7 +244,7 @@ export class BookingPage implements OnInit {
   }
 
   protected startRangeSelection(event: PointerEvent, resourceId: string): void {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !this.isBookableRow(resourceId)) return;
     const row = event.currentTarget as HTMLElement;
     row.setPointerCapture(event.pointerId);
     const slot = this.slotFromPointer(event, row);
@@ -271,7 +296,7 @@ export class BookingPage implements OnInit {
   }
 
   protected allowBookingDrop(event: DragEvent, resourceId: string): void {
-    if (!this.bookingDraggedAppointmentId || !this.bookingResourceRows.some((resource) => resource.id === resourceId)) return;
+    if (!this.bookingDraggedAppointmentId || !this.isBookableRow(resourceId)) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
     this.bookingDragOverResourceId = resourceId;
@@ -341,6 +366,10 @@ export class BookingPage implements OnInit {
       this.store.replaceAppointment(await this.api.setAppointmentStatus(appointment.id, status));
     });
     if (!error) this.closeBookingDialog();
+  }
+
+  private isBookableRow(resourceId: string): boolean {
+    return this.store.activeStaffIn(this.store.selectedBranchId).some((member) => member.id === resourceId);
   }
 
   private async trackLoad(load: Promise<void>): Promise<void> {

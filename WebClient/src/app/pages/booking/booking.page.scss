@@ -118,3 +118,12 @@
   &.danger { border-color: #f0c9c4; color: #b3261e; }
   &:disabled { cursor: wait; opacity: .65; }
 }
+
+// A therapist off this branch's active list who still has bookings today: shown to manage those, not to book on.
+.resource-person.unbookable { background: #f6f6f4; }
+.resource-person.unbookable strong { color: #8a968f; }
+.resource-person.unbookable span { color: #b3261e; }
+.timeline-row.unbookable {
+  cursor: not-allowed;
+  background: repeating-linear-gradient(135deg, #f7f7f5 0 8px, #f1f1ee 8px 16px);
+}

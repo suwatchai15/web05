@@ -29,7 +29,7 @@
     <div class="timeline-times">@for (time of bookingTimeSlots; track time) { <span>{{ time }}</span> }</div>
     <div class="resource-list">
       @for (resource of bookingResourceRows; track resource.id; let index = $index) {
-        <div class="resource-person">
+        <div class="resource-person" [class.unbookable]="!resource.bookable">
           <div class="resource-avatar tone-{{ index % 5 }}">{{ resource.name.slice(0, 1) }}</div>
           <div><strong>{{ resource.name }}</strong><span>{{ resource.detail }}</span></div>
           <i></i>
@@ -41,7 +41,8 @@
     <div class="timeline-board">
       @if (nowLine; as now) { <div class="now-line" [style.left.%]="now.left"><span>{{ now.label }}</span></div> }
       @for (resource of bookingResourceRows; track resource.id) {
-        <div class="timeline-row" [class.drop-ready]="!!bookingDraggedAppointmentId" [class.drop-target]="bookingDragOverResourceId === resource.id"
+        <div class="timeline-row" [class.unbookable]="!resource.bookable" [class.drop-ready]="!!bookingDraggedAppointmentId && resource.bookable" [class.drop-target]="bookingDragOverResourceId === resource.id"
+          [attr.title]="resource.bookable ? null : 'หมอนวดคนนี้จองคิวใหม่ไม่ได้แล้ว — ลากคิวไปให้หมอนวดคนอื่น หรือคลิกคิวเพื่อจัดการ'"
           (pointerdown)="startRangeSelection($event, resource.id)" (pointermove)="updateRangeSelection($event, resource.id)"
           (pointerup)="finishRangeSelection($event, resource.id)" (pointercancel)="dragSelection = null"
           (dragover)="allowBookingDrop($event, resource.id)" (drop)="dropBooking($event, resource.id)">
