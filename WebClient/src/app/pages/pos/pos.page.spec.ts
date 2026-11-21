@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, MassageService, Sale } from '../../core/models';
@@ -215,6 +216,28 @@ describe('PosPage', () => {
       expect(page.rewardProblem).toContain('Gold ขึ้นไป');
       expect(page.canPay).toBe(false);
     });
+
+    it('reloads the member\'s rewards when the sale is refused because another device took the last one', async () => {
+      await withRewards([reward({ maxRedemptions: 1, remaining: 1 })]);
+      page.chooseReward('free-foot');
+      page.paymentDialogOpen = true;
+      api['createSale'].mockRejectedValueOnce(new HttpErrorResponse({
+        status: 409, error: { error: 'ของรางวัล "นวดเท้าฟรี" ถูกแลกครบจำนวนแล้ว' },
+      }));
+      api['rewards'].mockResolvedValue([
+        reward({ maxRedemptions: 1, redeemedCount: 1, remaining: 0, unavailableReason: 'ของรางวัล "นวดเท้าฟรี" ถูกแลกครบจำนวนแล้ว' }),
+      ]);
+
+      await page.submitPosSale();
+
+      expect(api['rewards']).toHaveBeenCalledTimes(2);
+      expect(page.paymentDialogOpen).toBe(false);
+      // The cart and the choice stay, but the reward now says why it can't be redeemed and payment is blocked.
+      expect(pos.cart.map((item) => item.service.id)).toEqual(['service', 'foot']);
+      expect(page.selectedRewardId).toBe('free-foot');
+      expect(page.rewardProblem).toContain('ครบจำนวน');
+      expect(page.canPay).toBe(false);
+    });
   });
 
   it('adds VAT to the discounted subtotal when the shop has enabled VAT', async () => {
@@ -334,9 +357,10 @@ describe('PosPage', () => {
     expect(pos.pendingAppointment).toBeNull();
     expect(pos.cart).toEqual([]);
     expect(pos.customerId).toBe('');
-    // The appointment's therapist and room were deactivated, so the first active ones take their place.
-    expect(pos.staffId).toBe('other-staff');
-    expect(pos.roomId).toBe('other-room');
+    // The appointment's therapist and room were deactivated. They are dropped, not swapped for the branch's
+    // first ones: a walk-in paid without choosing would otherwise give that therapist the commission.
+    expect(pos.staffId).toBe('');
+    expect(pos.roomId).toBe('');
   });
 
   it('keeps the chosen customer when an ordinary cart is cleared', () => {
@@ -356,5 +380,43 @@ describe('PosPage', () => {
 
     expect(api['planLimits']).toHaveBeenCalled();
     expect(store.billLimitMessage).toContain('สูงสุด 1 บิลต่อวัน');
+  });
+
+  it('does not pick the branch\'s first therapist and room for a walk-in', () => {
+    store.staff = [{ id: 'first-staff', branchId: 'branch-a', name: 'คนแรก', email: null, isActive: true }];
+    store.rooms = [{ id: 'first-room', branchId: 'branch-a', name: 'ห้องแรก', isActive: true }];
+    store.branchChanged.next('branch-a');
+    // Paying without choosing used to credit the first therapist with the commission.
+    expect(pos.staffId).toBe('');
+    expect(pos.roomId).toBe('');
+  });
+
+  it('computes the points discount in satang like the server (no float truncation error)', async () => {
+    api['customerMembership'].mockResolvedValue({
+      customerId: 'customer', customerName: 'ลูกค้า', tierId: 'tier', tierName: 'สมาชิก',
+      pointsBalance: 120, bahtPerPoint: 0.29, tierIsActive: true,
+    });
+    page.addPosService(service);
+    page.selectCustomer('customer');
+    await vi.waitFor(() => expect(page.customerMembership?.bahtPerPoint).toBe(0.29));
+    page.pointsToRedeem = 1;
+    // 1 × 0.29 × 100 is 28.999… in binary floating point; truncating that gave 0.28.
+    expect(page.pointsDiscount).toBe(0.29);
+  });
+
+  it('drops a booking link that was cancelled or paid on another device', async () => {
+    store.staff = [{ id: 'staff', branchId: 'branch-a', name: 'หมอนวด', email: null, isActive: true }];
+    pos.startCheckout(appointment, service);
+    api['createSale'].mockRejectedValue(new HttpErrorResponse({
+      status: 409, error: { code: 'appointment_cancelled', error: 'คิวนัดนี้ถูกยกเลิกแล้ว' },
+    }));
+    api['planLimits'] = vi.fn().mockResolvedValue(null);
+
+    await page.submitPosSale();
+
+    expect(pos.pendingAppointment).toBeNull();
+    expect(store.errorMessage).toBe('คิวนัดนี้ถูกยกเลิกแล้ว');
+    // The items stay, so the cashier can still charge them as a walk-in on purpose.
+    expect(pos.cart.length).toBe(1);
   });
 });

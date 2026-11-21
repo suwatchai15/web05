@@ -19,7 +19,6 @@ import { PosSession } from '../../core/pos-session';
 import { WorkspaceStore } from '../../core/workspace.store';
 
 type PosCategory = 'all' | 'thai' | 'aroma' | 'spa' | 'package';
-
 @Component({
   // Pages keep async results in their own fields; Eager lets the shell's markForCheck (via store.run) refresh them.
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -43,6 +42,8 @@ export class PosPage implements OnInit {
   ];
   protected posCategory: PosCategory = 'all';
   protected posSearch = '';
+  /** Modal for changing the bill's customer, therapist and room (shown as text on the page). */
+  protected detailsDialogOpen = false;
   protected paymentDialogOpen = false;
   protected receiptDialogOpen = false;
   protected taxSettings: TenantTaxSettings = {
@@ -95,13 +96,12 @@ export class PosPage implements OnInit {
   protected get posRooms(): Room[] {
     return this.store.activeRoomsIn(this.store.selectedBranchId);
   }
-
   protected get posItemCount(): number {
     return this.pos.cart.reduce((count, item) => count + item.quantity, 0);
   }
 
   protected get posSubtotal(): number {
-    return this.pos.cart.reduce((total, item) => total + item.service.price * item.quantity, 0);
+    return toSatang(this.pos.cart.reduce((total, item) => total + item.service.price * item.quantity, 0));
   }
 
   protected get selectedReward(): Reward | null {
@@ -142,7 +142,8 @@ export class PosPage implements OnInit {
     const membership = this.customerMembership;
     const points = this.redeemPoints;
     if (!membership || points <= 0) return 0;
-    return Math.trunc(points * membership.bahtPerPoint * 100) / 100;
+    // Truncate to satang like the server (decimal.Round(…, 2, ToZero)), after removing binary float noise.
+    return Math.trunc(Number((points * membership.bahtPerPoint * 100).toFixed(6))) / 100;
   }
 
   protected get pointsDiscount(): number {
@@ -287,6 +288,21 @@ export class PosPage implements OnInit {
           redeemPoints: this.redeemPoints,
           ...(this.selectedRewardId ? { rewardId: this.selectedRewardId } : {}),
         });
+      } catch (error) {
+        // 409: the member's points or a reward's quota changed since they were loaded (e.g. another device sold).
+        // Show the current state — a sold-out reward now says why and blocks payment — so the cashier can choose again.
+        if (error instanceof HttpErrorResponse && error.status === 409 && saleCustomerId) {
+          this.paymentDialogOpen = false;
+          await this.loadMember(saleCustomerId).catch(() => undefined);
+        }
+        if (pending && error instanceof HttpErrorResponse && staleAppointmentCodes.has(error.error?.code)) {
+          // Cancelled or paid on another device: this cart can no longer pay that booking. Keep the items so the
+          // cashier can still charge them as a walk-in on purpose, and refresh the booking list.
+          this.pos.pendingAppointment = null;
+          this.ensureStaffAndRoom();
+          await this.store.reloadAppointments();
+        }
+        throw error;
       } finally {
         // Also after a refusal: another device may have used up today's bills since the count was loaded.
         await this.store.reloadPlanLimits();
@@ -336,12 +352,24 @@ export class PosPage implements OnInit {
     return 'thai';
   }
 
-  /** Defaults the therapist and room to the first active ones of the branch, as the original selectors did. */
+  /**
+   * Drops a therapist or room that isn't in this branch (any more). It no longer picks the first one: a walk-in
+   * paid without choosing went to the branch's first therapist, who then got its commission. The cashier
+   * picks them, or leaves them empty (the API allows a sale with neither).
+   */
   private ensureStaffAndRoom(): void {
     // A booking checkout must keep the appointment's own therapist and room, even if one was deactivated since.
     if (this.pos.pendingAppointment) return;
-    if (!this.posStaff.some((member) => member.id === this.pos.staffId)) this.pos.staffId = this.posStaff[0]?.id ?? '';
-    if (!this.posRooms.some((room) => room.id === this.pos.roomId)) this.pos.roomId = this.posRooms[0]?.id ?? '';
+    if (!this.posStaff.some((member) => member.id === this.pos.staffId)) this.pos.staffId = '';
+    if (!this.posRooms.some((room) => room.id === this.pos.roomId)) this.pos.roomId = '';
   }
 
+}
+
+/** Sale refusals meaning the linked booking was cancelled or paid elsewhere. */
+const staleAppointmentCodes = new Set(['appointment_cancelled', 'appointment_paid']);
+
+/** Rounds baht to satang, so summing prices like 0.1 + 0.2 doesn't drift. */
+function toSatang(amount: number): number {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
 }

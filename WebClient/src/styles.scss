@@ -34,16 +34,7 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
   padding: 9px 12px;
 }
 
-.pos-selectors .ng-select-container {
-  min-height: 28px;
-  border: 0;
-  background: transparent;
-  font-size: 14px;
-}
 
-.pos-selectors .ng-select .ng-value-container {
-  padding-left: 5px;
-}
 
 .pos-payment-method .ng-select-container {
   min-height: 34px;
@@ -410,12 +401,53 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     opacity: .45;
   }
 
-  .pos-selectors {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 7px;
-    padding: 12px 13px;
+
+  .pos-details {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
     border-bottom: 1px solid #e7e9e5;
+  }
+
+  .pos-details dl {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 5px;
+    margin: 0;
+  }
+
+  .pos-details dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+  }
+
+  .pos-details dt {
+    color: #718078;
+    white-space: nowrap;
+  }
+
+  .pos-details dd {
+    overflow: hidden;
+    margin: 0;
+    color: #2e443a;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pos-details button {
+    flex: none;
+    padding: 5px 12px;
+    border: 1px solid #dce2dc;
+    border-radius: 8px;
+    background: #fff;
+    color: #245240;
+    font-size: 13px;
+    cursor: pointer;
   }
 
   .pos-membership {
@@ -472,34 +504,7 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
     text-align: left;
   }
 
-  .pos-selectors label {
-    display: grid;
-    min-width: 0;
-    gap: 5px;
-    padding: 7px;
-    border: 1px solid #e1e5df;
-    border-radius: 9px;
-    background: #fafbf9;
-  }
 
-  .pos-selectors label > span {
-    overflow: hidden;
-    color: #718078;
-    font-size: 14px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .pos-selectors select {
-    width: 100%;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: #2e443a;
-    font-size: 14px;
-    font-weight: 600;
-  }
 
   .pos-cart {
     flex: 1;
@@ -4153,6 +4158,18 @@ textarea:focus-visible {
 
 .payment-dialog {
   padding: 27px 24px 23px;
+}
+
+.pos-details-dialog {
+  overflow: visible;
+}
+
+.pos-details-dialog label {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 14px;
+  color: #718078;
+  font-size: 14px;
 }
 
 .dialog-close {

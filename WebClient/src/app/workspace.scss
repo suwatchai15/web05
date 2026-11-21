@@ -958,3 +958,15 @@ button:disabled { cursor: wait; opacity: .65; }
   color: #6b4d06;
   font-size: 0.9rem;
 }
+
+/* POS: a walk-in paid without a therapist earns no commission; say so before paying. */
+.pos-staff-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #e7d3a8;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #7a5a1e;
+  font-size: 13px;
+  line-height: 1.5;
+}

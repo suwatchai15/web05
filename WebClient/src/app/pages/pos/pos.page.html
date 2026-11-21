@@ -49,27 +49,16 @@
         <small>บันทึกการขายแล้ว ระบบจะทำเครื่องหมายว่าชำระแล้วใน Booking</small>
       </div>
     }
-    <div class="pos-selectors">
-      <label><span>⌖ สาขา</span>
-        <ng-select name="posBranch" [ngModel]="store.selectedBranchId" [clearable]="false" [searchable]="false" required>
-          <ng-option [value]="store.selectedBranchId">{{ store.currentBranchName }}</ng-option>
-        </ng-select>
-      </label>
-      <label><span>♡ ลูกค้า (ไม่บังคับ)</span>
-        <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="true" clearAllText="ลูกค้าทั่วไป" [disabled]="!!pos.pendingAppointment">
-          @for (customer of store.customers; track customer.id) { <ng-option [value]="customer.id">{{ customer.name }}</ng-option> }
-        </ng-select>
-      </label>
-      <label><span>♙ หมอนวด</span>
-        <ng-select name="posStaff" [(ngModel)]="pos.staffId" placeholder="เลือกหมอนวด" [clearable]="false" [disabled]="!!pos.pendingAppointment">
-          @for (member of posStaff; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
-        </ng-select>
-      </label>
-      <label><span>⌖ ห้องบริการ</span>
-        <ng-select name="posRoom" [(ngModel)]="pos.roomId" placeholder="เลือกห้อง" [clearable]="false" [disabled]="!!pos.pendingAppointment">
-          @for (room of posRooms; track room.id) { <ng-option [value]="room.id">{{ room.name }}</ng-option> }
-        </ng-select>
-      </label>
+    <!-- No branch field: the branch is chosen once after login (change it from the top bar). -->
+    <div class="pos-details">
+      <dl>
+        <div><dt>♡ ลูกค้า</dt><dd>{{ pos.customerId ? store.customerName(pos.customerId) : 'ลูกค้าทั่วไป' }}</dd></div>
+        <div><dt>♙ หมอนวด</dt><dd>{{ pos.staffId ? store.staffName(pos.staffId) : 'ยังไม่เลือก' }}</dd></div>
+        <div><dt>⌖ ห้องบริการ</dt><dd>{{ pos.roomId ? store.roomName(pos.roomId) : 'ยังไม่เลือก' }}</dd></div>
+      </dl>
+      @if (!pos.pendingAppointment) {
+        <button type="button" (click)="detailsDialogOpen = true">เปลี่ยน</button>
+      }
     </div>
     @if (customerMembership; as membership) {
       <div class="pos-membership">
@@ -148,6 +137,31 @@
       }
     </div>
   </aside>
+  @if (detailsDialogOpen) {
+    <div class="pos-modal-backdrop" (click)="detailsDialogOpen = false">
+      <section class="payment-dialog pos-details-dialog" role="dialog" aria-modal="true" aria-labelledby="pos-details-title" (click)="$event.stopPropagation()">
+        <button class="dialog-close" type="button" aria-label="ปิด" (click)="detailsDialogOpen = false">×</button>
+        <p class="dialog-eyebrow">รายละเอียดบิล</p>
+        <h2 id="pos-details-title">ลูกค้า หมอนวด และห้อง</h2>
+        <label><span>ลูกค้า (ไม่บังคับ)</span>
+          <ng-select name="posCustomer" [ngModel]="pos.customerId" (ngModelChange)="selectCustomer($event)" placeholder="ลูกค้าทั่วไป" [clearable]="true" clearAllText="ลูกค้าทั่วไป">
+            @for (customer of store.customers; track customer.id) { <ng-option [value]="customer.id">{{ customer.name }}</ng-option> }
+          </ng-select>
+        </label>
+        <label><span>หมอนวด</span>
+          <ng-select name="posStaff" [(ngModel)]="pos.staffId" placeholder="ไม่ระบุหมอนวด" [clearable]="true" clearAllText="ไม่ระบุหมอนวด">
+            @for (member of posStaff; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
+          </ng-select>
+        </label>
+        <label><span>ห้องบริการ</span>
+          <ng-select name="posRoom" [(ngModel)]="pos.roomId" placeholder="ไม่ระบุห้อง" [clearable]="true" clearAllText="ไม่ระบุห้อง">
+            @for (room of posRooms; track room.id) { <ng-option [value]="room.id">{{ room.name }}</ng-option> }
+          </ng-select>
+        </label>
+        <button class="payment-confirm-button" type="button" (click)="detailsDialogOpen = false">เสร็จสิ้น</button>
+      </section>
+    </div>
+  }
   @if (paymentDialogOpen) {
     <div class="pos-modal-backdrop" (click)="paymentDialogOpen = false">
       <section class="payment-dialog" role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" (click)="$event.stopPropagation()">
@@ -158,6 +172,9 @@
           @if (taxSettings.vatEnabled) { <span>VAT {{ taxSettings.vatRate | number:'1.0-2' }}% · ฿{{ posTaxAmount | number:'1.0-2' }}</span> }
           <strong>ยอดชำระ ฿{{ posTotal | number:'1.0-2' }}</strong>
         </div>
+        @if (!pos.staffId && !pos.pendingAppointment) {
+          <p class="pos-staff-warning" role="note">ยังไม่ได้เลือกหมอนวด บิลนี้จะไม่มีค่าคอมมิชชัน — กด “เปลี่ยน” ที่รายละเอียดบิลเพื่อเลือก</p>
+        }
         <div class="payment-method-options" role="group" aria-label="วิธีชำระเงิน">
           <button type="button" [class.selected]="pos.paymentMethod === 'Cash'" [attr.aria-pressed]="pos.paymentMethod === 'Cash'" (click)="pos.paymentMethod = 'Cash'">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H21v16H5a2 2 0 0 1-2-2V6.5Z"/><path d="M3 7h18"/><path d="M16 14h.01"/></svg><span>เงินสด</span>

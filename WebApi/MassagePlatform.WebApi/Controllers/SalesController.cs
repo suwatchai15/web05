@@ -75,9 +75,9 @@ public sealed class SalesController(TenantDbContext db, PlanLimits planLimits) :
             if (appointment is null)
                 return BadRequest(new { error = "ไม่พบคิวนัด" });
             if (appointment.Status is "Cancelled")
-                return Conflict(new { error = "คิวนัดนี้ถูกยกเลิกแล้ว" });
+                return Conflict(new { code = "appointment_cancelled", error = "คิวนัดนี้ถูกยกเลิกแล้ว" });
             if (appointment.PaidSaleId.HasValue)
-                return Conflict(new { error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
+                return Conflict(new { code = "appointment_paid", error = "คิวนัดนี้ชำระเงินซ้ำไม่ได้" });
             if (appointment.Status is not ("InProgress" or "Completed"))
                 return Conflict(new { error = "กรุณาเริ่มให้บริการคิวนัดนี้ก่อนรับชำระเงิน" });
         }
