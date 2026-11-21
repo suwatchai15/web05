@@ -3,7 +3,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { AppointmentCheckout } from '../../core/appointment-checkout';
-import { AppointmentForm, appointmentFormFrom, appointmentRequest, defaultAppointmentForm } from '../../core/appointment-form';
+import {
+  AppointmentForm,
+  appointmentFormChoicesCache,
+  appointmentFormComplete,
+  appointmentFormFrom,
+  appointmentRequest,
+  defaultAppointmentForm,
+} from '../../core/appointment-form';
 import { statusLabel, timeLabel } from '../../core/format';
 import { MassageApi } from '../../core/massage-api';
 import { Appointment, Room, StaffMember } from '../../core/models';
@@ -66,6 +73,17 @@ export class AppointmentsPage implements OnInit {
 
   protected get activeRooms(): Room[] {
     return this.store.activeRoomsIn(this.appointmentForm.branchId);
+  }
+
+  /** Service/therapist/room choices, keeping an edited appointment's switched-off pick visible (disabled). */
+  protected get formChoices() {
+    return this.choicesFor(this.store, this.appointmentForm);
+  }
+
+  private readonly choicesFor = appointmentFormChoicesCache();
+
+  protected get canSaveAppointment(): boolean {
+    return appointmentFormComplete(this.appointmentForm) && !this.formChoices.problem;
   }
 
   /** Clearing the date input yields '', which would break the shared date and the day-range query. */

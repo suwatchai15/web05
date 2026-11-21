@@ -108,4 +108,50 @@ describe('AppointmentsPage', () => {
 
     expect(root.querySelector('[role="dialog"] h2')?.textContent).toContain('เพิ่มนัดหมาย');
   });
+
+  /** Field changes made outside an event don't mark the zoneless view dirty; do it as the app's handlers would. */
+  function render(): void {
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+  }
+
+  it('makes the customer and therapist of a new appointment a deliberate pick', () => {
+    const page = fixture.componentInstance as any;
+    page.openCreateAppointment();
+    render();
+    const save = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.appointment-form button[type="submit"]')!;
+
+    // Nothing preselected: a forgotten first-in-list customer would get the bill and points.
+    expect(page.appointmentForm.customerId).toBe('');
+    expect(page.appointmentForm.staffId).toBe('');
+    expect(save().disabled).toBe(true);
+
+    page.appointmentForm.customerId = 'customer-1';
+    page.appointmentForm.staffId = 'staff-1';
+    render();
+    expect(save().disabled).toBe(false);
+  });
+
+  it('keeps a switched-off therapist visible when editing, and asks for a new one before saving', () => {
+    const store = TestBed.inject(WorkspaceStore);
+    store.staff = [
+      { ...store.staff[0], isActive: false },
+      { id: 'staff-2', branchId: 'branch-1', name: 'พนักงานสอง', email: null, isActive: true },
+    ];
+    const page = fixture.componentInstance as any;
+    page.editAppointment(appointment);
+    render();
+
+    const choices = page.formChoices;
+    expect(choices.staff.map((option: { id: string; unavailable: string }) => [option.id, option.unavailable]))
+      .toEqual([['staff-1', 'ถูกปิดใช้งานแล้ว'], ['staff-2', '']]);
+    expect(choices.problem).toContain('หมอนวด "พนักงานหนึ่ง" ถูกปิดใช้งานแล้ว');
+    expect(page.canSaveAppointment).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.appointment-form .error-banner')?.textContent)
+      .toContain('กรุณาเลือกใหม่ก่อนบันทึก');
+
+    page.appointmentForm.staffId = 'staff-2';
+    expect(page.formChoices.problem).toBe('');
+    expect(page.canSaveAppointment).toBe(true);
+  });
 });

@@ -95,9 +95,10 @@
               <ng-option [value]="store.selectedBranchId">{{ store.currentBranchName }}</ng-option>
             </ng-select>
           </label>
+          @let choices = formChoices;
           <label>บริการ
             <ng-select name="bookingService" [(ngModel)]="appointmentForm.serviceId" placeholder="เลือกบริการ" [clearable]="false" required>
-              @for (service of store.services; track service.id) { @if (service.isActive) { <ng-option [value]="service.id">{{ service.name }} · {{ service.durationMinutes }} นาที</ng-option> } }
+              @for (option of choices.services; track option.id) { <ng-option [value]="option.id" [disabled]="!!option.unavailable">{{ option.label }}@if (option.unavailable) { ({{ option.unavailable }}) }</ng-option> }
             </ng-select>
           </label>
           <div class="booking-form-row">
@@ -111,16 +112,19 @@
           <div class="booking-form-row">
             <label>หมอนวด
               <ng-select name="bookingStaff" [(ngModel)]="appointmentForm.staffId" placeholder="เลือกหมอนวด" [clearable]="false" required>
-                @for (member of activeStaff; track member.id) { <ng-option [value]="member.id">{{ member.name }}</ng-option> }
+                @for (option of choices.staff; track option.id) { <ng-option [value]="option.id" [disabled]="!!option.unavailable">{{ option.label }}@if (option.unavailable) { ({{ option.unavailable }}) }</ng-option> }
               </ng-select>
             </label>
             <label>ห้อง / เตียง
               <ng-select name="bookingRoom" [(ngModel)]="appointmentForm.roomId" placeholder="เลือกห้อง" [clearable]="false" required>
-                @for (room of activeRooms; track room.id) { <ng-option [value]="room.id">{{ room.name }}</ng-option> }
+                @for (option of choices.rooms; track option.id) { <ng-option [value]="option.id" [disabled]="!!option.unavailable">{{ option.label }}@if (option.unavailable) { ({{ option.unavailable }}) }</ng-option> }
               </ng-select>
             </label>
           </div>
           <label>หมายเหตุ<textarea name="bookingNotes" [(ngModel)]="appointmentForm.notes" rows="2" maxlength="1000" placeholder="เพิ่มหมายเหตุ (ถ้ามี)"></textarea></label>
+          @if (choices.problem && (!editingAppointmentId || editingAppointment?.status === 'Scheduled')) {
+            <div class="error-banner" role="alert">{{ choices.problem }}</div>
+          }
           @if (store.errorMessage) { <div class="error-banner" role="alert">{{ store.errorMessage }}</div> }
           <div class="booking-dialog-actions">
             @if (editingAppointment; as editing) {
@@ -136,7 +140,7 @@
             <button type="button" class="booking-cancel-button" (click)="closeBookingDialog()">ปิด</button>
             @if (!editingAppointmentId || editingAppointment?.status === 'Scheduled') {
               <!-- The server only reschedules appointments that haven't started. -->
-              <button type="submit" class="booking-confirm-button" [disabled]="store.busy || !appointmentForm.customerId || !appointmentForm.serviceId || !appointmentForm.staffId || !appointmentForm.roomId">
+              <button type="submit" class="booking-confirm-button" [disabled]="store.busy || !canSaveBooking">
                 {{ store.busy ? 'กำลังบันทึก...' : editingAppointmentId ? 'บันทึกการแก้ไข' : 'ยืนยันการจอง' }}
               </button>
             }
