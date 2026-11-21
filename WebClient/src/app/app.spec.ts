@@ -92,7 +92,7 @@ describe('App', () => {
     expect(root.querySelector('.sidebar .logout-button, .sidebar-bottom')).toBeNull();
     const button = root.querySelector<HTMLButtonElement>('.topbar .account-button')!;
     expect(button.textContent).toContain('สมศรี ใจดี');
-    expect(button.querySelector('.avatar')?.textContent?.trim()).toBe('ส');
+    expect(button.querySelector('.avatar svg')).not.toBeNull();
     expect(root.querySelector('.account-dropdown')).toBeNull();
 
     button.click();

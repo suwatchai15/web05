@@ -70,6 +70,8 @@ export class App implements OnInit {
         this.setSection(this.routeSection(event.state.root));
       }
       if (event instanceof NavigationEnd) {
+        // The phone bottom nav sits above the menu's backdrop, so a tap there navigates without closing it.
+        this.accountMenuOpen = false;
         this.isSignupPage = event.urlAfterRedirects.split('?')[0] === '/signup';
         changeDetector.markForCheck();
       }
@@ -142,11 +144,6 @@ export class App implements OnInit {
   protected logout(): void {
     this.accountMenuOpen = false;
     this.store.logout();
-  }
-
-  /** First letter of the signed-in user's name (or email), for the avatar. */
-  protected get accountInitial(): string {
-    return (this.store.fullName || this.store.email || '?').trim().charAt(0).toUpperCase();
   }
 
   protected get accountRoleLabel(): string {

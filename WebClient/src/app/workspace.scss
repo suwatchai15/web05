@@ -1004,7 +1004,11 @@ button:disabled { cursor: wait; opacity: .65; }
     border-radius: 50%;
     background: #d9b77a;
     color: #26352e;
-    font-weight: 700;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
   }
 }
 
@@ -1098,14 +1102,56 @@ button:disabled { cursor: wait; opacity: .65; }
   }
 }
 
+// Phones: the icon and the name only (no role line or caret), the name cut short to fit the bar.
+// The actions shrink instead of pushing past the bar: branch name and account name ellipsize first.
 @media (max-width: 760px) {
+  .topbar {
+    gap: 10px;
+  }
+
+  .mobile-brand {
+    flex: 0 0 auto;
+  }
+
+  .topbar-actions {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .current-branch-button {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .account-menu {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .account-button {
+    gap: 6px;
+    max-width: 130px;
+    padding: 2px 8px 2px 2px;
+  }
+
+  .account-copy small,
+  .account-caret {
+    display: none;
+  }
+
+  .account-copy strong {
+    font-size: 13px;
+  }
+}
+
+// Narrow phones (iPhone 12–15, most Androids): brand + branch + name don't fit, so the account is the icon alone.
+@media (max-width: 400px) {
   .account-button {
     padding: 2px;
     border-color: transparent;
   }
 
-  .account-copy,
-  .account-caret {
+  .account-copy {
     display: none;
   }
 }
