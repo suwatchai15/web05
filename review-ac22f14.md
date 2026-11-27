@@ -101,10 +101,16 @@ var appointment = await db.Appointments.FindAsync([id], ct);
 
 ### งานที่ยังเหลือ
 
-1. **ตรวจ migration กับฐานข้อมูลจริง** หลัง start API ครั้งถัดไป ให้ตรวจว่า `EndsAt` ที่เป็นเที่ยงคืนถูกเลื่อนไป 1 วันจริง:
+1. **ตรวจ migration กับฐานข้อมูลจริง** — ✅ ตรวจแล้ว (2026-11-27)
+   - `20261120120000_MakeSubscriptionEndDatesInclusive` อยู่ใน `__EFMigrationsHistory` ของฐานข้อมูล platform แล้ว
+   - จาก 11 ร้าน มีแถวที่เป็นเที่ยงคืนพอดีแค่ `massage-demo` (`EndsAt` = 22 ธ.ค. 2026 00:00 เวลากรุงเทพฯ จึงแสดงเป็น "ถึง 21 ธ.ค.") ที่เหลือเป็นร้านทดลองที่วันสิ้นสุดมีเวลาติดมา จึงไม่โดน migration
+   - ⚠️ ให้ยืนยันว่า `massage-demo` ควรหมดสิ้นวันที่ 21 ธ.ค. จริง ถ้าแถวนี้ถูกบันทึกด้วยโค้ดใหม่ก่อน migration จะถูกเลื่อนซ้ำ 1 วัน
    ```sql
    SELECT "TenantId", "EndsAt" AT TIME ZONE 'Asia/Bangkok' AS ends_bkk FROM "Subscriptions" ORDER BY 2;
    ```
-   ข้อควรรู้: แถวที่บันทึกด้วยโค้ดใหม่ตั้งแต่ 19 พ.ย. 2026 จะถูกเลื่อนด้วย ให้ตรวจและแก้มือถ้ามี
-2. **(ไม่บังคับ)** เพิ่ม integration test สำหรับ race ของ lock (ต้องใช้ PostgreSQL จริง)
-3. **(ไม่บังคับ)** พิจารณาเพิ่ม concurrency token (`xmin`) ให้ `Appointment` เพื่อกันการเขียนทับในทุก endpoint
+2. **(ไม่บังคับ)** เพิ่ม integration test สำหรับ race ของ lock (ต้องใช้ PostgreSQL จริง) — ยังไม่ได้ทำ
+3. **เพิ่ม concurrency token (`xmin`) ให้ `Appointment`** — ✅ เสร็จ
+   - `TenantDbContext` map shadow property `xmin` (`IsRowVersion`) ไม่โผล่ใน JSON ที่ API ส่งกลับ
+   - migration `20261127101527_AddAppointmentConcurrencyToken` ไม่แก้ตาราง เพราะ `xmin` เป็นคอลัมน์ระบบของ PostgreSQL ตรวจจาก SQL ที่ generate แล้ว
+   - `ConcurrencyConflictFilter` แปลง `DbUpdateConcurrencyException` เป็น 409 "ข้อมูลนี้ถูกแก้ไขโดยผู้อื่นแล้ว กรุณาโหลดข้อมูลใหม่แล้วลองอีกครั้ง"
+   - เทสต์ใหม่ `AppointmentConcurrencyTests` (3 เคส): `dotnet test` ผ่าน 150/150

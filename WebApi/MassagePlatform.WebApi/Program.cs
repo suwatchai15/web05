@@ -25,7 +25,7 @@ Required(builder.Configuration, "Tenancy:BaseDomain");
 if (Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 UTF-8 bytes.");
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<ConcurrencyConflictFilter>());
 builder.Services.AddOpenApi();
 builder.Services.AddRateLimiter(options =>
 {

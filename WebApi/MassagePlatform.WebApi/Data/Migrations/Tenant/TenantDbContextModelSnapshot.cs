@@ -61,6 +61,12 @@ namespace MassagePlatform.WebApi.Data.Migrations.Tenant
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BranchId");

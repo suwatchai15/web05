@@ -163,6 +163,9 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
             e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.StartsAt);
+            // PostgreSQL's xmin system column as a concurrency token: a save based on a stale read fails with
+            // DbUpdateConcurrencyException (409) instead of overwriting, even where a write misses the sale lock.
+            e.Property<uint>("xmin").IsRowVersion();
         });
         modelBuilder.Entity<Reward>(e =>
         {
